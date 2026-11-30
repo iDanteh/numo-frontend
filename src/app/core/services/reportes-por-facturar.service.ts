@@ -319,6 +319,8 @@ export interface MontosFicha {
   recibidoDiasAnteriores?: number;
   /** "Mostrador Kore - Efectivo": lo facturado en efectivo de las globales de las ventas del día. */
   mostradorKoreEfectivo?: number;
+  /** 2026-11-30: efectivo del día con factura individual (hoja CONTADO FACTURADO del Excel). */
+  contadoFacturadoEfectivo?: number;
   totalEntregar:       number;
 }
 
