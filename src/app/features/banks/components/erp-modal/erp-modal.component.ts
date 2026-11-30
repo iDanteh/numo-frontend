@@ -1,12 +1,33 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, SimpleChanges, HostListener } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
+import { from, of, Subject, Subscription } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, mergeMap, takeUntil } from 'rxjs/operators';
 import {
   BankService, BankMovement, BankStatus, ErpCxC, ErpLink, DesgloseFormaPago, CfdiBusquedaResult,
+  ErpCxcAbonoEstado, ErpCxcAbonoMovimiento,
 } from '../../../../core/services/bank.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { NetpayReporte } from '../../../../core/models/netpay-reporte.model';
+
+// conciliacion-manual-cxc-tags-identidad (PR4): estado local del preview de abonos de Kore
+// para UNA CxC real vinculada (key = erpId, ver abonoPreview más abajo). Exportado para que
+// el spec pueda tipar sus fixtures sin `any`.
+export interface AbonoPreviewState {
+  loading:              boolean;
+  estado:               ErpCxcAbonoEstado | null;
+  movimientos:          ErpCxcAbonoMovimiento[];
+  // Keys de movimientos[] marcadas por el usuario (o premarcadas por reopen/esPropio) —
+  // nunca se autoguarda sola, ver design.md "Inference never autosaves on its own".
+  seleccionadas:        Set<string>;
+  aporteFuente:         'kore-tag' | 'seleccion-manual';
+  mostrarSelector:      boolean;
+  montoAportado:        number | null;
+  montoPagadoBancario:  number | null;
+  // Fix reliability (2026-11-30): mensaje transitorio de actualizarAbonoPreview() cuando no
+  // pudo resolver serie/folioExterno para esta CxC — puramente client-side, NO es un `estado`
+  // de Kore (ese campo espeja el contrato del backend, ver ErpCxcAbonoEstado en bank.model.ts).
+  errorActualizar?:     string | null;
+}
 
 @Component({
   standalone: false,
@@ -43,6 +64,16 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // abrir el modal, ya que la lista general ahora es perezosa/on-demand).
   erpHasSearched           = false;
   private erpCxcCache     = new Map<string, ErpCxC>();
+  // conciliacion-manual-cxc-tags-identidad (PR4): preview de abonos de Kore (GET
+  // /erp/cxc-abonos) por CxC real vinculada — key = erpId. Cargado en initModal() (reopen,
+  // para cada erpLink real) y en toggleCxC() (CxC nueva de esta sesión). Público: leído por
+  // el template vía getAbonoPreview().
+  abonoPreview            = new Map<string, AbonoPreviewState>();
+  // Pedido explícito del usuario (2026-11-30): evitar reconsultar Kore si ya se tiene el
+  // preview de esta CxC — guarda el _id del movimiento para el que abonoPreview está
+  // poblado, así initModal() solo vacía el cache cuando el modal realmente cambia de
+  // movimiento (no en cada cierre/reapertura del mismo, ver initModal()/_doCloseErpModal()).
+  private _ultimoMovementIdPreview: string | null = null;
   erpSoloPendientes       = true;
   // 2026-08-05: solo lista — el ERP mezcla ventas normales dentro de origen=anticipo,
   // por eso el backend además filtra por esAnticipo===true (ver erp.routes.js). Qué hacer
@@ -146,6 +177,13 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // puede haber una a la vez, mismo criterio de cancelación explícita que cfdiSearchSub.
   cfdiLinkingId: string | null = null;
   private cfdiLinkSub: Subscription | null = null;
+  // Mismo criterio de cancelación explícita que cfdiSearchSub/cfdiLinkSub arriba — bug real
+  // de revisión (resilience): esta cola es la única suscripción de larga duración de
+  // initModal() que NO se cancelaba a mano. Sin esto, si el usuario cambia de movimiento
+  // antes de que la cola del anterior drene, un ítem que seguía esperando turno resuelve
+  // _previewRequest$ con this.movement ya apuntando al movimiento NUEVO, y si comparte
+  // erpId con una CxC del movimiento nuevo, pisa silenciosamente su preview correcto.
+  private _previewQueueSub: Subscription | null = null;
 
   erpMes:  number = new Date().getMonth() + 1;
   erpAnio: number = new Date().getFullYear();
@@ -266,6 +304,17 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.erpPage           = 1;
     this.erpTotalPaginas   = 1;
     this.erpCxcCache.clear();
+    // Solo se vacía si el modal cambia a OTRO movimiento — reabrir el mismo movimiento
+    // reusa lo ya consultado en vez de volver a pegarle a Kore (ver _ultimoMovementIdPreview).
+    if (this._ultimoMovementIdPreview !== this.movement._id) {
+      // Bug real de revisión (resilience): cancelar la cola vieja SOLO cuando el movimiento
+      // realmente cambia, nunca al reabrir el mismo (acá adentro, no afuera) — si no, un
+      // reopen del mismo movimiento con una request legítima todavía en vuelo la cortaría
+      // de taquito, dejando ese preview en loading:true para siempre.
+      this._previewQueueSub?.unsubscribe();
+      this.abonoPreview.clear();
+    }
+    this._ultimoMovementIdPreview = this.movement._id;
     this.fichaInput        = '';
     this.savingFicha       = false;
     this.deletingFicha     = false;
@@ -320,6 +369,43 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
           error: () => { this.netpayReporte = null; },
         });
     }
+
+    // conciliacion-manual-cxc-tags-identidad (PR4, reopen): para cada CxC real YA vinculada
+    // (no transferencia-caja/netpay-reporte, esas son erpLinks sintéticos sin serie/
+    // folioExterno de Kore) se consulta el preview de abonos — reconsulta Kore en vivo y
+    // trae la selección previa guardada (abonosSeleccionadosKore) para premarcarla. No
+    // aplica en modo solo ficha (ningún erpLink real que previsualizar ahí).
+    //
+    // Ajuste UX/perf (pedido explícito del usuario 2026-11-30): antes esto disparaba TODAS
+    // las consultas a Kore en simultáneo apenas abría el modal — con varias CxC vinculadas
+    // eso era una ráfaga de N requests a la vez (carga innecesaria sobre Kore) y cada fila
+    // "saltaba" de layout en un momento distinto según cuándo resolvía la suya. Ahora:
+    // (a) las CxC que todavía no tienen una entrada en abonoPreview (ni cacheada de un reopen
+    // del mismo movimiento, ni ya en vuelo) se marcan en loading:true de UNA (síncrono), así
+    // el skeleton de la fila aparece en el primer render para todas a la vez; (b) la consulta
+    // real a Kore de esas mismas se encola con mergeMap(..., 2) — máximo 2 en simultáneo, el
+    // resto espera su turno. Las CxC ya cacheadas (mismo movimiento) o ya en vuelo (p. ej. un
+    // "Actualizar" disparado justo antes de cerrar) quedan afuera de esta cola — no se tocan.
+    if (!this.modoSoloFicha && this.auth.hasPermission('banks:erp:read')) {
+      const candidatos = (this.movement.erpLinks ?? []).filter((l: ErpLink) =>
+        !this.esErpIdTransferenciaCaja(l.erpId) && !this.esErpIdNetpayReporte(l.erpId) &&
+        !!l.serie && !!l.folioExterno && !this.abonoPreview.has(l.erpId),
+      );
+      for (const l of candidatos) {
+        this.abonoPreview.set(l.erpId, {
+          loading: true, estado: null, movimientos: [], seleccionadas: new Set<string>(),
+          aporteFuente: 'kore-tag', mostrarSelector: false, montoAportado: null, montoPagadoBancario: null,
+        });
+      }
+      // Ojo: NO cancelar acá _previewQueueSub incondicionalmente — ya se canceló arriba
+      // SOLO si el movimiento cambió de verdad. Reabrir el mismo movimiento con candidatos
+      // vacío (todo ya cacheado o en vuelo) debe dejar intacta cualquier request legítima
+      // que siga pendiente de una apertura anterior del mismo movimiento.
+      this._previewQueueSub = from(candidatos).pipe(
+        mergeMap(l => this._previewRequest$(l.erpId, l.serie!, l.folioExterno!), 2),
+        takeUntil(this.destroy$),
+      ).subscribe();
+    }
   }
 
   closeErpModal(): void {
@@ -363,6 +449,8 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.erpError            = null;
     this.erpSaving           = false;
     this.erpCxcCache.clear();
+    // abonoPreview NO se vacía al cerrar (a propósito) — si se reabre el mismo movimiento,
+    // initModal() reusa el cache; solo lo vacía si cambia a otro movimiento distinto.
     this.fichaInput          = '';
     this.savingFicha         = false;
     this.deletingFicha       = false;
@@ -461,8 +549,9 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
       // en vivo, pero nunca inventan una pérdida de pago que no vino de un cobro real.
       const prev = (mov.erpLinks ?? []).find((l: ErpLink) => l.erpId === erpId);
       const cached = this.erpCxcCache.get(erpId);
+      let link: ErpLink;
       if (cached) {
-        return {
+        link = {
           erpId,
           saldoActual:      overrideActual      !== undefined ? overrideActual      : cached.saldoActual,
           saldoPagado:      overridePagado      !== undefined ? overridePagado      : (prev?.saldoPagado ?? null),
@@ -475,57 +564,83 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
           desglosePorFormaPago: overrideDesglose ?? prev?.desglosePorFormaPago ?? [],
           origen:       cached.origen ?? null,
         };
-      }
-      const inPage = this.erpCxcList.find(c => c.id === erpId);
-      if (inPage) {
-        return {
-          erpId,
-          saldoActual:      overrideActual      !== undefined ? overrideActual      : inPage.saldoActual,
-          saldoPagado:      overridePagado      !== undefined ? overridePagado      : (prev?.saldoPagado ?? null),
-          saldoPagadoTotal: overridePagadoTotal !== undefined ? overridePagadoTotal : (prev?.saldoPagadoTotal ?? null),
-          folioFiscal:  inPage.folioFiscal ?? null,
-          total:        inPage.total,
-          serie:        inPage.serie ?? null,
-          folioExterno: inPage.folioExterno ?? null,
-          tipoPago:     inPage.tipoPago ?? null,
-          desglosePorFormaPago: overrideDesglose ?? prev?.desglosePorFormaPago ?? [],
-          origen:       inPage.origen ?? null,
-        };
-      }
-      if (prev) {
-        if (overrideActual !== undefined || overridePagado !== undefined || overridePagadoTotal !== undefined) {
-          return {
-            ...prev,
-            ...(overrideActual      !== undefined && { saldoActual: overrideActual }),
-            ...(overridePagado      !== undefined && { saldoPagado: overridePagado }),
-            ...(overridePagadoTotal !== undefined && { saldoPagadoTotal: overridePagadoTotal }),
-            ...(overrideDesglose    !== undefined && { desglosePorFormaPago: overrideDesglose }),
+      } else {
+        const inPage = this.erpCxcList.find(c => c.id === erpId);
+        if (inPage) {
+          link = {
+            erpId,
+            saldoActual:      overrideActual      !== undefined ? overrideActual      : inPage.saldoActual,
+            saldoPagado:      overridePagado      !== undefined ? overridePagado      : (prev?.saldoPagado ?? null),
+            saldoPagadoTotal: overridePagadoTotal !== undefined ? overridePagadoTotal : (prev?.saldoPagadoTotal ?? null),
+            folioFiscal:  inPage.folioFiscal ?? null,
+            total:        inPage.total,
+            serie:        inPage.serie ?? null,
+            folioExterno: inPage.folioExterno ?? null,
+            tipoPago:     inPage.tipoPago ?? null,
+            desglosePorFormaPago: overrideDesglose ?? prev?.desglosePorFormaPago ?? [],
+            origen:       inPage.origen ?? null,
+          };
+        } else if (prev) {
+          if (overrideActual !== undefined || overridePagado !== undefined || overridePagadoTotal !== undefined) {
+            link = {
+              ...prev,
+              ...(overrideActual      !== undefined && { saldoActual: overrideActual }),
+              ...(overridePagado      !== undefined && { saldoPagado: overridePagado }),
+              ...(overridePagadoTotal !== undefined && { saldoPagadoTotal: overridePagadoTotal }),
+              ...(overrideDesglose    !== undefined && { desglosePorFormaPago: overrideDesglose }),
+            };
+          } else {
+            link = prev;
+          }
+        } else {
+          // Bug real 2026-10-20/2026-10-22 (folios 051986/053520): este branch devolvía un
+          // ErpLink incompleto — desglosePorFormaPago/serie/folioExterno/tipoPago/origen/
+          // folioFiscal/total quedaban en null/0/[] aunque el cobro real sí se aplicó bien
+          // (saldoPagado/saldoPagadoTotal SÍ salían bien, vienen de cobroSaldos, no de cache).
+          // Reproducido con cobros reales que cayeron acá porque erpCxcCache se vació
+          // (initModal() → clear()) entre seleccionar las CxC y aplicar el cobro. El trigger
+          // conocido (paste de ficha disparando un eco de socket que reinicializaba el modal)
+          // ya se cerró (ver onFichaPaste() removido y el guard de _id en ngOnChanges), pero
+          // este fallback ahora también usa el catálogo real de la CxC (capturado en
+          // _buildCobroSaldosErp(), cobro-panel.component.ts) en vez de hardcodear null/0 —
+          // así, si ESTE branch se vuelve a disparar por cualquier otra causa futura, el
+          // erpLink igual se guarda con los datos reales en vez de quedar vacío.
+          console.warn(`[confirmErp] erpId ${erpId} no encontrado en cache, lista ni links previos`);
+          link = {
+            erpId, saldoActual: overrideActual ?? 0, saldoPagado: overridePagado ?? null,
+            saldoPagadoTotal: overridePagadoTotal ?? null,
+            folioFiscal: overrideFolioFiscal ?? null, total: overrideTotal ?? 0,
+            serie: overrideSerie ?? null, folioExterno: overrideFolioExterno ?? null,
+            tipoPago: overrideTipoPago ?? null, origen: overrideOrigen ?? null,
+            desglosePorFormaPago: overrideDesglose ?? [],
           };
         }
-        return prev;
       }
 
-      // Bug real 2026-10-20/2026-10-22 (folios 051986/053520): este branch devolvía un
-      // ErpLink incompleto — desglosePorFormaPago/serie/folioExterno/tipoPago/origen/
-      // folioFiscal/total quedaban en null/0/[] aunque el cobro real sí se aplicó bien
-      // (saldoPagado/saldoPagadoTotal SÍ salían bien, vienen de cobroSaldos, no de cache).
-      // Reproducido con cobros reales que cayeron acá porque erpCxcCache se vació
-      // (initModal() → clear()) entre seleccionar las CxC y aplicar el cobro. El trigger
-      // conocido (paste de ficha disparando un eco de socket que reinicializaba el modal)
-      // ya se cerró (ver onFichaPaste() removido y el guard de _id en ngOnChanges), pero
-      // este fallback ahora también usa el catálogo real de la CxC (capturado en
-      // _buildCobroSaldosErp(), cobro-panel.component.ts) en vez de hardcodear null/0 —
-      // así, si ESTE branch se vuelve a disparar por cualquier otra causa futura, el
-      // erpLink igual se guarda con los datos reales en vez de quedar vacío.
-      console.warn(`[confirmErp] erpId ${erpId} no encontrado en cache, lista ni links previos`);
-      return {
-        erpId, saldoActual: overrideActual ?? 0, saldoPagado: overridePagado ?? null,
-        saldoPagadoTotal: overridePagadoTotal ?? null,
-        folioFiscal: overrideFolioFiscal ?? null, total: overrideTotal ?? 0,
-        serie: overrideSerie ?? null, folioExterno: overrideFolioExterno ?? null,
-        tipoPago: overrideTipoPago ?? null, origen: overrideOrigen ?? null,
-        desglosePorFormaPago: overrideDesglose ?? [],
-      };
+      // conciliacion-manual-cxc-tags-identidad (PR4): el preview de abonos de Kore (ver
+      // getAbonoPreview()/_cargarAbonoPreview() arriba) solo pisa saldoPagado/
+      // saldoPagadoTotal cuando esta CxC NO vino de un cobro real aplicado (cobroSaldos) —
+      // el cobro-panel ya calcula esos montos con su propio mecanismo
+      // (_buildCobroSaldosErp), que sigue siendo la fuente de verdad cuando existe. Si el
+      // preview no llegó a producir un monto utilizable (estado sin sugerencia ni selección
+      // todavía), se conserva el valor que `link` ya tenía (mismo criterio defensivo que el
+      // bug de 2026-10-20 de arriba: nunca inventar una pérdida de un pago ya confirmado).
+      // abonosSeleccionadosKore/aporteFuente sí se adjuntan siempre que el preview cargó —
+      // el backend (bank.service.js#cleanLinks) los ignora en silencio si aporteFuente no es
+      // exactamente 'kore-tag'/'seleccion-manual'.
+      const hayCobroOverride = overrideActual !== undefined || overridePagado !== undefined || overridePagadoTotal !== undefined;
+      const abono = !hayCobroOverride ? this.abonoPreview.get(erpId) : undefined;
+      if (abono && !abono.loading && abono.estado) {
+        return {
+          ...link,
+          saldoPagado:      abono.montoAportado != null ? abono.montoPagadoBancario : link.saldoPagado,
+          saldoPagadoTotal: abono.montoAportado != null ? abono.montoAportado       : link.saldoPagadoTotal,
+          saldoErpAportado: abono.montoAportado,
+          abonosSeleccionadosKore: Array.from(abono.seleccionadas),
+          aporteFuente:            abono.aporteFuente,
+        };
+      }
+      return link;
     });
 
     this.bankService.setErpIds(mov._id, erpLinks)
@@ -701,6 +816,13 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.erpError   = null;
     this.erpPage    = page;
 
+    // Pedido explícito del usuario (2026-11-30, corregido el mismo día): "Solo pendientes"
+    // marcado YA acota la búsqueda a CxC con saldo (conjunto chico, seguro de traer entero).
+    // Es con el checkbox DESMARCADO que se trae TODO Kore (pendientes + liquidadas, sin
+    // acotar) — ahí es donde exigimos una CxC puntual (serie-folio o nombre) antes de
+    // permitir el fetch masivo. Acotado a `hasRole('admin')` porque es el único rol que
+    // ve/controla este checkbox (ver template); para el resto, erpSoloPendientes sigue en
+    // su default `true` sin este gate, así que no cambia el browsing que ya tenían.
     const s = this.erpSearch.trim();
     let serieExterna = '', folioExterno = '', nombrePersona = '';
     if (s) {
@@ -715,6 +837,15 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
       } else {
         nombrePersona = s;
       }
+    }
+
+    if (!this.erpSoloPendientes && this.auth.hasRole('admin') && !serieExterna && !folioExterno && !nombrePersona) {
+      this.erpCxcList        = [];
+      this.erpTotalRegistros = 0;
+      this.erpTotalPaginas   = 1;
+      this.erpLoading        = false;
+      this.erpError          = 'Con "Solo pendientes" desactivado, indicá serie-folio o nombre del cliente para buscar una CxC puntual.';
+      return;
     }
 
     // Auto-derivación de rango (pedido 2026-10-12): si el folio trae año+mes codificados
@@ -907,6 +1038,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     if (ids.includes(id)) {
       this.movement.erpIds = ids.filter(x => x !== id);
       this.erpCxcCache.delete(id);
+      this.abonoPreview.delete(id);
     } else {
       this.movement.erpIds = [...ids, id];
       const cxc = cxcData ?? this.erpCxcList.find(c => c.id === id);
@@ -915,6 +1047,12 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
         // El usuario decidió marcar esta CxC a mano — su cliente pasa a ser la
         // referencia de "Marcar todos", aunque no sea la CxC más reciente del listado.
         this._clienteMarcarTodosOverride = cxc;
+        // conciliacion-manual-cxc-tags-identidad (PR4): CxC nueva de esta sesión — preview
+        // de abonos de Kore con su serie/folioExterno (serieExterna, no `serie` interno —
+        // ver erp.routes.js#/cxc-abonos, el query param `serie` espera serieExterna).
+        if (cxc.serieExterna && cxc.folioExterno) {
+          this._cargarAbonoPreview(id, cxc.serieExterna, cxc.folioExterno);
+        }
       }
     }
   }
@@ -993,6 +1131,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     if (!this.movement) return;
     this.movement.erpIds = (this.movement.erpIds ?? []).filter(x => x !== id);
     this.erpCxcCache.delete(id);
+    this.abonoPreview.delete(id);
   }
 
   // Bug real 2026-09-14 (reportado por el usuario): quitar el chip "↔ Transferencia caja"
@@ -1104,6 +1243,168 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   erpLinkTieneRetencion(eid: string): boolean {
     return (this.movement?.erpLinks ?? [])
       .some((l: ErpLink) => l.erpId === eid && l.tieneRetencion);
+  }
+
+  // ── conciliacion-manual-cxc-tags-identidad (PR4): preview de abonos de Kore ───────────
+
+  getAbonoPreview(erpId: string): AbonoPreviewState | undefined {
+    return this.abonoPreview.get(erpId);
+  }
+
+  toggleSelectorManual(erpId: string): void {
+    const st = this.abonoPreview.get(erpId);
+    if (!st) return;
+    st.mostrarSelector = !st.mostrarSelector;
+  }
+
+  // Botón "Actualizar" del template (pedido explícito del usuario 2026-11-30): fuerza una
+  // reconsulta puntual a Kore aunque ya haya un preview cacheado para esta CxC. serie/
+  // folioExterno pueden venir de una CxC ya vinculada (movement.erpLinks) o de una recién
+  // marcada en esta sesión (erpCxcCache, todavía sin guardar — ver toggleCxC()).
+  actualizarAbonoPreview(erpId: string): void {
+    const cxc = this.erpCxcCache.get(erpId);
+    if (cxc?.serieExterna && cxc?.folioExterno) {
+      this._cargarAbonoPreview(erpId, cxc.serieExterna, cxc.folioExterno, true);
+      return;
+    }
+    const link = (this.movement?.erpLinks ?? []).find((l: ErpLink) => l.erpId === erpId);
+    if (link?.serie && link?.folioExterno) {
+      this._cargarAbonoPreview(erpId, link.serie, link.folioExterno, true);
+      return;
+    }
+    // Fix reliability (2026-11-30): sin serie/folioExterno no hay nada que consultar en
+    // Kore — antes esto retornaba en silencio y el botón "Actualizar" quedaba sin feedback.
+    const existente = this.abonoPreview.get(erpId);
+    if (existente) {
+      this.abonoPreview.set(erpId, {
+        ...existente,
+        errorActualizar: 'No se pudo identificar la CxC para actualizar su desglose.',
+      });
+    }
+  }
+
+  // El usuario revisa/corrige la selección (incluso una sugerencia 'confiable' ya
+  // precargada) — spec: "el usuario puede abrir el selector y corregir/revisar
+  // manualmente, la inferencia nunca se autoguarda sola". Cualquier toque acá pasa
+  // aporteFuente a 'seleccion-manual', sin importar el estado original.
+  toggleAbonoMovimiento(erpId: string, key: string): void {
+    const st = this.abonoPreview.get(erpId);
+    if (!st) return;
+    if (st.seleccionadas.has(key)) st.seleccionadas.delete(key);
+    else st.seleccionadas.add(key);
+    st.aporteFuente = 'seleccion-manual';
+    this._recalcularMontoDesdeSeleccion(st);
+  }
+
+  // Warning NO bloqueante (design.md Requirement "Non-Blocking Mismatch Warning"): el
+  // guardado debe poder completarse igual aunque la suma elegida no cuadre con el depósito.
+  abonoMismatch(erpId: string): boolean {
+    const st = this.abonoPreview.get(erpId);
+    if (!st || st.loading || st.montoAportado == null || !this.movement) return false;
+    const montoDeposito = Math.abs(this.movement.deposito ?? this.movement.retiro ?? 0);
+    return Math.abs(st.montoAportado - montoDeposito) > 0.01;
+  }
+
+  // Mismo criterio literal que erp.routes.js#_esFormaPagoBancariaKore (backend) — replicado
+  // acá porque el preview no vuelve a recalcular el lado bancario tras una selección manual
+  // (design.md, "Trust of amounts": client-supplied, el backend confía en lo que se manda).
+  private _esFormaPagoBancariaKore(nombre: string | null | undefined): boolean {
+    const norm = (nombre ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase();
+    return norm === 'TRANSFERENCIA' || norm === 'CHEQUE' || /DEPOSITO.*EFECTIVO/.test(norm);
+  }
+
+  // Requirement "Manual Payment Selection": "the sum of the picks MUST populate the three
+  // amount fields" — suma literal de los `movimientos[]` marcados, sin la lógica de
+  // reversas/retenciones/multi-depósito que sí usa la inferencia confiable del backend
+  // (esa complejidad vive en _montoSaldoLinkPorMovimiento, server-side, y no se replica acá
+  // a propósito: una vez que el usuario edita a mano, la suma literal es lo esperable).
+  private _recalcularMontoDesdeSeleccion(st: AbonoPreviewState): void {
+    let total = 0;
+    let bancario = 0;
+    for (const m of st.movimientos) {
+      if (!st.seleccionadas.has(m.key)) continue;
+      // saldoErpAportado/saldoPagado se tratan como monto pagado SIEMPRE positivo en todo el
+      // resto del código (_montoSaldoLinkPorMovimiento/_montoSaldoLinkPorAutorizacion en el
+      // backend ya normalizan con Math.abs) — replicado acá para que la selección manual sea
+      // consistente con la inferencia automática.
+      total += Math.abs(m.total ?? 0);
+      if (m.formasPago.some(fp => this._esFormaPagoBancariaKore(fp.formaPagoDescripcion))) {
+        bancario += Math.abs(m.total ?? 0);
+      }
+    }
+    st.montoAportado       = total;
+    st.montoPagadoBancario = bancario;
+  }
+
+  // GET /erp/cxc-abonos — ver bank.service.ts#previewCxcAbonos. `serieExterna` es el valor
+  // que el backend llama `serie` en la query (ErpLink.serie YA guarda ese mismo valor, ver
+  // erp.routes.js#/cxc-abonos: `l.serie === serieExterna`; para una ErpCxC todavía no
+  // vinculada es `cxc.serieExterna`, ver toggleCxC()).
+  // `force` (pedido explícito del usuario 2026-11-30): sin forzar, si ya hay un preview
+  // resuelto (no `loading`) para este erpId, se reusa tal cual en vez de reconsultar Kore —
+  // ver botón "Actualizar" (actualizarAbonoPreview()) para la reconsulta manual puntual.
+  private _cargarAbonoPreview(
+    erpId: string, serieExterna: string | null | undefined, folioExterno: string | null | undefined,
+    force = false,
+  ): void {
+    if (!this.movement || !serieExterna || !folioExterno) return;
+    if (!this.auth.hasPermission('banks:erp:read')) return;
+    // Fix reliability (2026-11-30): una consulta en vuelo (`loading: true`) bloquea CUALQUIER
+    // request nueva para este erpId, forzada o no — antes el chequeo de "ya resuelto" solo
+    // corría en la rama `!force`, así que una reconsulta forzada (o un reopen del modal
+    // mientras un "Actualizar" previo seguía pendiente) disparaba una segunda request para la
+    // misma CxC; sin orden entre ambas suscripciones, ganaba la que respondiera último, no la
+    // más reciente en dispararse, y podía pisar el preview con datos desactualizados.
+    const existente = this.abonoPreview.get(erpId);
+    if (existente?.loading) return;
+    if (!force && existente) return;
+
+    this.abonoPreview.set(erpId, {
+      loading: true, estado: null, movimientos: [], seleccionadas: new Set<string>(),
+      aporteFuente: 'kore-tag', mostrarSelector: false, montoAportado: null, montoPagadoBancario: null,
+    });
+    this._previewRequest$(erpId, serieExterna, folioExterno).pipe(takeUntil(this.destroy$)).subscribe();
+  }
+
+  // Ajuste UX/perf (2026-11-30): request real de GET /erp/cxc-abonos + manejo de la
+  // respuesta, extraído de _cargarAbonoPreview() para que initModal() pueda encolarlo con
+  // mergeMap(..., 2) (concurrencia limitada en la carga masiva al reabrir) sin duplicar la
+  // lógica de parseo de la respuesta. El llamador es responsable de marcar `loading: true`
+  // en abonoPreview ANTES de suscribirse — acá solo se resuelve el estado final.
+  private _previewRequest$(erpId: string, serieExterna: string, folioExterno: string) {
+    const movementId = this.movement!._id;
+    return this.bankService.previewCxcAbonos(serieExterna, folioExterno, movementId).pipe(
+      map((res) => {
+        // Reopen (design.md, Requirement "Reopen Preselects Saved Selection"): la selección
+        // YA GUARDADA de una vinculación previa gana SIEMPRE sobre esPropio, independiente
+        // del `estado` que haya devuelto esta vez.
+        const previa = new Set(res.abonosSeleccionadosKore ?? []);
+        const seleccionadas = previa.size > 0
+          ? previa
+          : new Set(res.estado === 'confiable' ? res.movimientos.filter(m => m.esPropio).map(m => m.key) : []);
+        const st: AbonoPreviewState = {
+          loading: false, estado: res.estado, movimientos: res.movimientos, seleccionadas,
+          aporteFuente: res.estado === 'confiable' ? 'kore-tag' : 'seleccion-manual',
+          mostrarSelector: res.estado !== 'confiable',
+          montoAportado: res.sugerencia?.saldoErpAportado ?? null,
+          montoPagadoBancario: res.sugerencia?.saldoPagado ?? null,
+        };
+        // Sin sugerencia confiable pero con una selección previa reabierta: adelantar el
+        // monto ya conocido (en vez de dejarlo en null hasta que el usuario toque algo).
+        if (res.sugerencia == null && seleccionadas.size > 0) this._recalcularMontoDesdeSeleccion(st);
+        this.abonoPreview.set(erpId, st);
+      }),
+      catchError(() => {
+        // design.md "Degraded Save On Kore Failure": la UI ofrece selección manual en vez de
+        // romper el modal — acá no hay 'abonosSeleccionadosKore' del servidor (la llamada
+        // misma falló), así que no hay nada que premarcar.
+        this.abonoPreview.set(erpId, {
+          loading: false, estado: 'kore_no_disponible', movimientos: [], seleccionadas: new Set<string>(),
+          aporteFuente: 'seleccion-manual', mostrarSelector: true, montoAportado: null, montoPagadoBancario: null,
+        });
+        return of(void 0);
+      }),
+    );
   }
 
   // CORRECCIÓN 2026-09-04: saveFicha() ya NO adjunta ningún archivo — el documento

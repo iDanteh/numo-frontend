@@ -26,7 +26,7 @@ import {
   AplicarCobroPayloadMulti, ErpSaldoFavor, UpdateMovementDto, BankRule,
   RefacturacionesCycResult, MostradorCycResult, PagosCycResult, ErpCxC, DuplicatesResult,
   KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, CfdiBusquedaResult,
-  ErpReversion, FormasPagoCxcResult,
+  ErpReversion, FormasPagoCxcResult, ErpCxcAbonoPreview,
   BankIndicadoresIdentificacion,
   BankUsuariosConIdentificaciones,
   BankLedgerDiario,
@@ -423,6 +423,16 @@ export class BankService {
   // vinculado). 404 si Kore no la tiene disponible (ya cobrada por completo, etc.).
   resolverCuentaPorSerieFolio(serie: string, folio: string): Observable<ErpCxC> {
     return this.api.get<ErpCxC>('/erp/cuenta-por-serie-folio', { serie, folio });
+  }
+
+  // conciliacion-manual-cxc-tags-identidad (PR4): preview de solo lectura consultado
+  // mientras el modal "Vincular CxC" está abierto (ver erp-modal.component.ts) — reconsulta
+  // Kore en vivo para UNA CxC puntual (serie+folioExterno) contra UN movimiento bancario
+  // (movementId) y devuelve el desglose de abonos + la sugerencia por tag de identidad +
+  // la selección ya guardada de una vinculación previa (reopen). Mismo permiso de lectura
+  // que listErpCuentas (banks:erp:read) — nunca escribe nada, ver erp.routes.js#/cxc-abonos.
+  previewCxcAbonos(serie: string, folioExterno: string, movementId: string): Observable<ErpCxcAbonoPreview> {
+    return this.api.get<ErpCxcAbonoPreview>('/erp/cxc-abonos', { serie, folioExterno, movementId });
   }
 
   // Transferencias entre cajas (Fase D) — bandeja de pendientes (con candidatos ya
