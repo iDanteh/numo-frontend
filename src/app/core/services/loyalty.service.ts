@@ -246,7 +246,7 @@ export class LoyaltyService {
     return this.api.put<LoyaltyOtpEnvioProveedorConfig>('/loyalty/config/otp-envio-proveedor', { proveedor });
   }
 
-  // Credenciales de WhatsApp — 6 claves separadas en el backend (ver LoyaltyOtpWhatsappConfig),
+  // Credenciales de WhatsApp — 7 claves separadas en el backend (ver LoyaltyOtpWhatsappConfig),
   // expuestas acá como un solo objeto. guardarOtpWhatsapp() manda un PATCH parcial de verdad: solo
   // las claves presentes en el payload se persisten (ver LoyaltyGuardarOtpWhatsappPayload) — nunca
   // mandar el placeholder enmascarado de token/appSecret como si fuera un valor nuevo.

@@ -75,7 +75,7 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
   svc.obtenerOtpEnvioProveedor.and.returnValue(of({ proveedor: 'whatsapp' }));
   svc.obtenerOtpWhatsapp.and.returnValue(of({
     phoneNumberId: null, wabaId: null, token: null, appSecret: null,
-    templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+    templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: null,
   }));
   // Split de catálogo (2026-11-03): el componente llama listarReasons({categoria}) dos veces (una
   // por sección) — el fake filtra REASONS por esa categoria, igual que haría el backend real.
@@ -312,7 +312,7 @@ describe('LealtadConfigComponent — template real (TestBed)', () => {
     it('expandir y guardar solo el Phone Number ID (campos secretos vacíos) NO manda token/appSecret', () => {
       loyalty.guardarOtpWhatsapp.and.returnValue(of({
         phoneNumberId: '999', wabaId: null, token: null, appSecret: null,
-        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: null,
       }));
       fixture.detectChanges();
       fixture.nativeElement.querySelector('[data-testid="otp-whatsapp-colapsar"]').click();
@@ -328,6 +328,27 @@ describe('LealtadConfigComponent — template real (TestBed)', () => {
       expect(loyalty.guardarOtpWhatsapp).toHaveBeenCalledWith({
         phoneNumberId: '999', wabaId: '', templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
       });
+    });
+
+    it('renderiza el campo de Webhook Verify Token y manda el valor escrito en el PUT', () => {
+      loyalty.guardarOtpWhatsapp.and.returnValue(of({
+        phoneNumberId: null, wabaId: null, token: null, appSecret: null,
+        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: '••••••••',
+      }));
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="otp-whatsapp-colapsar"]').click();
+      fixture.detectChanges();
+
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="otp-whatsapp-webhook-verify-token"]');
+      expect(input).toBeTruthy();
+      input.value = 'mi-verify-token';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="otp-whatsapp-guardar"]').click();
+
+      const payloadEnviado = loyalty.guardarOtpWhatsapp.calls.mostRecent().args[0];
+      expect(payloadEnviado.webhookVerifyToken).toBe('mi-verify-token');
     });
   });
 
@@ -432,7 +453,7 @@ describe('LealtadConfigComponent — template real (TestBed)', () => {
       expect(loyalty.obtenerHistorialConfig).toHaveBeenCalledWith('OTP_ENVIO_PROVEEDOR');
     });
 
-    it('las 6 claves de credenciales de WhatsApp tienen cada una su propio botón de historial', () => {
+    it('las 7 claves de credenciales de WhatsApp tienen cada una su propio botón de historial', () => {
       fixture.detectChanges();
       fixture.nativeElement.querySelector('[data-testid="otp-whatsapp-colapsar"]').click();
       fixture.detectChanges();
@@ -444,6 +465,7 @@ describe('LealtadConfigComponent — template real (TestBed)', () => {
         ['otp-whatsapp-app-secret-historial', 'OTP_WHATSAPP_APP_SECRET'],
         ['otp-whatsapp-template-nombre-historial', 'OTP_WHATSAPP_TEMPLATE_NOMBRE'],
         ['otp-whatsapp-template-idioma-historial', 'OTP_WHATSAPP_TEMPLATE_IDIOMA'],
+        ['otp-whatsapp-webhook-verify-token-historial', 'OTP_WHATSAPP_WEBHOOK_VERIFY_TOKEN'],
       ];
       casos.forEach(([testId, clave]) => {
         loyalty.obtenerHistorialConfig.calls.reset();
@@ -705,15 +727,15 @@ describe('LealtadConfigComponent (lógica directa)', () => {
     });
   });
 
-  // Credenciales de WhatsApp (2026-11-23, nuevo) — 6 claves separadas en el backend. El caso
-  // crítico es el partial patch real de los secretos: si el admin no toca token/appSecret, el PUT
-  // NUNCA debe incluir esas claves (mandar el placeholder enmascarado como valor nuevo corrompería
-  // el secreto real guardado).
+  // Credenciales de WhatsApp (2026-11-23, nuevo; webhookVerifyToken sumado 2026-11-30) — 7 claves
+  // separadas en el backend. El caso crítico es el partial patch real de los secretos: si el admin
+  // no toca token/appSecret/webhookVerifyToken, el PUT NUNCA debe incluir esas claves (mandar el
+  // placeholder enmascarado como valor nuevo corrompería el secreto real guardado).
   describe('Credenciales de WhatsApp (OTP_WHATSAPP_*)', () => {
-    it('ngOnInit(): precarga los 4 campos no-secretos y deja token/appSecret vacíos aunque el backend ya tenga un valor guardado', () => {
+    it('ngOnInit(): precarga los 4 campos no-secretos y deja token/appSecret/webhookVerifyToken vacíos aunque el backend ya tenga un valor guardado', () => {
       loyalty.obtenerOtpWhatsapp.and.returnValue(of({
         phoneNumberId: '123', wabaId: 'waba-1', token: '••••••••', appSecret: '••••••••',
-        templateNombre: 'plantilla_custom', templateIdioma: 'es_AR',
+        templateNombre: 'plantilla_custom', templateIdioma: 'es_AR', webhookVerifyToken: '••••••••',
       }));
       comp.ngOnInit();
       expect(comp.otpWhatsappPhoneNumberId).toBe('123');
@@ -723,8 +745,10 @@ describe('LealtadConfigComponent (lógica directa)', () => {
       // Nunca precargar el placeholder enmascarado como si fuera el valor real.
       expect(comp.otpWhatsappToken).toBe('');
       expect(comp.otpWhatsappAppSecret).toBe('');
+      expect(comp.otpWhatsappWebhookVerifyToken).toBe('');
       expect(comp.otpWhatsappTokenConfigurado).toBe(true);
       expect(comp.otpWhatsappAppSecretConfigurado).toBe(true);
+      expect(comp.otpWhatsappWebhookVerifyTokenConfigurado).toBe(true);
       expect(comp.otpWhatsappLoading).toBe(false);
     });
 
@@ -735,15 +759,15 @@ describe('LealtadConfigComponent (lógica directa)', () => {
       expect(comp.otpWhatsappLoading).toBe(false);
     });
 
-    it('guardarOtpWhatsapp(): deja token/appSecret SIN TOCAR (no se mandan en el PUT) cuando se dejan vacíos', () => {
+    it('guardarOtpWhatsapp(): deja token/appSecret/webhookVerifyToken SIN TOCAR (no se mandan en el PUT) cuando se dejan vacíos', () => {
       loyalty.guardarOtpWhatsapp.and.returnValue(of({
         phoneNumberId: '999', wabaId: 'waba-1', token: '••••••••', appSecret: null,
-        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: null,
       }));
       comp.ngOnInit();
       comp.otpWhatsappPhoneNumberId = '999';
       comp.otpWhatsappWabaId = 'waba-1';
-      // token/appSecret quedan como el admin los dejó: vacíos (no tocados).
+      // token/appSecret/webhookVerifyToken quedan como el admin los dejó: vacíos (no tocados).
       comp.guardarOtpWhatsapp();
 
       expect(loyalty.guardarOtpWhatsapp).toHaveBeenCalledWith({
@@ -753,35 +777,41 @@ describe('LealtadConfigComponent (lógica directa)', () => {
       const payloadEnviado = loyalty.guardarOtpWhatsapp.calls.mostRecent().args[0];
       expect(payloadEnviado.token).toBeUndefined();
       expect(payloadEnviado.appSecret).toBeUndefined();
+      expect(payloadEnviado.webhookVerifyToken).toBeUndefined();
     });
 
-    it('guardarOtpWhatsapp(): SÍ manda token/appSecret cuando el admin escribe un valor nuevo', () => {
+    it('guardarOtpWhatsapp(): SÍ manda token/appSecret/webhookVerifyToken cuando el admin escribe un valor nuevo', () => {
       loyalty.guardarOtpWhatsapp.and.returnValue(of({
         phoneNumberId: null, wabaId: null, token: '••••••••', appSecret: '••••••••',
-        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: '••••••••',
       }));
       comp.ngOnInit();
       comp.otpWhatsappToken = '  token-nuevo  ';
       comp.otpWhatsappAppSecret = 'secret-nuevo';
+      comp.otpWhatsappWebhookVerifyToken = '  verify-nuevo  ';
       comp.guardarOtpWhatsapp();
 
       const payloadEnviado = loyalty.guardarOtpWhatsapp.calls.mostRecent().args[0];
       expect(payloadEnviado.token).toBe('token-nuevo');
       expect(payloadEnviado.appSecret).toBe('secret-nuevo');
+      expect(payloadEnviado.webhookVerifyToken).toBe('verify-nuevo');
     });
 
     it('guardarOtpWhatsapp(): tras guardar, refleja la respuesta y vuelve a dejar los secretos vacíos', () => {
       loyalty.guardarOtpWhatsapp.and.returnValue(of({
         phoneNumberId: '1', wabaId: '2', token: '••••••••', appSecret: '••••••••',
-        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+        templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: '••••••••',
       }));
       comp.ngOnInit();
       comp.otpWhatsappToken = 'token-nuevo';
+      comp.otpWhatsappWebhookVerifyToken = 'verify-nuevo';
       comp.guardarOtpWhatsapp();
 
       expect(comp.otpWhatsappToken).toBe('');
       expect(comp.otpWhatsappAppSecret).toBe('');
+      expect(comp.otpWhatsappWebhookVerifyToken).toBe('');
       expect(comp.otpWhatsappTokenConfigurado).toBe(true);
+      expect(comp.otpWhatsappWebhookVerifyTokenConfigurado).toBe(true);
       expect(comp.otpWhatsappSaving).toBe(false);
     });
 
