@@ -435,10 +435,10 @@ describe('LoyaltyService', () => {
     req.flush({ proveedor: 'whatsapp' });
   });
 
-  it('obtenerOtpWhatsapp(): GET /loyalty/config/otp-whatsapp devuelve los 6 campos, secretos enmascarados', () => {
+  it('obtenerOtpWhatsapp(): GET /loyalty/config/otp-whatsapp devuelve los 7 campos, secretos enmascarados', () => {
     const fixture = {
       phoneNumberId: '123', wabaId: 'waba-1', token: '••••••••', appSecret: null,
-      templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+      templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: '••••••••',
     };
     service.obtenerOtpWhatsapp().subscribe(res => expect(res).toEqual(fixture));
     const req = httpMock.expectOne(`${apiBase}/loyalty/config/otp-whatsapp`);
@@ -453,7 +453,7 @@ describe('LoyaltyService', () => {
     expect(req.request.body).toEqual({ phoneNumberId: '456', token: 'nuevo-token' });
     req.flush({
       phoneNumberId: '456', wabaId: null, token: '••••••••', appSecret: null,
-      templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX',
+      templateNombre: 'verificacion_codigo', templateIdioma: 'es_MX', webhookVerifyToken: null,
     });
   });
 

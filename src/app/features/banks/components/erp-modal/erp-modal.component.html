@@ -89,6 +89,109 @@
 
     </div>
 
+    <!-- conciliacion-manual-cxc-tags-identidad (PR4): aporte real por CxC vinculada — el
+         preview GET /erp/cxc-abonos (ver initModal()/toggleCxC() en el .ts) reconsulta Kore
+         en vivo mientras este modal está abierto y sugiere (o, sin match confiable, ofrece
+         un selector manual de) los abonos que componen saldoPagado/saldoPagadoTotal. Nunca
+         se autoguarda: el usuario siempre puede revisar/corregir antes de Guardar/Aplicar
+         Cobro (design.md, "Inference never autosaves on its own"). -->
+    <div class="erp-abono-section" *ngIf="erpIdsReales().length > 0 && auth.hasPermission('banks:erp:read')">
+      <ng-container *ngFor="let eid of erpIdsReales()">
+        <div class="erp-abono-cxc" *ngIf="getAbonoPreview(eid) as abono">
+          <div class="erp-abono-head">
+            <span class="erp-abono-folio">{{ erpLinkLabel(eid) }}</span>
+            <span class="erp-abono-loading" *ngIf="abono.loading">Consultando Kore…</span>
+            <!-- Pedido explícito del usuario (2026-11-30, con captura): la lista de abonos
+                 empujaba el resto del modal hacia abajo sin forma de achicarla — antes el
+                 toggle de abono.mostrarSelector solo tenía botón en estado 'confiable'. Ahora
+                 vive en la cabecera común, visible en los 5 estados. -->
+            <button type="button" class="erp-abono-link-btn"
+                    *ngIf="!abono.loading"
+                    (click)="toggleSelectorManual(eid)">
+              {{ abono.estado === 'confiable'
+                   ? (abono.mostrarSelector ? 'Ocultar selección' : 'Revisar / corregir selección')
+                   : (abono.mostrarSelector ? 'Ocultar abonos' : 'Mostrar abonos') }}
+            </button>
+            <button type="button" class="erp-abono-link-btn erp-abono-refrescar-btn"
+                    [disabled]="abono.loading"
+                    (click)="actualizarAbonoPreview(eid)"
+                    title="Volver a consultar Kore para esta CxC">
+              Actualizar
+            </button>
+          </div>
+
+          <!-- Ajuste UX/perf (2026-11-30): mientras `loading`, se reserva un alto aproximado
+               al del contenido real (una línea de sugerencia/estado) con un skeleton — evita
+               el salto de layout al reabrir el modal con varias CxC resolviendo en momentos
+               distintos (ver initModal(), cola con concurrencia limitada). -->
+          <div class="erp-abono-skeleton" *ngIf="abono.loading" aria-hidden="true">
+            <div class="erp-abono-skeleton-line erp-abono-skeleton-line--wide"></div>
+          </div>
+
+          <ng-container *ngIf="!abono.loading">
+            <!-- Fix reliability (2026-11-30): actualizarAbonoPreview() no pudo resolver
+                 serie/folioExterno para esta CxC — antes el click en "Actualizar" no daba
+                 ningún feedback. No es un `estado` de Kore, es puramente client-side. -->
+            <div class="erp-abono-estado-msg erp-abono-estado-msg--warn" *ngIf="abono.errorActualizar">
+              {{ abono.errorActualizar }}
+            </div>
+
+            <!-- Confiable: sugerencia precargada pero SIEMPRE editable (requirement "Auto-
+                 Inference With Mandatory Manual Review") -->
+            <div class="erp-abono-sugerencia" *ngIf="abono.estado === 'confiable'">
+              <span>Sugerido por Kore: <strong>{{ abono.montoAportado | number:'1.2-2' }}</strong></span>
+            </div>
+
+            <div class="erp-abono-estado-msg" *ngIf="abono.estado === 'ambigua'">
+              Kore no pudo confirmar un único abono para esta CxC — revisá la selección manual.
+            </div>
+            <div class="erp-abono-estado-msg" *ngIf="abono.estado === 'sin_coincidencia'">
+              No se encontró un abono identificable por tag — seleccioná manualmente de la lista de Kore.
+            </div>
+            <div class="erp-abono-estado-msg" *ngIf="abono.estado === 'cxc_no_encontrada'">
+              No se encontró esta CxC en Kore — podés seleccionar manualmente si ya tenés el detalle.
+            </div>
+            <div class="erp-abono-estado-msg erp-abono-estado-msg--warn" *ngIf="abono.estado === 'kore_no_disponible'">
+              No se pudo consultar Kore en este momento — seleccioná manualmente los abonos conocidos.
+            </div>
+
+            <!-- Selector manual de movimientos[] de Kore — siempre disponible para abrir;
+                 premarcado según abono.seleccionadas (reopen o esPropio, ver _cargarAbonoPreview). -->
+            <div class="erp-abono-selector" *ngIf="abono.mostrarSelector">
+              <div class="erp-abono-mov-row"
+                   *ngFor="let m of abono.movimientos"
+                   [class.erp-abono-mov-row--propio]="m.esPropio"
+                   [class.erp-abono-mov-row--on]="abono.seleccionadas.has(m.key)"
+                   (click)="toggleAbonoMovimiento(eid, m.key)">
+                <div class="erp-check" [class.erp-check-on]="abono.seleccionadas.has(m.key)">
+                  <svg *ngIf="abono.seleccionadas.has(m.key)" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3">
+                    <path d="M4 10l5 5 7-8"/>
+                  </svg>
+                </div>
+                <span class="erp-abono-mov-fecha">{{ m.fecha | date:'dd/MM/yy':'UTC' }}</span>
+                <span class="erp-abono-mov-total"
+                      [class.erp-abono-mov-total--neg]="m.total < 0"
+                      [class.erp-abono-mov-total--pos]="m.total > 0">{{ m.total | number:'1.2-2' }}</span>
+                <span class="erp-abono-mov-propio" *ngIf="m.esPropio" title="La auto-inferencia reconoce esta línea como de este depósito">●</span>
+              </div>
+              <div class="erp-abono-no-mov" *ngIf="abono.movimientos.length === 0">
+                Kore no devolvió movimientos para esta CxC.
+              </div>
+            </div>
+
+            <!-- Warning NO bloqueante (requirement "Non-Blocking Mismatch Warning"): el
+                 guardado se completa igual aunque la suma no cuadre con el depósito. -->
+            <div class="erp-abono-mismatch" *ngIf="abonoMismatch(eid)">
+              <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="10" cy="10" r="8"/><path d="M10 7v4M10 13h.01"/>
+              </svg>
+              El monto aportado no coincide con el depósito bancario — igual podés guardar.
+            </div>
+          </ng-container>
+        </div>
+      </ng-container>
+    </div>
+
     <!-- Fix 3 (2026-09-25, pedido explícito del usuario): folios del reporte Netpay
          confirmado contra este movimiento (esErpIdNetpayReporte()/initModal() en el .ts) —
          mismo bloque de desglose que ya existe en netpay-reporte-panel.component.html
@@ -430,7 +533,7 @@
           </select>
         </div>
       </div>
-      <label *ngIf="auth.hasRole('admin')" class="erp-toggle-wrap" title="Solo CxC con saldo pendiente">
+      <label *ngIf="auth.hasRole('admin')" class="erp-toggle-wrap" title="Solo CxC con saldo pendiente — desactivado, requiere serie-folio o nombre para buscar una CxC puntual">
         <input type="checkbox" [ngModel]="erpSoloPendientes" (ngModelChange)="onToggleSoloPendientes($event)" class="erp-toggle-check">
         <span class="erp-toggle-label">Solo pendientes</span>
       </label>

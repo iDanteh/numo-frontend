@@ -378,6 +378,77 @@
   font-size: .78rem; color: #b91c1c;
 }
 
+/* ── Abono de Kore por CxC vinculada (conciliacion-manual-cxc-tags-identidad, PR4) ──────── */
+.erp-abono-section {
+  border-bottom: 1px solid #f1f5f9; background: #fafbfc;
+}
+.erp-abono-cxc {
+  padding: .5rem 1.5rem; border-bottom: 1px solid #f1f5f9;
+}
+.erp-abono-cxc:last-child { border-bottom: none; }
+.erp-abono-head {
+  display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+  font-size: .78rem; font-weight: 600; color: #334155;
+}
+.erp-abono-folio {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0; flex-shrink: 1;
+}
+.erp-abono-loading { font-size: .74rem; color: #94a3b8; font-weight: 400; }
+.erp-abono-link-btn { flex-shrink: 0; }
+.erp-abono-refrescar-btn { margin-left: auto; }
+.erp-abono-refrescar-btn:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.erp-abono-sugerencia {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  font-size: .78rem; color: #15803d; margin-top: .25rem;
+}
+.erp-abono-link-btn {
+  background: none; border: none; color: #2563eb; font-size: .74rem;
+  cursor: pointer; text-decoration: underline; padding: 0;
+}
+.erp-abono-estado-msg {
+  font-size: .74rem; color: #92400e; margin-top: .25rem;
+}
+.erp-abono-estado-msg--warn { color: #b91c1c; }
+.erp-abono-selector {
+  margin-top: .4rem; border: 1px solid #e2e8f0; border-radius: 6px;
+  max-height: 160px; overflow-y: auto; background: #fff;
+}
+.erp-abono-mov-row {
+  display: flex; align-items: center; gap: .6rem;
+  padding: .4rem .6rem; cursor: pointer; border-bottom: 1px solid #f8fafc;
+  font-size: .76rem;
+}
+.erp-abono-mov-row:last-child { border-bottom: none; }
+.erp-abono-mov-row:hover { background: #f8fafc; }
+.erp-abono-mov-row--propio { background: #f0fdf4; }
+.erp-abono-mov-row--on { background: #ecfdf5; }
+.erp-abono-mov-fecha { color: #64748b; min-width: 54px; }
+.erp-abono-mov-total { font-weight: 600; color: #334155; }
+.erp-abono-mov-total--neg { color: #22c55e; }
+.erp-abono-mov-total--pos { color: #dc2626; }
+
+/* Skeleton de carga (2026-11-30): alto fijo mientras `loading`, aproximado al de una línea
+   de sugerencia/estado (el caso más común), para que la fila no "salte" al resolver. */
+.erp-abono-skeleton { margin-top: .25rem; }
+.erp-abono-skeleton-line {
+  height: 12px; border-radius: 4px;
+  background: linear-gradient(90deg, #eef1f4 25%, #e2e8f0 37%, #eef1f4 63%);
+  background-size: 400% 100%;
+  animation: erp-abono-skeleton-shimmer 1.4s ease infinite;
+}
+.erp-abono-skeleton-line--wide { width: 60%; }
+@keyframes erp-abono-skeleton-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+.erp-abono-mov-propio { color: #22c55e; }
+.erp-abono-no-mov { padding: .6rem; font-size: .76rem; color: #94a3b8; }
+.erp-abono-mismatch {
+  display: flex; align-items: center; gap: .4rem;
+  margin-top: .35rem; font-size: .74rem; color: #b45309;
+}
+
 /* ── Lista de CxC ────────────────────────────────────────────────────────── */
 .erp-cxc-list { overflow-y: auto; max-height: 400px; }
 .erp-cxc-list::-webkit-scrollbar { width: 4px; }

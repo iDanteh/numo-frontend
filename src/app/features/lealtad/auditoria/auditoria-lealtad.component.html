@@ -70,6 +70,7 @@
           <th>Tipo</th>
           <th>Resultado</th>
           <th>Motivo</th>
+          <th>Entrega WhatsApp</th>
         </tr>
       </thead>
       <tbody>
@@ -83,9 +84,17 @@
             </span>
           </td>
           <td class="al-motivo">{{ ev.motivo || '—' }}</td>
+          <td>
+            <span *ngIf="ev.estadoEntrega as est; else sinEntrega" class="al-badge"
+                  [ngClass]="estadoEntregaClase(est)"
+                  [attr.title]="est === 'failed' && ev.codigoErrorEntrega ? ('Código de error: ' + ev.codigoErrorEntrega) : null">
+              {{ estadoEntregaLabel(est) }}
+            </span>
+            <ng-template #sinEntrega>—</ng-template>
+          </td>
         </tr>
         <tr *ngIf="!loading && !eventos.length">
-          <td colspan="5" class="al-empty">Sin eventos para estos filtros.</td>
+          <td colspan="6" class="al-empty">Sin eventos para estos filtros.</td>
         </tr>
       </tbody>
     </table>

@@ -260,6 +260,63 @@ export interface ErpLink {
   // CFDI sin verificación en vivo contra Kore (ver ErpCxC.origen y erp.routes.js). Nunca
   // es cobrable desde "Aplicar Cobro" — ver erp-modal.component.ts, getter cobroIds.
   origen?:           string | null;
+  // conciliacion-manual-cxc-tags-identidad (PR4): selección de abonos de Kore confirmada
+  // por el usuario desde el preview GET /erp/cxc-abonos (ver erp-modal.component.ts) —
+  // 'kore-tag' cuando viene de la sugerencia por tag sin editar, 'seleccion-manual' cuando
+  // el usuario usó el selector manual o editó la sugerencia. El backend (bank.service.js
+  // #cleanLinks) solo acepta saldoErpAportado/abonosSeleccionadosKore cuando aporteFuente
+  // es exactamente uno de estos 2 valores — cualquier otro valor se ignora en silencio.
+  aporteFuente?:            'kore-tag' | 'seleccion-manual' | null;
+  saldoErpAportado?:        number | null;
+  abonosSeleccionadosKore?: string[];
+}
+
+// conciliacion-manual-cxc-tags-identidad (PR4): respuesta de GET /erp/cxc-abonos — preview
+// de solo lectura consultado mientras el modal "Vincular CxC" está abierto (ver
+// erp.routes.js#_previewCxcAbonos/_previewEstadoYSugerencia, backend PR2). Nunca escribe
+// nada; el PUT /movements/:id/erp-ids sigue siendo la única vía de persistencia.
+export type ErpCxcAbonoEstado =
+  | 'confiable' | 'ambigua' | 'sin_coincidencia' | 'cxc_no_encontrada' | 'kore_no_disponible';
+
+export interface ErpCxcAbonoFormaPagoAdicional {
+  nombre: string | null;
+  valor:  string | null;
+}
+
+export interface ErpCxcAbonoFormaPago {
+  formaPagoId:          string | null;
+  formaPagoDescripcion: string | null;
+  monto:                number | null;
+  adicionales:          ErpCxcAbonoFormaPagoAdicional[];
+}
+
+export interface ErpCxcAbonoMovimiento {
+  key:         string;
+  fecha:       string | null;
+  total:       number;
+  serie:       string | null;
+  folio:       string | null;
+  formasPago:  ErpCxcAbonoFormaPago[];
+  // ¿La auto-inferencia por tag de identidad (Numo/Aut/Num Recibo, o config) ya reconoce
+  // esta línea como propia de ESTE movimiento bancario? Señal visual únicamente — nunca
+  // preselecciona sola, ver design.md "Inference never autosaves on its own".
+  esPropio:    boolean;
+}
+
+export interface ErpCxcAbonoSugerencia {
+  saldoErpAportado: number;
+  saldoPagadoTotal: number;
+  saldoPagado:      number | null;
+}
+
+export interface ErpCxcAbonoPreview {
+  estado:      ErpCxcAbonoEstado;
+  sugerencia:  ErpCxcAbonoSugerencia | null;
+  movimientos: ErpCxcAbonoMovimiento[];
+  // Selección YA GUARDADA de una vinculación previa para esta misma serie/folioExterno
+  // (reopen) — independiente de `estado`, incluso presente en kore_no_disponible/
+  // cxc_no_encontrada.
+  abonosSeleccionadosKore: string[];
 }
 
 // 2026-09-01 (pedido explícito del usuario): rastro de auditoría de vincular/desvincular
