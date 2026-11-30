@@ -195,12 +195,14 @@
                lo facturado en efectivo de las globales de esas ventas (CEDIS 23-nov 584,270.49). Fichas sin
                ese dato: lo cobrado. -->
           <tr><td>Efectivo por Entregar (mostrador, sin BN)</td><td class="num">{{ mostradorSinBn(f) | currency:'MXN':'symbol-narrow' }}</td></tr>
+          <!-- 2026-11-30 (pedido del usuario): hoja CONTADO FACTURADO del Excel, efectivo con factura individual. -->
+          <tr *ngIf="f.totales.contadoFacturadoEfectivo != null"><td>Contado facturado (factura individual)</td><td class="num">{{ f.totales.contadoFacturadoEfectivo | currency:'MXN':'symbol-narrow' }}</td></tr>
           <tr><td>Efectivo Cobranza + otros</td><td class="num">{{ ((f.totales.recibidoCobranza ?? 0) + (f.totales.recibidoOtrasSucursales ?? 0)) | currency:'MXN':'symbol-narrow' }}</td></tr>
           <tr class="fe-recibi__det"><td>Cobranza - Efectivo</td><td class="num">{{ (f.totales.recibidoCobranza ?? 0) | currency:'MXN':'symbol-narrow' }}</td></tr>
           <tr class="fe-recibi__det"><td>Sucursales</td><td class="num">{{ (f.totales.recibidoOtrasSucursales ?? 0) | currency:'MXN':'symbol-narrow' }}</td></tr>
           <tr class="fe-ficha__total fe-ficha__total--cobrado">
             <td>EFECTIVO POR ENTREGAR</td>
-            <td class="num">{{ (mostradorSinBn(f) + (f.totales.recibidoCobranza ?? 0) + (f.totales.recibidoOtrasSucursales ?? 0)) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ (mostradorSinBn(f) + contadoFacturado(f) + (f.totales.recibidoCobranza ?? 0) + (f.totales.recibidoOtrasSucursales ?? 0)) | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
           <!-- 2026-11-27 (pedido del usuario): cobrado antes que suma hoy porque hoy se timbró su global; solo referencia. -->
           <ng-container *ngIf="f.totales.recibidoDiasAnteriores != null">

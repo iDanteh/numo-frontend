@@ -425,6 +425,14 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return f.totales.mostradorKoreEfectivo ?? f.totales.recibidoMostrador ?? 0;
   }
 
+  /**
+   * Recibí efectivo › contado facturado (2026-11-30): efectivo del día con factura individual (hoja
+   * CONTADO FACTURADO). Sin "Mostrador Kore - Efectivo" el mostrador ya es lo cobrado (lo incluye) → 0.
+   */
+  contadoFacturado(f: FichaVista): number {
+    return f.totales.mostradorKoreEfectivo == null ? 0 : (f.totales.contadoFacturadoEfectivo ?? 0);
+  }
+
   /** "Cobrado en días anteriores, facturado hoy" por día de cobro (2026-11-27), del anexo. */
   anterioresPorDia(f: FichaVista): { dia: string; importe: number }[] {
     const cache = this.anterioresCache.get(f);
