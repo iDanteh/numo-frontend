@@ -1,8 +1,8 @@
 import { SimpleChange } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { ErpModalComponent } from './erp-modal.component';
-import { BankService, BankMovement, ErpLink } from '../../../../core/services/bank.service';
+import { BankService, BankMovement, ErpLink, ErpCxcAbonoPreview, ErpCxcAbonoMovimiento, ErpCxC } from '../../../../core/services/bank.service';
 import { AuthService } from '../../../../core/services/auth.service';
 
 // Instanciación directa (sin TestBed) — estos tests cubren solo lógica pura de
@@ -57,7 +57,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     bankServiceSpy = jasmine.createSpyObj<BankService>('BankService', [
       'listErpCuentas', 'setErpIds', 'setFicha', 'deleteFicha',
       'adjuntarImagenFicha', 'quitarImagenFicha', 'getFichaImagenBlob', 'buscarCfdis',
-      'obtenerNetpayReportePorMovimiento',
+      'obtenerNetpayReportePorMovimiento', 'previewCxcAbonos',
     ]);
     authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission', 'hasRole']);
     authServiceSpy.hasPermission.and.returnValue(true);
@@ -66,6 +66,13 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     // Default: cualquier movimiento normal (fuera de modo solo ficha) que llame
     // initModal() dispara loadErpCuentas() de verdad — necesita un Observable real.
     bankServiceSpy.listErpCuentas.and.returnValue(of({ data: [], pagination: { page: 1, totalPaginas: 1, total: 0 } }));
+    // Default (conciliacion-manual-cxc-tags-identidad, PR4): cualquier erpLink/ErpCxC real
+    // con serie/folioExterno dispara el preview de abonos de Kore al abrir el modal o al
+    // vincular — default neutro para que los specs que no prueban este feature no revienten
+    // (mismo criterio que listErpCuentas arriba). Los tests propios del feature pisan esto.
+    bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+      estado: 'sin_coincidencia', sugerencia: null, movimientos: [], abonosSeleccionadosKore: [],
+    }));
 
     component = new ErpModalComponent(bankServiceSpy, authServiceSpy, sanitizerSpy);
   });
@@ -329,6 +336,58 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       expect(bankServiceSpy.listErpCuentas).not.toHaveBeenCalled();
       expect(component.isCxCLinked('cxc-1')).toBeTrue();
       expect(component.erpLinkLabel('cxc-1')).toBe('A0-001');
+    });
+  });
+
+  describe('loadErpCuentas() — gate de "Solo pendientes" para admin (2026-11-30, pedido explícito del usuario; semántica corregida el mismo día)', () => {
+    it('admin + "Solo pendientes" DESMARCADO + sin serie/folio/nombre: NO dispara el fetch masivo y avisa en erpError', () => {
+      authServiceSpy.hasRole.and.returnValue(true);
+      component.movement = buildMovement();
+      component.initModal();
+      component.erpSearch = '';
+      component.erpSoloPendientes = false;
+
+      component.loadErpCuentas(1);
+
+      expect(bankServiceSpy.listErpCuentas).not.toHaveBeenCalled();
+      expect(component.erpCxcList).toEqual([]);
+      expect(component.erpError).toContain('Solo pendientes');
+    });
+
+    it('admin + "Solo pendientes" DESMARCADO + con criterio de búsqueda: sí dispara el fetch', () => {
+      authServiceSpy.hasRole.and.returnValue(true);
+      component.movement = buildMovement();
+      component.initModal();
+      component.erpSearch = 'A0-260802013';
+      component.erpSoloPendientes = false;
+
+      component.loadErpCuentas(1);
+
+      expect(bankServiceSpy.listErpCuentas).toHaveBeenCalled();
+    });
+
+    it('admin + "Solo pendientes" marcado + sin criterio: mantiene el comportamiento actual (ya acotado a saldo pendiente, trae todo)', () => {
+      authServiceSpy.hasRole.and.returnValue(true);
+      component.movement = buildMovement();
+      component.initModal();
+      component.erpSearch = '';
+      component.erpSoloPendientes = true;
+
+      component.loadErpCuentas(1);
+
+      expect(bankServiceSpy.listErpCuentas).toHaveBeenCalled();
+    });
+
+    it('no-admin (hasRole false) + "Solo pendientes" DESMARCADO + sin criterio: NO se ve afectado por el gate nuevo (browsing sin cambios)', () => {
+      authServiceSpy.hasRole.and.returnValue(false);
+      component.movement = buildMovement();
+      component.initModal();
+      component.erpSearch = '';
+      component.erpSoloPendientes = false;
+
+      component.loadErpCuentas(1);
+
+      expect(bankServiceSpy.listErpCuentas).toHaveBeenCalled();
     });
   });
 
@@ -742,6 +801,570 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       component.netpayReporte = null;
 
       expect(component.erpLinkLabel('NETPAYRPT-ABC123')).toBe('—');
+    });
+  });
+
+  // conciliacion-manual-cxc-tags-identidad (PR4): preview de abonos de Kore (GET
+  // /erp/cxc-abonos) consultado al abrir el modal para una CxC ya vinculada (reopen) y al
+  // vincular una CxC nueva — ver _cargarAbonoPreview()/getAbonoPreview() en el .ts.
+  describe('conciliacion-manual-cxc-tags-identidad (PR4) — preview de abonos de Kore', () => {
+    function movimientoKore(key: string, total: number, esPropio: boolean, formaPagoDescripcion = 'TRANSFERENCIA'): ErpCxcAbonoMovimiento {
+      return {
+        key, fecha: '2026-11-01T00:00:00Z', total, serie: 'A0', folio: '0001', esPropio,
+        formasPago: [{ formaPagoId: 'fp-1', formaPagoDescripcion, monto: total, adicionales: [] }],
+      };
+    }
+
+    function previewConfiable(saldoErpAportado = 1000, saldoPagado: number | null = 1000): ErpCxcAbonoPreview {
+      return {
+        estado: 'confiable',
+        sugerencia: { saldoErpAportado, saldoPagadoTotal: saldoErpAportado, saldoPagado },
+        movimientos: [movimientoKore('kore-1', saldoErpAportado, true)],
+        abonosSeleccionadosKore: [],
+      };
+    }
+
+    function erpLinkVinculada(erpId = 'CXC-1'): ErpLink {
+      return { erpId, saldoActual: 0, total: 1000, folioFiscal: 'F-1', serie: 'A0', folioExterno: '260904700' } as ErpLink;
+    }
+
+    describe('initModal() — reopen de una CxC real ya vinculada', () => {
+      it('llama previewCxcAbonos con serie/folioExterno/movementId del erpLink', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledWith('A0', '260904700', 'mov-9');
+      });
+
+      it('estado confiable: precarga la sugerencia como editable, premarca esPropio y NO abre el selector de entrada', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable(1234.5, 1234.5)));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.estado).toBe('confiable');
+        expect(st.montoAportado).toBe(1234.5);
+        expect(st.aporteFuente).toBe('kore-tag');
+        expect(st.mostrarSelector).toBeFalse();
+        expect(st.seleccionadas.has('kore-1')).toBeTrue();
+      });
+
+      it('el usuario SIEMPRE puede abrir el selector manual aunque el match sea confiable', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        component.toggleSelectorManual('CXC-1');
+
+        expect(component.getAbonoPreview('CXC-1')!.mostrarSelector).toBeTrue();
+      });
+
+      ['ambigua', 'sin_coincidencia', 'cxc_no_encontrada'].forEach(estado => {
+        it(`estado ${estado}: no hay sugerencia confiable — el selector manual se muestra directamente`, () => {
+          bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+            estado: estado as ErpCxcAbonoPreview['estado'], sugerencia: null,
+            movimientos: [movimientoKore('kore-1', 500, true), movimientoKore('kore-2', 300, false)],
+            abonosSeleccionadosKore: [],
+          }));
+          component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+          component.initModal();
+
+          const st = component.getAbonoPreview('CXC-1')!;
+          expect(st.estado).toBe(estado as ErpCxcAbonoPreview['estado']);
+          expect(st.mostrarSelector).toBeTrue();
+          expect(st.movimientos.length).toBe(2);
+          expect(st.seleccionadas.size).toBe(0); // sin reopen previo, nada premarcado solo
+        });
+      });
+
+      it('toggleSelectorManual colapsa/expande igual en estados sin sugerencia confiable (pedido 2026-11-30: botón para achicar la lista de abonos)', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-1', 500, true)],
+          abonosSeleccionadosKore: [],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        expect(component.getAbonoPreview('CXC-1')!.mostrarSelector).toBeTrue();
+
+        component.toggleSelectorManual('CXC-1');
+        expect(component.getAbonoPreview('CXC-1')!.mostrarSelector).toBeFalse();
+
+        component.toggleSelectorManual('CXC-1');
+        expect(component.getAbonoPreview('CXC-1')!.mostrarSelector).toBeTrue();
+      });
+
+      it('kore_no_disponible (fallo real de red): cae a selección manual, sin romper initModal()', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(throwError(() => ({ error: { error: 'timeout' } })));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.estado).toBe('kore_no_disponible');
+        expect(st.mostrarSelector).toBeTrue();
+        expect(st.loading).toBeFalse();
+      });
+
+      it('reopen: abonosSeleccionadosKore del servidor premarca esas keys SIN importar el estado devuelto esta vez (incluso kore_no_disponible/cxc_no_encontrada)', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'cxc_no_encontrada', sugerencia: null, movimientos: [], abonosSeleccionadosKore: ['kore-viejo'],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+
+        expect(component.getAbonoPreview('CXC-1')!.seleccionadas.has('kore-viejo')).toBeTrue();
+      });
+
+      it('reopen gana sobre esPropio: si hay abonosSeleccionadosKore previo, NO premarca esPropio aunque el estado sea confiable', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'confiable',
+          sugerencia: { saldoErpAportado: 1000, saldoPagadoTotal: 1000, saldoPagado: 1000 },
+          movimientos: [movimientoKore('kore-1', 1000, true), movimientoKore('kore-viejo', 1000, false)],
+          abonosSeleccionadosKore: ['kore-viejo'],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.seleccionadas.has('kore-viejo')).toBeTrue();
+        expect(st.seleccionadas.has('kore-1')).toBeFalse();
+      });
+
+      it('no consulta el preview para un erpLink de transferencia-caja (sin serie/folioExterno real de Kore)', () => {
+        component.movement = buildMovement({
+          erpIds: ['CAJA-1'],
+          erpLinks: [{ erpId: 'CAJA-1', saldoActual: 0, total: 0, folioFiscal: null, origen: 'transferencia-caja' } as ErpLink],
+        });
+
+        component.initModal();
+
+        expect(bankServiceSpy.previewCxcAbonos).not.toHaveBeenCalled();
+        expect(component.getAbonoPreview('CAJA-1')).toBeUndefined();
+      });
+    });
+
+    describe('cache del preview de abonos (2026-11-30, pedido explícito del usuario — evitar reconsultar Kore innecesariamente)', () => {
+      it('reabrir el mismo movimiento (mismo _id) no vuelve a llamar previewCxcAbonos si ya hay un preview resuelto', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+      });
+
+      it('actualizarAbonoPreview() fuerza una reconsulta aunque ya haya un preview cacheado para esa CxC', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+
+        component.actualizarAbonoPreview('CXC-1');
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(2);
+      });
+
+      it('cambiar a OTRO movimiento (distinto _id) sí limpia el cache y vuelve a consultar Kore', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+
+        component.movement = buildMovement({ _id: 'mov-otro', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(2);
+        expect(component.getAbonoPreview('CXC-1')).toBeDefined();
+      });
+
+      it('no dispara una segunda consulta para la misma CxC mientras la primera sigue en curso (ni siquiera forzada)', () => {
+        const subject = new Subject<ErpCxcAbonoPreview>();
+        bankServiceSpy.previewCxcAbonos.and.returnValue(subject.asObservable());
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+        expect(component.getAbonoPreview('CXC-1')!.loading).toBeTrue();
+
+        // Reopen del modal (mismo movimiento) mientras la request anterior sigue pendiente —
+        // no debería disparar una segunda request para el mismo erpId.
+        component.initModal();
+        // "Actualizar" (force: true) tampoco debería colarse mientras hay una en curso.
+        component.actualizarAbonoPreview('CXC-1');
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+
+        subject.next(previewConfiable());
+        subject.complete();
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.loading).toBeFalse();
+        expect(st.estado).toBe('confiable');
+      });
+
+      it('actualizarAbonoPreview(): si no puede resolver serie/folioExterno, deja un mensaje de error sin llamar a Kore', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ _id: 'mov-9', erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+
+        // Edge case: el erpLink ya no trae serie/folioExterno, y esta CxC no viene de
+        // toggleCxC() (no hay entrada en erpCxcCache) — actualizarAbonoPreview() no tiene de
+        // dónde resolver la consulta.
+        component.movement!.erpLinks = [
+          { erpId: 'CXC-1', saldoActual: 0, total: 1000, folioFiscal: 'F-1', serie: null, folioExterno: null } as unknown as ErpLink,
+        ];
+
+        component.actualizarAbonoPreview('CXC-1');
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(1);
+        expect(component.getAbonoPreview('CXC-1')!.errorActualizar).toContain('No se pudo identificar');
+      });
+    });
+
+    describe('concurrencia limitada en la carga inicial (2026-11-30, pedido explícito del usuario — evitar ráfaga de requests a Kore y salto de layout)', () => {
+      function erpLinkVinculadaN(n: number): ErpLink {
+        return {
+          erpId: `CXC-${n}`, saldoActual: 0, total: 1000, folioFiscal: `F-${n}`,
+          serie: 'A0', folioExterno: `26090470${n}`,
+        } as ErpLink;
+      }
+
+      it('con 3 CxC vinculadas, como máximo 2 consultas a Kore están en vuelo a la vez — la 3ra arranca recién cuando una de las 2 primeras resuelve', () => {
+        const subjectsPorFolio = new Map<string, Subject<ErpCxcAbonoPreview>>();
+        bankServiceSpy.previewCxcAbonos.and.callFake((_serie: string, folio: string) => {
+          const subject = new Subject<ErpCxcAbonoPreview>();
+          subjectsPorFolio.set(folio, subject);
+          return subject.asObservable();
+        });
+        component.movement = buildMovement({
+          _id: 'mov-concurrencia',
+          erpIds: ['CXC-1', 'CXC-2', 'CXC-3'],
+          erpLinks: [erpLinkVinculadaN(1), erpLinkVinculadaN(2), erpLinkVinculadaN(3)],
+        });
+
+        component.initModal();
+
+        // Las 3 filas muestran el skeleton (loading) desde el primer render...
+        expect(component.getAbonoPreview('CXC-1')!.loading).toBeTrue();
+        expect(component.getAbonoPreview('CXC-2')!.loading).toBeTrue();
+        expect(component.getAbonoPreview('CXC-3')!.loading).toBeTrue();
+        // ...pero solo las primeras 2 dispararon la consulta real a Kore (concurrencia = 2).
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(2);
+        expect(subjectsPorFolio.has('260904701')).toBeTrue();
+        expect(subjectsPorFolio.has('260904702')).toBeTrue();
+        expect(subjectsPorFolio.has('260904703')).toBeFalse();
+
+        // Al resolver una de las 2 primeras, recién ahí se dispara la 3ra (sale de la cola).
+        subjectsPorFolio.get('260904701')!.next(previewConfiable());
+        subjectsPorFolio.get('260904701')!.complete();
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(3);
+        expect(subjectsPorFolio.has('260904703')).toBeTrue();
+        expect(component.getAbonoPreview('CXC-1')!.loading).toBeFalse();
+        expect(component.getAbonoPreview('CXC-3')!.loading).toBeTrue();
+
+        subjectsPorFolio.get('260904702')!.next(previewConfiable());
+        subjectsPorFolio.get('260904702')!.complete();
+        subjectsPorFolio.get('260904703')!.next(previewConfiable());
+        subjectsPorFolio.get('260904703')!.complete();
+      });
+
+      it('toggleCxC() y actualizarAbonoPreview() disparan de inmediato, sin pasar por la cola de concurrencia de initModal()', () => {
+        const subjectsPorFolio = new Map<string, Subject<ErpCxcAbonoPreview>>();
+        bankServiceSpy.previewCxcAbonos.and.callFake((_serie: string, folio: string) => {
+          const subject = new Subject<ErpCxcAbonoPreview>();
+          subjectsPorFolio.set(folio, subject);
+          return subject.asObservable();
+        });
+        component.movement = buildMovement({
+          _id: 'mov-concurrencia-2',
+          erpIds: ['CXC-1', 'CXC-2', 'CXC-3'],
+          erpLinks: [erpLinkVinculadaN(1), erpLinkVinculadaN(2), erpLinkVinculadaN(3)],
+        });
+
+        component.initModal();
+        // Las 2 primeras de la cola ya están en vuelo (concurrencia = 2); la 3ra sigue en cola.
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(2);
+
+        // Una CxC nueva marcada por el usuario en esta sesión (toggleCxC) no espera en la cola.
+        component.toggleCxC('CXC-nueva', {
+          id: 'CXC-nueva', serie: 'A0', folio: '0009', serieExterna: 'A0', folioExterno: 'FOLIO-NUEVA',
+          tipoPago: 'PPD', subtotal: 100, impuesto: 16, total: 116, saldoActual: 116, fechaVencimiento: null,
+        } as ErpCxC);
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(3);
+        expect(component.getAbonoPreview('CXC-nueva')!.loading).toBeTrue();
+      });
+
+      it('bug real de revisión (resilience, 2026-11-30): cambiar de movimiento ANTES de que la cola del anterior drene cancela esa cola — una respuesta tardía del movimiento viejo no pisa el preview ya resuelto del movimiento nuevo', () => {
+        const calls: { folio: string; subject: Subject<ErpCxcAbonoPreview> }[] = [];
+        bankServiceSpy.previewCxcAbonos.and.callFake((_serie: string, folio: string) => {
+          const subject = new Subject<ErpCxcAbonoPreview>();
+          calls.push({ folio, subject });
+          return subject.asObservable();
+        });
+
+        // Movimiento A, 3 CxC vinculadas: CXC-1 y CXC-2 arrancan de inmediato (concurrencia=2),
+        // CXC-3 queda esperando turno en la cola (nunca llega a dispararse).
+        component.movement = buildMovement({
+          _id: 'mov-A',
+          erpIds: ['CXC-1', 'CXC-2', 'CXC-3'],
+          erpLinks: [erpLinkVinculadaN(1), erpLinkVinculadaN(2), erpLinkVinculadaN(3)],
+        });
+        component.initModal();
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(2);
+
+        // Cambia a movimiento B (distinto _id) ANTES de que nada de la cola de A resuelva.
+        component.movement = buildMovement({
+          _id: 'mov-B',
+          erpIds: ['CXC-1'],
+          erpLinks: [erpLinkVinculadaN(1)],
+        });
+        component.initModal();
+
+        // B dispara su propia consulta para CXC-1 (cache por movimiento ya probado en otro
+        // test) — es la 3ra llamada total, independiente de la cola vieja de A.
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(3);
+        const callB = calls[2];
+        callB.subject.next(previewConfiable(777, 777));
+        callB.subject.complete();
+        expect(component.getAbonoPreview('CXC-1')!.loading).toBeFalse();
+        expect(component.getAbonoPreview('CXC-1')!.montoAportado).toBe(777);
+
+        // Ahora resuelve TARDE la request vieja de A para CXC-1 (calls[0], ya en vuelo cuando
+        // se cambió de movimiento). Con la cola de A cancelada (_previewQueueSub.unsubscribe()
+        // en initModal()), esto no debe tener ningún efecto sobre el preview ya resuelto de B.
+        calls[0].subject.next(previewConfiable(111, 111));
+        calls[0].subject.complete();
+        expect(component.getAbonoPreview('CXC-1')!.montoAportado).toBe(777);
+
+        // Y la 3ra de A, que ni siquiera había arrancado (seguía esperando turno), nunca debe
+        // dispararse — la cola vieja quedó completamente cancelada, no solo "pausada".
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledTimes(3);
+      });
+    });
+
+    describe('toggleCxC() — CxC nueva de esta sesión también dispara el preview', () => {
+      function erpCxcNueva(id = 'CXC-nueva'): ErpCxC {
+        return {
+          id, serie: 'A0', folio: '0001', serieExterna: 'A0', folioExterno: '260904701',
+          tipoPago: 'PPD', subtotal: 800, impuesto: 128, total: 928, saldoActual: 928,
+          fechaVencimiento: null,
+        };
+      }
+
+      it('llama previewCxcAbonos con la serieExterna/folioExterno de la ErpCxC recién marcada', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ _id: 'mov-7', erpIds: [], erpLinks: [] });
+        component.initModal();
+
+        component.toggleCxC('CXC-nueva', erpCxcNueva());
+
+        expect(bankServiceSpy.previewCxcAbonos).toHaveBeenCalledWith('A0', '260904701', 'mov-7');
+        expect(component.getAbonoPreview('CXC-nueva')).toBeDefined();
+      });
+
+      it('desmarcar esa misma CxC en la sesión actual limpia su preview', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ erpIds: [], erpLinks: [] });
+        component.initModal();
+        component.toggleCxC('CXC-nueva', erpCxcNueva());
+
+        component.toggleCxC('CXC-nueva');
+
+        expect(component.getAbonoPreview('CXC-nueva')).toBeUndefined();
+      });
+    });
+
+    describe('toggleAbonoMovimiento() — selección manual recalcula el monto y pasa aporteFuente a seleccion-manual', () => {
+      it('marcar una línea bancaria suma su total a montoAportado y montoPagadoBancario', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-1', 500, false), movimientoKore('kore-2', 300, false, 'EFECTIVO')],
+          abonosSeleccionadosKore: [],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        component.toggleAbonoMovimiento('CXC-1', 'kore-1');
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.montoAportado).toBe(500);
+        expect(st.montoPagadoBancario).toBe(500); // TRANSFERENCIA es bancaria
+        expect(st.aporteFuente).toBe('seleccion-manual');
+      });
+
+      it('una forma de pago no bancaria (EFECTIVO) suma a montoAportado pero NO a montoPagadoBancario', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-2', 300, false, 'EFECTIVO')],
+          abonosSeleccionadosKore: [],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        component.toggleAbonoMovimiento('CXC-1', 'kore-2');
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.montoAportado).toBe(300);
+        expect(st.montoPagadoBancario).toBe(0);
+      });
+
+      it('editar la sugerencia confiable (destildar la línea auto-marcada) pasa aporteFuente a seleccion-manual', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable(1000, 1000)));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        expect(component.getAbonoPreview('CXC-1')!.aporteFuente).toBe('kore-tag');
+
+        component.toggleAbonoMovimiento('CXC-1', 'kore-1'); // la destilda (estaba premarcada por esPropio)
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.aporteFuente).toBe('seleccion-manual');
+        expect(st.montoAportado).toBe(0);
+      });
+
+      it('bug real (2026-11-30): una línea con total en signo negativo (ej. reversa de Kore) se normaliza a positivo, igual que la inferencia automática del backend', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-neg', -500, false)],
+          abonosSeleccionadosKore: [],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        component.toggleAbonoMovimiento('CXC-1', 'kore-neg');
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.montoAportado).toBe(500);
+        expect(st.montoPagadoBancario).toBe(500); // TRANSFERENCIA es bancaria
+      });
+    });
+
+    describe('abonoMismatch() — warning no bloqueante cuando la suma no cuadra con el depósito', () => {
+      it('es true cuando el monto aportado difiere del depósito bancario', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable(500, 500)));
+        component.movement = buildMovement({ deposito: 1000, erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        expect(component.abonoMismatch('CXC-1')).toBeTrue();
+      });
+
+      it('es false cuando el monto aportado coincide con el depósito bancario', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable(1000, 1000)));
+        component.movement = buildMovement({ deposito: 1000, erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        expect(component.abonoMismatch('CXC-1')).toBeFalse();
+      });
+
+      it('es false mientras el preview todavía está cargando (no corta el guardado)', () => {
+        component.movement = buildMovement({ deposito: 1000, erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        // Estado "cargando" directo — mismo shape que el set() inicial de
+        // _cargarAbonoPreview(), antes de que resuelva el Observable.
+        component.abonoPreview.set('CXC-1', { loading: true, estado: null, movimientos: [], seleccionadas: new Set(), aporteFuente: 'kore-tag', mostrarSelector: false, montoAportado: 500, montoPagadoBancario: 500 });
+
+        expect(component.abonoMismatch('CXC-1')).toBeFalse();
+      });
+    });
+
+    describe('confirmErp() — el payload del PUT manda aporteFuente/abonosSeleccionadosKore/saldoErpAportado correctos', () => {
+      it('sugerencia confiable SIN editar: aporteFuente kore-tag, saldoPagadoTotal/saldoErpAportado = sugerencia, abonosSeleccionadosKore = esPropio', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable(1234.5, 1200)));
+        bankServiceSpy.setErpIds.and.returnValue(of({
+          erpIds: ['CXC-1'], erpLinks: [], historialVinculacion: [],
+          saldoErp: 0, uuidXML: null, status: 'identificado', identificadoPor: [],
+        } as any));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        component.confirmErp();
+
+        const link = (bankServiceSpy.setErpIds.calls.mostRecent().args[1] as ErpLink[])[0] as any;
+        expect(link.aporteFuente).toBe('kore-tag');
+        expect(link.saldoErpAportado).toBe(1234.5);
+        expect(link.saldoPagadoTotal).toBe(1234.5);
+        expect(link.saldoPagado).toBe(1200);
+        expect(link.abonosSeleccionadosKore).toEqual(['kore-1']);
+      });
+
+      it('selección manual (sin match confiable): aporteFuente seleccion-manual, montos = suma de lo marcado', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-1', 500, false), movimientoKore('kore-2', 300, false, 'EFECTIVO')],
+          abonosSeleccionadosKore: [],
+        }));
+        bankServiceSpy.setErpIds.and.returnValue(of({
+          erpIds: ['CXC-1'], erpLinks: [], historialVinculacion: [],
+          saldoErp: 0, uuidXML: null, status: 'identificado', identificadoPor: [],
+        } as any));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        component.toggleAbonoMovimiento('CXC-1', 'kore-1');
+        component.toggleAbonoMovimiento('CXC-1', 'kore-2');
+
+        component.confirmErp();
+
+        const link = (bankServiceSpy.setErpIds.calls.mostRecent().args[1] as ErpLink[])[0] as any;
+        expect(link.aporteFuente).toBe('seleccion-manual');
+        expect(link.saldoErpAportado).toBe(800);
+        expect(link.saldoPagadoTotal).toBe(800);
+        expect(link.saldoPagado).toBe(500); // solo la línea TRANSFERENCIA es bancaria
+        expect(link.abonosSeleccionadosKore).toEqual(jasmine.arrayContaining(['kore-1', 'kore-2']));
+      });
+
+      it('un cobro real aplicado (cobroSaldos) sigue mandando sus propios montos — el preview NO los pisa', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable(1234.5, 1200)));
+        bankServiceSpy.setErpIds.and.returnValue(of({
+          erpIds: ['CXC-1'], erpLinks: [], historialVinculacion: [],
+          saldoErp: 0, uuidXML: null, status: 'identificado', identificadoPor: [],
+        } as any));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+        component.setCobroSaldosErp({
+          saldosActual: { 'CXC-1': 0 },
+          saldosPagado: { 'CXC-1': 9999 },
+          saldosPagadoTotal: { 'CXC-1': 9999 },
+          desglosePorFormaPago: { 'CXC-1': [] },
+        });
+
+        component.confirmErp();
+
+        const link = (bankServiceSpy.setErpIds.calls.mostRecent().args[1] as ErpLink[])[0] as any;
+        expect(link.saldoPagado).toBe(9999);
+        expect(link.saldoPagadoTotal).toBe(9999);
+      });
+
+      it('preview sin monto utilizable (estado sin sugerencia, nada seleccionado): no pisa saldoPagado/saldoPagadoTotal previos', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'kore_no_disponible', sugerencia: null, movimientos: [], abonosSeleccionadosKore: [],
+        }));
+        bankServiceSpy.setErpIds.and.returnValue(of({
+          erpIds: ['CXC-1'], erpLinks: [], historialVinculacion: [],
+          saldoErp: 0, uuidXML: null, status: 'identificado', identificadoPor: [],
+        } as any));
+        const linkPrevio = { ...erpLinkVinculada(), saldoPagado: 777, saldoPagadoTotal: 777 } as ErpLink;
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [linkPrevio] });
+        component.initModal();
+
+        component.confirmErp();
+
+        const link = (bankServiceSpy.setErpIds.calls.mostRecent().args[1] as ErpLink[])[0] as any;
+        expect(link.saldoPagado).toBe(777);
+        expect(link.saldoPagadoTotal).toBe(777);
+        expect(link.saldoErpAportado).toBeNull();
+        expect(link.aporteFuente).toBe('seleccion-manual');
+      });
     });
   });
 });
