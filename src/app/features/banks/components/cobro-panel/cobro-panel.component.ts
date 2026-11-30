@@ -148,11 +148,13 @@ export class CobroPanelComponent implements OnInit, OnDestroy {
       { concepto: 'cobro factura contado',        formasPago: ['condonacion'] },
       { concepto: 'aplicacion de saldo a favor',  formasPago: ['saldo a favor'] },
       { concepto: 'aplicacion de anticipos',       formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','cheque nominativo','tarjeta de debito','puntos','condonacion','deposito en efectivo'] },
+      { concepto: 'cobro de consignacion',        formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','tarjeta de debito','saldo a favor','puntos','deposito en efectivo'] },
     ],
     'ventas especiales por facturar': [
       { concepto: 'cobro de por facturar',        formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','tarjeta de debito','saldo a favor','puntos','deposito en efectivo'], esDefault: true },
       { concepto: 'aplicacion de saldo a favor',  formasPago: ['saldo a favor'] },
       { concepto: 'aplicacion de anticipos',       formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','cheque nominativo','tarjeta de debito','puntos','condonacion','deposito en efectivo'] },
+      { concepto: 'cobro de consignacion',        formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','tarjeta de debito','saldo a favor','puntos','deposito en efectivo'] },
     ],
     'por facturar': [
       { concepto: 'cobro de por facturar',        formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','tarjeta de debito','saldo a favor','puntos','deposito en efectivo'], esDefault: true },
@@ -161,6 +163,12 @@ export class CobroPanelComponent implements OnInit, OnDestroy {
     'orden de consignacion': [
       { concepto: 'cobro de por facturar',        formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','tarjeta de debito','saldo a favor','puntos','deposito en efectivo'], esDefault: true },
       { concepto: 'aplicacion de saldo a favor',  formasPago: ['saldo a favor'] },
+    ],
+    // Nuevo (2026-11-30, pedido explícito del usuario con captura de Kore): "Consignación" es
+    // un tipo de movimiento DISTINTO de "Orden de consignación" de arriba — no fusionar. Único
+    // concepto de este tipo, por eso esDefault.
+    'consignacion': [
+      { concepto: 'cobro de consignacion',        formasPago: ['efectivo','cheque','transferencia','tarjeta de credito','tarjeta de debito','saldo a favor','puntos','deposito en efectivo'], esDefault: true },
     ],
     'venta miscelanea': [
       { concepto: 'tiendita tyc',                 formasPago: ['efectivo'], esDefault: true },
