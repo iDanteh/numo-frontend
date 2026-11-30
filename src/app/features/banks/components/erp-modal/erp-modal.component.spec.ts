@@ -316,6 +316,10 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     });
 
     it('onToggleSoloAnticipos() sigue disparando la búsqueda de inmediato (comportamiento pedido explícitamente, no se toca)', () => {
+      // Caso real común (2026-11-30): cobranza/contabilidad tienen banks:erp:anticipos pero
+      // NO banks:erp:solo-pendientes (nuevo) — sin esto, el gate de "Solo pendientes"
+      // interferiría con el switch de anticipos para ese caso, que es el más frecuente.
+      authServiceSpy.hasPermission.and.callFake((p: string) => p !== 'banks:erp:solo-pendientes');
       component.movement = buildMovement();
       component.initModal();
       bankServiceSpy.listErpCuentas.calls.reset();
@@ -339,9 +343,9 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     });
   });
 
-  describe('loadErpCuentas() — gate de "Solo pendientes" para admin (2026-11-30, pedido explícito del usuario; semántica corregida el mismo día)', () => {
-    it('admin + "Solo pendientes" DESMARCADO + sin serie/folio/nombre: NO dispara el fetch masivo y avisa en erpError', () => {
-      authServiceSpy.hasRole.and.returnValue(true);
+  describe('loadErpCuentas() — gate de "Solo pendientes" (2026-11-30: reemplaza hasRole(\'admin\') por el permiso banks:erp:solo-pendientes)', () => {
+    it('con banks:erp:solo-pendientes + "Solo pendientes" DESMARCADO + sin serie/folio/nombre: NO dispara el fetch masivo y avisa en erpError', () => {
+      // authServiceSpy.hasPermission ya devuelve true por default (ver beforeEach).
       component.movement = buildMovement();
       component.initModal();
       component.erpSearch = '';
@@ -354,8 +358,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       expect(component.erpError).toContain('Solo pendientes');
     });
 
-    it('admin + "Solo pendientes" DESMARCADO + con criterio de búsqueda: sí dispara el fetch', () => {
-      authServiceSpy.hasRole.and.returnValue(true);
+    it('con banks:erp:solo-pendientes + "Solo pendientes" DESMARCADO + con criterio de búsqueda: sí dispara el fetch', () => {
       component.movement = buildMovement();
       component.initModal();
       component.erpSearch = 'A0-260802013';
@@ -366,8 +369,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       expect(bankServiceSpy.listErpCuentas).toHaveBeenCalled();
     });
 
-    it('admin + "Solo pendientes" marcado + sin criterio: mantiene el comportamiento actual (ya acotado a saldo pendiente, trae todo)', () => {
-      authServiceSpy.hasRole.and.returnValue(true);
+    it('con banks:erp:solo-pendientes + "Solo pendientes" marcado + sin criterio: mantiene el comportamiento actual (ya acotado a saldo pendiente, trae todo)', () => {
       component.movement = buildMovement();
       component.initModal();
       component.erpSearch = '';
@@ -378,8 +380,8 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       expect(bankServiceSpy.listErpCuentas).toHaveBeenCalled();
     });
 
-    it('no-admin (hasRole false) + "Solo pendientes" DESMARCADO + sin criterio: NO se ve afectado por el gate nuevo (browsing sin cambios)', () => {
-      authServiceSpy.hasRole.and.returnValue(false);
+    it('sin banks:erp:solo-pendientes + "Solo pendientes" DESMARCADO + sin criterio: NO se ve afectado por el gate nuevo (browsing sin cambios)', () => {
+      authServiceSpy.hasPermission.and.callFake((p: string) => p !== 'banks:erp:solo-pendientes');
       component.movement = buildMovement();
       component.initModal();
       component.erpSearch = '';
@@ -862,6 +864,22 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
         expect(component.getAbonoPreview('CXC-1')!.mostrarSelector).toBeTrue();
       });
 
+      it('sin banks:erp:solo-pendientes: ni siquiera se consulta el preview de abonos (toda la sección queda oculta, pedido explícito del usuario 2026-11-30)', () => {
+        authServiceSpy.hasPermission.and.callFake((p: string) => p !== 'banks:erp:solo-pendientes');
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of(previewConfiable()));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+
+        component.initModal();
+
+        expect(bankServiceSpy.previewCxcAbonos).not.toHaveBeenCalled();
+        expect(component.getAbonoPreview('CXC-1')).toBeUndefined();
+
+        // Defensa en profundidad: toggleSelectorManual() tampoco hace nada, aunque de
+        // alguna forma se lo llamara (el botón ya está oculto por el template).
+        component.toggleSelectorManual('CXC-1');
+        expect(component.getAbonoPreview('CXC-1')).toBeUndefined();
+      });
+
       ['ambigua', 'sin_coincidencia', 'cxc_no_encontrada'].forEach(estado => {
         it(`estado ${estado}: no hay sugerencia confiable — el selector manual se muestra directamente`, () => {
           bankServiceSpy.previewCxcAbonos.and.returnValue(of({
@@ -1191,7 +1209,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       it('marcar una línea bancaria suma su total a montoAportado y montoPagadoBancario', () => {
         bankServiceSpy.previewCxcAbonos.and.returnValue(of({
           estado: 'sin_coincidencia', sugerencia: null,
-          movimientos: [movimientoKore('kore-1', 500, false), movimientoKore('kore-2', 300, false, 'EFECTIVO')],
+          movimientos: [movimientoKore('kore-1', -500, false), movimientoKore('kore-2', -300, false, 'EFECTIVO')],
           abonosSeleccionadosKore: [],
         }));
         component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
@@ -1208,7 +1226,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       it('una forma de pago no bancaria (EFECTIVO) suma a montoAportado pero NO a montoPagadoBancario', () => {
         bankServiceSpy.previewCxcAbonos.and.returnValue(of({
           estado: 'sin_coincidencia', sugerencia: null,
-          movimientos: [movimientoKore('kore-2', 300, false, 'EFECTIVO')],
+          movimientos: [movimientoKore('kore-2', -300, false, 'EFECTIVO')],
           abonosSeleccionadosKore: [],
         }));
         component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
@@ -1219,6 +1237,38 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
         const st = component.getAbonoPreview('CXC-1')!;
         expect(st.montoAportado).toBe(300);
         expect(st.montoPagadoBancario).toBe(0);
+      });
+
+      it('pedido explícito del usuario (2026-11-30): un movimiento con saldo POSITIVO (cargo, no abono) no se puede agregar a la selección', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-pos', 500, false)],
+          abonosSeleccionadosKore: [],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        component.toggleAbonoMovimiento('CXC-1', 'kore-pos');
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        expect(st.seleccionadas.has('kore-pos')).toBeFalse();
+        // No-op completo: ni siquiera se recalcula el monto (nada cambió realmente).
+        expect(st.montoAportado).toBeNull();
+      });
+
+      it('movimientosSeleccionables() excluye los de saldo positivo, deja solo los negativos', () => {
+        bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+          estado: 'sin_coincidencia', sugerencia: null,
+          movimientos: [movimientoKore('kore-neg', -500, false), movimientoKore('kore-pos', 300, false)],
+          abonosSeleccionadosKore: [],
+        }));
+        component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [erpLinkVinculada()] });
+        component.initModal();
+
+        const st = component.getAbonoPreview('CXC-1')!;
+        const seleccionables = component.movimientosSeleccionables(st);
+
+        expect(seleccionables.map(m => m.key)).toEqual(['kore-neg']);
       });
 
       it('editar la sugerencia confiable (destildar la línea auto-marcada) pasa aporteFuente a seleccion-manual', () => {
@@ -1301,7 +1351,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       it('selección manual (sin match confiable): aporteFuente seleccion-manual, montos = suma de lo marcado', () => {
         bankServiceSpy.previewCxcAbonos.and.returnValue(of({
           estado: 'sin_coincidencia', sugerencia: null,
-          movimientos: [movimientoKore('kore-1', 500, false), movimientoKore('kore-2', 300, false, 'EFECTIVO')],
+          movimientos: [movimientoKore('kore-1', -500, false), movimientoKore('kore-2', -300, false, 'EFECTIVO')],
           abonosSeleccionadosKore: [],
         }));
         bankServiceSpy.setErpIds.and.returnValue(of({
