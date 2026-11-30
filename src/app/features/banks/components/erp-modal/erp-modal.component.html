@@ -95,7 +95,7 @@
          un selector manual de) los abonos que componen saldoPagado/saldoPagadoTotal. Nunca
          se autoguarda: el usuario siempre puede revisar/corregir antes de Guardar/Aplicar
          Cobro (design.md, "Inference never autosaves on its own"). -->
-    <div class="erp-abono-section" *ngIf="erpIdsReales().length > 0 && auth.hasPermission('banks:erp:read')">
+    <div class="erp-abono-section" *ngIf="erpIdsReales().length > 0 && auth.hasPermission('banks:erp:read') && auth.hasPermission('banks:erp:solo-pendientes')">
       <ng-container *ngFor="let eid of erpIdsReales()">
         <div class="erp-abono-cxc" *ngIf="getAbonoPreview(eid) as abono">
           <div class="erp-abono-head">
@@ -106,7 +106,7 @@
                  toggle de abono.mostrarSelector solo tenía botón en estado 'confiable'. Ahora
                  vive en la cabecera común, visible en los 5 estados. -->
             <button type="button" class="erp-abono-link-btn"
-                    *ngIf="!abono.loading"
+                    *ngIf="!abono.loading && auth.hasPermission('banks:erp:solo-pendientes')"
                     (click)="toggleSelectorManual(eid)">
               {{ abono.estado === 'confiable'
                    ? (abono.mostrarSelector ? 'Ocultar selección' : 'Revisar / corregir selección')
@@ -157,9 +157,9 @@
 
             <!-- Selector manual de movimientos[] de Kore — siempre disponible para abrir;
                  premarcado según abono.seleccionadas (reopen o esPropio, ver _cargarAbonoPreview). -->
-            <div class="erp-abono-selector" *ngIf="abono.mostrarSelector">
+            <div class="erp-abono-selector" *ngIf="abono.mostrarSelector && auth.hasPermission('banks:erp:solo-pendientes')">
               <div class="erp-abono-mov-row"
-                   *ngFor="let m of abono.movimientos"
+                   *ngFor="let m of movimientosSeleccionables(abono)"
                    [class.erp-abono-mov-row--propio]="m.esPropio"
                    [class.erp-abono-mov-row--on]="abono.seleccionadas.has(m.key)"
                    (click)="toggleAbonoMovimiento(eid, m.key)">
@@ -169,13 +169,11 @@
                   </svg>
                 </div>
                 <span class="erp-abono-mov-fecha">{{ m.fecha | date:'dd/MM/yy':'UTC' }}</span>
-                <span class="erp-abono-mov-total"
-                      [class.erp-abono-mov-total--neg]="m.total < 0"
-                      [class.erp-abono-mov-total--pos]="m.total > 0">{{ m.total | number:'1.2-2' }}</span>
+                <span class="erp-abono-mov-total erp-abono-mov-total--neg">{{ m.total | number:'1.2-2' }}</span>
                 <span class="erp-abono-mov-propio" *ngIf="m.esPropio" title="La auto-inferencia reconoce esta línea como de este depósito">●</span>
               </div>
-              <div class="erp-abono-no-mov" *ngIf="abono.movimientos.length === 0">
-                Kore no devolvió movimientos para esta CxC.
+              <div class="erp-abono-no-mov" *ngIf="movimientosSeleccionables(abono).length === 0">
+                {{ abono.movimientos.length === 0 ? 'Kore no devolvió movimientos para esta CxC.' : 'Kore no devolvió abonos (saldo negativo) seleccionables para esta CxC.' }}
               </div>
             </div>
 
@@ -533,7 +531,7 @@
           </select>
         </div>
       </div>
-      <label *ngIf="auth.hasRole('admin')" class="erp-toggle-wrap" title="Solo CxC con saldo pendiente — desactivado, requiere serie-folio o nombre para buscar una CxC puntual">
+      <label *ngIf="auth.hasPermission('banks:erp:solo-pendientes')" class="erp-toggle-wrap" title="Solo CxC con saldo pendiente — desactivado, requiere serie-folio o nombre para buscar una CxC puntual">
         <input type="checkbox" [ngModel]="erpSoloPendientes" (ngModelChange)="onToggleSoloPendientes($event)" class="erp-toggle-check">
         <span class="erp-toggle-label">Solo pendientes</span>
       </label>

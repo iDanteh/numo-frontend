@@ -92,8 +92,8 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // 2026-08-05: reportado por el usuario — Kore devuelve 0 resultados si se manda
   // origen=anticipo JUNTO con estadoCobro=pendiente (un anticipo trae saldoActual
   // negativo, no cuadra con el criterio de "pendiente" de Kore). Se excluyen mutuamente
-  // acá, no en el template, para que también aplique a roles que no ven el checkbox
-  // "Solo pendientes" (oculto salvo admin) — igual quedan con erpSoloPendientes:true por
+  // acá, no en el template, para que también aplique a roles sin 'banks:erp:solo-pendientes'
+  // (que no ven el checkbox "Solo pendientes") — igual quedan con erpSoloPendientes:true por
   // default, así que sin este ajuste nunca podrían ver anticipos.
   onToggleSoloPendientes(value: boolean): void {
     this.erpSoloPendientes = value;
@@ -386,7 +386,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     // real a Kore de esas mismas se encola con mergeMap(..., 2) — máximo 2 en simultáneo, el
     // resto espera su turno. Las CxC ya cacheadas (mismo movimiento) o ya en vuelo (p. ej. un
     // "Actualizar" disparado justo antes de cerrar) quedan afuera de esta cola — no se tocan.
-    if (!this.modoSoloFicha && this.auth.hasPermission('banks:erp:read')) {
+    if (!this.modoSoloFicha && this.auth.hasPermission('banks:erp:read') && this.auth.hasPermission('banks:erp:solo-pendientes')) {
       const candidatos = (this.movement.erpLinks ?? []).filter((l: ErpLink) =>
         !this.esErpIdTransferenciaCaja(l.erpId) && !this.esErpIdNetpayReporte(l.erpId) &&
         !!l.serie && !!l.folioExterno && !this.abonoPreview.has(l.erpId),
@@ -820,9 +820,11 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     // marcado YA acota la búsqueda a CxC con saldo (conjunto chico, seguro de traer entero).
     // Es con el checkbox DESMARCADO que se trae TODO Kore (pendientes + liquidadas, sin
     // acotar) — ahí es donde exigimos una CxC puntual (serie-folio o nombre) antes de
-    // permitir el fetch masivo. Acotado a `hasRole('admin')` porque es el único rol que
-    // ve/controla este checkbox (ver template); para el resto, erpSoloPendientes sigue en
-    // su default `true` sin este gate, así que no cambia el browsing que ya tenían.
+    // permitir el fetch masivo. Acotado a 'banks:erp:solo-pendientes' (2026-11-30, antes
+    // `hasRole('admin')` hardcodeado) porque es el único permiso que ve/controla este
+    // checkbox (ver template, y el 403 que el backend ya exige en /cuentas-pendientes); para
+    // el resto, erpSoloPendientes sigue en su default `true` sin este gate, así que no
+    // cambia el browsing que ya tenían.
     const s = this.erpSearch.trim();
     let serieExterna = '', folioExterno = '', nombrePersona = '';
     if (s) {
@@ -839,7 +841,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
       }
     }
 
-    if (!this.erpSoloPendientes && this.auth.hasRole('admin') && !serieExterna && !folioExterno && !nombrePersona) {
+    if (!this.erpSoloPendientes && this.auth.hasPermission('banks:erp:solo-pendientes') && !serieExterna && !folioExterno && !nombrePersona) {
       this.erpCxcList        = [];
       this.erpTotalRegistros = 0;
       this.erpTotalPaginas   = 1;
@@ -1252,6 +1254,10 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   toggleSelectorManual(erpId: string): void {
+    // Defensa en profundidad (2026-11-30): el botón ya está oculto sin este permiso (ver
+    // template), pero el método no debe confiar solo en eso — mismo criterio que
+    // loadErpCuentas() con banks:erp:read.
+    if (!this.auth.hasPermission('banks:erp:solo-pendientes')) return;
     const st = this.abonoPreview.get(erpId);
     if (!st) return;
     st.mostrarSelector = !st.mostrarSelector;
@@ -1290,10 +1296,27 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   toggleAbonoMovimiento(erpId: string, key: string): void {
     const st = this.abonoPreview.get(erpId);
     if (!st) return;
-    if (st.seleccionadas.has(key)) st.seleccionadas.delete(key);
-    else st.seleccionadas.add(key);
+    if (st.seleccionadas.has(key)) {
+      st.seleccionadas.delete(key);
+    } else {
+      // Pedido explícito del usuario (2026-11-30): solo los abonos reales (saldo negativo,
+      // sombreados en verde) se pueden AGREGAR a la selección manual — un movimiento con
+      // saldo positivo (cargo, no abono) nunca debe poder marcarse, ni siquiera llamando
+      // este método directo. No aplica a destildar: una línea ya seleccionada (ej.
+      // premarcada por esPropio antes de esta regla) siempre se puede sacar de la
+      // selección, mismo criterio de "la inferencia siempre es editable".
+      const m = st.movimientos.find(mv => mv.key === key);
+      if (m && m.total >= 0) return;
+      st.seleccionadas.add(key);
+    }
     st.aporteFuente = 'seleccion-manual';
     this._recalcularMontoDesdeSeleccion(st);
+  }
+
+  // Filtra abono.movimientos a solo los seleccionables en el selector manual (saldo
+  // negativo, sombreados en verde) — ver toggleAbonoMovimiento() para el guard espejo.
+  movimientosSeleccionables(abono: AbonoPreviewState): ErpCxcAbonoMovimiento[] {
+    return abono.movimientos.filter(m => m.total < 0);
   }
 
   // Warning NO bloqueante (design.md Requirement "Non-Blocking Mismatch Warning"): el
