@@ -387,4 +387,65 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sin eventos para estos filtros.');
   });
+
+  describe('columna "Entrega WhatsApp" (webhook de estado de Meta, 2026-11-30)', () => {
+    it('sin estadoEntrega (evento que no es de WhatsApp o todavía sin wamid), muestra el placeholder "—"', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({
+        total: 1, eventos: [evento({ estadoEntrega: null })],
+      }));
+      fixture.detectChanges();
+
+      const fila = fixture.nativeElement.querySelectorAll('tbody tr')[0];
+      expect(fila.textContent).toContain('—');
+      expect(fila.querySelector('.al-badge.al-badge--entrega-ok')).toBeNull();
+    });
+
+    it('con estadoEntrega "enviado"/"sent" (el estado más transitado, inmediato al enviar), sin color de badge ni tooltip', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({
+        total: 1, eventos: [evento({ estadoEntrega: 'sent' })],
+      }));
+      fixture.detectChanges();
+
+      const badge = fixture.nativeElement.querySelector('td:nth-child(6) .al-badge');
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toContain('Enviado');
+      expect(badge.classList.contains('al-badge--entrega-ok')).toBe(false);
+      expect(badge.classList.contains('al-badge--fallo')).toBe(false);
+      // Nota: el binding [title] de Angular asigna la propiedad IDL `title` del elemento — con
+      // `null` el DOM la coerciona al string "null" (no la deja ausente), por eso no se compara
+      // contra falsy acá; alcanza con confirmar que no es un tooltip real de error.
+      expect(badge.getAttribute('title')).not.toContain('Código de error');
+    });
+
+    it('con estadoEntrega "delivered", muestra "Entregado" con el badge verde', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({
+        total: 1, eventos: [evento({ estadoEntrega: 'delivered' })],
+      }));
+      fixture.detectChanges();
+
+      const texto = fixture.nativeElement.textContent;
+      expect(texto).toContain('Entregado');
+      const badge = fixture.nativeElement.querySelector('.al-badge--entrega-ok');
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toContain('Entregado');
+    });
+
+    it('con estadoEntrega "failed" y codigoErrorEntrega, muestra "Falló" y el código en el title (tooltip)', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({
+        total: 1,
+        eventos: [evento({ estadoEntrega: 'failed', codigoErrorEntrega: '131026' })],
+      }));
+      fixture.detectChanges();
+
+      const texto = fixture.nativeElement.textContent;
+      expect(texto).toContain('Falló');
+      const badge = fixture.nativeElement.querySelector('.al-badge--fallo');
+      expect(badge).not.toBeNull();
+      expect(badge.getAttribute('title')).toContain('131026');
+    });
+  });
 });

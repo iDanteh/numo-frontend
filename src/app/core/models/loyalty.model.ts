@@ -420,13 +420,15 @@ export interface LoyaltyOtpEnvioProveedorConfig {
   proveedor: string;
 }
 
-/** Credenciales de WhatsApp Business para el envío real del código OTP (2026-11-23) — 6 claves
+/** Credenciales de WhatsApp Business para el envío real del código OTP (2026-11-23) — 7 claves
  *  SEPARADAS en GlobalConfig sección 'lealtad' (`OTP_WHATSAPP_PHONE_NUMBER_ID`/`_WABA_ID`/`_TOKEN`/
- *  `_APP_SECRET`/`_TEMPLATE_NOMBRE`/`_TEMPLATE_IDIOMA`), expuestas acá como un solo objeto porque el
- *  backend las lee/escribe juntas (ver loyalty-config.service.js). `token`/`appSecret` SIEMPRE
- *  vienen enmascarados (`'••••••••'`) si hay un valor real guardado, o `null` si nunca se
- *  configuraron — no existe forma de leer el valor real de vuelta, ni un endpoint de "revelar"
- *  para este grupo (a diferencia del secreto genérico de Configuraciones Globales). */
+ *  `_APP_SECRET`/`_TEMPLATE_NOMBRE`/`_TEMPLATE_IDIOMA`/`_WEBHOOK_VERIFY_TOKEN`), expuestas acá como
+ *  un solo objeto porque el backend las lee/escribe juntas (ver loyalty-config.service.js).
+ *  `token`/`appSecret`/`webhookVerifyToken` SIEMPRE vienen enmascarados (`'••••••••'`) si hay un
+ *  valor real guardado, o `null` si nunca se configuraron — no existe forma de leer el valor real
+ *  de vuelta, ni un endpoint de "revelar" para este grupo (a diferencia del secreto genérico de
+ *  Configuraciones Globales). `webhookVerifyToken` (2026-11-30) es el valor que Numo elige para el
+ *  handshake `GET` del webhook de estado de entrega de Meta — ver loyalty-whatsapp-webhook.routes.js. */
 export interface LoyaltyOtpWhatsappConfig {
   phoneNumberId: string | null;
   wabaId: string | null;
@@ -434,12 +436,13 @@ export interface LoyaltyOtpWhatsappConfig {
   appSecret: string | null;
   templateNombre: string;
   templateIdioma: string;
+  webhookVerifyToken: string | null;
 }
 
 /** PUT /loyalty/config/otp-whatsapp — true partial patch: el backend solo persiste las claves
  *  presentes en el body (nunca `undefined`); las omitidas quedan intactas. El frontend NUNCA debe
- *  mandar el placeholder enmascarado `'••••••••'` de `token`/`appSecret` como si fuera un valor
- *  nuevo — eso corrompería el secreto real guardado (ver guardarOtpWhatsapp() en
+ *  mandar el placeholder enmascarado `'••••••••'` de `token`/`appSecret`/`webhookVerifyToken` como
+ *  si fuera un valor nuevo — eso corrompería el secreto real guardado (ver guardarOtpWhatsapp() en
  *  lealtad-config.component.ts). */
 export interface LoyaltyGuardarOtpWhatsappPayload {
   phoneNumberId?: string;
@@ -448,6 +451,7 @@ export interface LoyaltyGuardarOtpWhatsappPayload {
   appSecret?: string;
   templateNombre?: string;
   templateIdioma?: string;
+  webhookVerifyToken?: string;
 }
 
 export interface LoyaltyCrearReasonPayload {
@@ -621,6 +625,11 @@ export interface LoyaltySecurityEvent {
   motivo: string | null;
   ip: string | null;
   createdAt: string;
+  // Webhook de estado de entrega de Meta (2026-11-30) — null salvo en solicitud_codigo/
+  // solicitud_codigo_canje con wamid y envío real (ver loyalty-security-event.service.js#_conEstadoEntrega).
+  // Opcionales (no solo `| null`) para no romper fixtures/literales ya existentes del tipo.
+  estadoEntrega?: string | null;
+  codigoErrorEntrega?: string | null;
 }
 
 // Todos los filtros son opcionales — ApiService.get() ya descarta claves null/undefined/''.

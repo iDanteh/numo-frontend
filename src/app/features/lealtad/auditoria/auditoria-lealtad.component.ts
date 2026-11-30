@@ -173,6 +173,25 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
     return this.TIPOS.find(t => t.value === tipo)?.label ?? tipo;
   }
 
+  // Webhook de estado de entrega de Meta (2026-11-30) — 'enviado' es el estado inicial propio
+  // (antes de que llegue cualquier webhook), el resto viene tal cual de statuses[] de Meta.
+  estadoEntregaLabel(estado: string): string {
+    switch (estado) {
+      case 'enviado':
+      case 'sent':      return 'Enviado';
+      case 'delivered': return 'Entregado';
+      case 'read':      return 'Leído';
+      case 'failed':    return 'Falló';
+      default:          return estado;
+    }
+  }
+
+  estadoEntregaClase(estado: string): string {
+    if (estado === 'failed') return 'al-badge--fallo';
+    if (estado === 'delivered' || estado === 'read') return 'al-badge--entrega-ok';
+    return '';
+  }
+
   // ── Pagos Kore: /venta y /ventas ──────────────────────────────────────────────────────────
   cargarPagosKore(): void {
     this.loadingPagos = true;

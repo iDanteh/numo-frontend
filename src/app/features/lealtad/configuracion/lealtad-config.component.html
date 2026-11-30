@@ -271,16 +271,18 @@
   </section>
 
   <!-- ══ OTP envío: credenciales de WhatsApp (2026-11-23) ═══════════════════
-       Tarjeta colapsable (6 campos) — mismo criterio que participacionSucursalColapsada. token/
-       appSecret se muestran siempre vacíos con placeholder explicativo: no hay "revelar" para este
-       grupo, y nunca se precarga el placeholder enmascarado del backend como si fuera el valor real. -->
+       Tarjeta colapsable (7 campos) — mismo criterio que participacionSucursalColapsada. token/
+       appSecret/webhookVerifyToken se muestran siempre vacíos con placeholder explicativo: no hay
+       "revelar" para este grupo, y nunca se precarga el placeholder enmascarado del backend como si
+       fuera el valor real. webhookVerifyToken (2026-11-30) es el valor que vos elegís y cargás
+       también en el dashboard de Meta al configurar el webhook de estado de entrega. -->
   <section class="lc-section lc-section--wide">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Credenciales de WhatsApp</h3>
         <p class="lc-section-desc">
           Usadas para mandar el código OTP real cuando el modo de envío está en "Real". Los campos de
-          secreto (Token / App Secret) nunca muestran el valor guardado — solo se pueden reemplazar.
+          secreto (Token / App Secret / Webhook Verify Token) nunca muestran el valor guardado — solo se pueden reemplazar.
         </p>
       </div>
       <div class="lc-section-actions">
@@ -298,6 +300,10 @@
         </button>
         <button type="button" class="lc-history-btn" *ngIf="!otpWhatsappColapsada" data-testid="otp-whatsapp-app-secret-historial"
                 (click)="abrirHistorialClave('OTP_WHATSAPP_APP_SECRET', 'WhatsApp: App Secret')" aria-label="Ver historial de App Secret" title="Ver historial de App Secret">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" *ngIf="!otpWhatsappColapsada" data-testid="otp-whatsapp-webhook-verify-token-historial"
+                (click)="abrirHistorialClave('OTP_WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'WhatsApp: Webhook Verify Token')" aria-label="Ver historial de Webhook Verify Token" title="Ver historial de Webhook Verify Token">
           <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
         </button>
         <button type="button" class="lc-history-btn" *ngIf="!otpWhatsappColapsada" data-testid="otp-whatsapp-template-nombre-historial"
@@ -360,6 +366,13 @@
         <label class="cfg-form-label">Idioma de plantilla</label>
         <input class="cfg-form-input" type="text" data-testid="otp-whatsapp-template-idioma"
                [(ngModel)]="otpWhatsappTemplateIdioma" [disabled]="otpWhatsappSaving" placeholder="es_MX">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Webhook — Verify Token</label>
+        <input class="cfg-form-input" type="password" data-testid="otp-whatsapp-webhook-verify-token"
+               [(ngModel)]="otpWhatsappWebhookVerifyToken" [disabled]="otpWhatsappSaving"
+               placeholder="Escribí un valor nuevo para reemplazarlo — nunca se puede leer el valor real guardado">
+        <p class="lc-field-hint">{{ otpWhatsappWebhookVerifyTokenConfigurado ? 'Ya configurado.' : 'Sin configurar.' }} Dejar vacío: no se modifica. Cargá el mismo valor en el dashboard de Meta al configurar el webhook.</p>
       </div>
     </div>
 

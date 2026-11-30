@@ -281,10 +281,12 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   otpWhatsappAppSecret = '';
   otpWhatsappTemplateNombre = '';
   otpWhatsappTemplateIdioma = '';
+  otpWhatsappWebhookVerifyToken = '';
   // Informativo, de solo lectura (no hay "revelar" para este grupo): si el GET trae el placeholder
   // enmascarado (no null), el secreto YA está configurado — se muestra como hint bajo el input vacío.
   otpWhatsappTokenConfigurado = false;
   otpWhatsappAppSecretConfigurado = false;
+  otpWhatsappWebhookVerifyTokenConfigurado = false;
   otpWhatsappLoading = false;
   otpWhatsappSaving = false;
   otpWhatsappError = '';
@@ -690,8 +692,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
         // que abrirEditarValor() en config-admin.component.ts.
         this.otpWhatsappToken = '';
         this.otpWhatsappAppSecret = '';
+        this.otpWhatsappWebhookVerifyToken = '';
         this.otpWhatsappTokenConfigurado = c.token !== null;
         this.otpWhatsappAppSecretConfigurado = c.appSecret !== null;
+        this.otpWhatsappWebhookVerifyTokenConfigurado = c.webhookVerifyToken !== null;
         this.otpWhatsappLoading = false;
       },
       error: (err) => {
@@ -702,8 +706,9 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   }
 
   /** Partial patch real: los 4 campos no-secretos SIEMPRE viajan (se precargan desde GET); token/
-   *  appSecret SOLO si el admin escribió algo nuevo — dejarlos vacíos significa "no tocar", nunca
-   *  "borrar" (no hay forma de leer el secreto real de vuelta para confirmar un borrado intencional). */
+   *  appSecret/webhookVerifyToken SOLO si el admin escribió algo nuevo — dejarlos vacíos significa
+   *  "no tocar", nunca "borrar" (no hay forma de leer el secreto real de vuelta para confirmar un
+   *  borrado intencional). */
   guardarOtpWhatsapp(): void {
     if (this.otpWhatsappSaving) return;
     this.otpWhatsappError = '';
@@ -716,8 +721,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     };
     const token = this.otpWhatsappToken.trim();
     const appSecret = this.otpWhatsappAppSecret.trim();
-    if (token)      payload.token      = token;
-    if (appSecret)  payload.appSecret  = appSecret;
+    const webhookVerifyToken = this.otpWhatsappWebhookVerifyToken.trim();
+    if (token)              payload.token              = token;
+    if (appSecret)          payload.appSecret           = appSecret;
+    if (webhookVerifyToken) payload.webhookVerifyToken  = webhookVerifyToken;
 
     this.otpWhatsappSaving = true;
     this.loyalty.guardarOtpWhatsapp(payload).pipe(takeUntil(this.destroy$)).subscribe({
@@ -728,8 +735,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
         this.otpWhatsappTemplateIdioma = c.templateIdioma;
         this.otpWhatsappToken = '';
         this.otpWhatsappAppSecret = '';
+        this.otpWhatsappWebhookVerifyToken = '';
         this.otpWhatsappTokenConfigurado = c.token !== null;
         this.otpWhatsappAppSecretConfigurado = c.appSecret !== null;
+        this.otpWhatsappWebhookVerifyTokenConfigurado = c.webhookVerifyToken !== null;
         this.otpWhatsappSaving = false;
       },
       error: (err) => {

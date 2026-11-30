@@ -61,6 +61,7 @@
   background: var(--ly-sky-tint-strong, #e0f2fe); color: var(--ly-sky-deep, #0284c7);
 }
 .al-badge--fallo { background: #fee2e2; color: #b91c1c; }
+.al-badge--entrega-ok { background: #dcfce7; color: #15803d; }
 
 .al-empty { text-align: center; padding: 2rem 0; color: var(--ink-faint, #a8a29e); font-size: .85rem; }
 
