@@ -1,14 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 
 import { BankCortePanelComponent } from './bank-corte-panel.component';
 import { BankService } from '../../../../core/services/bank.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import {
   BankLedgerDiario, BankLedgerMensual, BankAntiguedadDepositos, BankAntiguedadPorAnio,
-  BankAntiguedadPorDiaMesActual, CorteDescarga,
+  BankAntiguedadPorDiaMesActual, BankTiempoIdentificacion, BankTiempoIdentificacionPeriodo, CorteDescarga,
 } from '../../../../core/models/bank.model';
 
 // bank-corte-panel.component.spec.ts — reescrito 2026-11-06: el componente quedó basado
@@ -172,6 +172,16 @@ const ANTIGUEDAD_POR_ANIO_FIXTURE: BankAntiguedadPorAnio = {
   ],
 };
 
+const TIEMPO_IDENTIFICACION_FIXTURE: BankTiempoIdentificacion = { medianaHoras: 5, p90Horas: 14, count: 40 };
+const TIEMPO_IDENTIFICACION_PERIODO_FIXTURE: BankTiempoIdentificacionPeriodo[] = [
+  { periodo: '2026-09', medianaHoras: 4, p90Horas: 12, count: 20 },
+  { periodo: '2026-10', medianaHoras: 6, p90Horas: 16, count: 20 },
+];
+const TIEMPO_IDENTIFICACION_COBRANZA_PERIODO_FIXTURE = [
+  { periodo: '2026-09', medianaHoras: 3, p90Horas: 9, count: 55 },
+  { periodo: '2026-10', medianaHoras: 2, p90Horas: 8, count: 60 },
+];
+
 describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
   let bankServiceSpy: jasmine.SpyObj<BankService>;
   let toastServiceSpy: jasmine.SpyObj<ToastService>;
@@ -183,8 +193,10 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       'BankService',
       [
         'ledgerMensual', 'ledgerDiario', 'antiguedadDepositos', 'antiguedadDepositosPorAnio',
-        'antiguedadPorDiaMesActual',
+        'antiguedadPorDiaMesActual', 'tiempoIdentificacion', 'tiempoIdentificacionPorPeriodo',
+        'tiempoIdentificacionCobranza', 'tiempoIdentificacionCobranzaPorPeriodo',
         'descargarCortes', 'descargasCorte', 'descargarReporteCorteHistorico',
+        'descargarIdentificadosDetalle',
       ],
     );
     bankServiceSpy.ledgerMensual.and.returnValue(of(LEDGER_MENSUAL_FIXTURE));
@@ -192,9 +204,13 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
     bankServiceSpy.antiguedadDepositos.and.returnValue(of(ANTIGUEDAD_FIXTURE));
     bankServiceSpy.antiguedadDepositosPorAnio.and.returnValue(of(ANTIGUEDAD_POR_ANIO_FIXTURE));
     bankServiceSpy.antiguedadPorDiaMesActual.and.returnValue(of(ANTIGUEDAD_POR_DIA_FIXTURE));
+    bankServiceSpy.tiempoIdentificacion.and.returnValue(of(TIEMPO_IDENTIFICACION_FIXTURE));
+    bankServiceSpy.tiempoIdentificacionPorPeriodo.and.returnValue(of(TIEMPO_IDENTIFICACION_PERIODO_FIXTURE));
+    bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo.and.returnValue(of(TIEMPO_IDENTIFICACION_COBRANZA_PERIODO_FIXTURE));
     bankServiceSpy.descargasCorte.and.returnValue(of(DESCARGAS_FIXTURE));
     bankServiceSpy.descargarCortes.and.returnValue(of(new Blob(['fake'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })));
     bankServiceSpy.descargarReporteCorteHistorico.and.returnValue(of(new Blob(['fake-historico'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })));
+    bankServiceSpy.descargarIdentificadosDetalle.and.returnValue(of(new Blob(['fake-detalle'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })));
 
     toastServiceSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
   }
@@ -233,6 +249,292 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       component.cambiarVista('antiguedad');
       expect(component.vistaActiva).toBe('antiguedad');
     });
+
+    // 2026-12-01 (pedido explícito del usuario, panel tardaba en mostrar las gráficas): Antigüedad
+    // (3 consultas propias) ya no se pide de entrada — solo al entrar a esa tab. Mensual/Diario
+    // siguen eager (Mensual es la tab por default; Diario alimenta el encabezado "hero", visible
+    // en las 3 vistas — ver comentario de load() en el componente).
+    it('load() en la tab Mensual (default): NO pide ninguna de las 3 consultas de Antigüedad', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+
+      component.load('BBVA');
+
+      expect(bankServiceSpy.antiguedadDepositos).not.toHaveBeenCalled();
+      expect(bankServiceSpy.antiguedadDepositosPorAnio).not.toHaveBeenCalled();
+      expect(bankServiceSpy.antiguedadPorDiaMesActual).not.toHaveBeenCalled();
+      // Mensual (default) y Diario (alimenta el hero) sí se piden de entrada.
+      expect(bankServiceSpy.ledgerMensual).toHaveBeenCalled();
+      expect(bankServiceSpy.ledgerDiario).toHaveBeenCalled();
+    });
+
+    it('cambiarVista("antiguedad"): recién ahí dispara la carga de Antigüedad (lazy)', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      expect(bankServiceSpy.antiguedadDepositos).not.toHaveBeenCalled();
+
+      component.cambiarVista('antiguedad');
+
+      expect(bankServiceSpy.antiguedadDepositos).toHaveBeenCalledWith('BBVA', null);
+      expect(bankServiceSpy.antiguedadPorDiaMesActual).toHaveBeenCalledWith('BBVA');
+    });
+
+    it('cambiarVista("antiguedad") 2 veces seguidas: la segunda no vuelve a pedir (ya cargado)', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      component.cambiarVista('antiguedad');
+      bankServiceSpy.antiguedadDepositos.calls.reset();
+
+      component.cambiarVista('mensual');
+      component.cambiarVista('antiguedad');
+
+      expect(bankServiceSpy.antiguedadDepositos).not.toHaveBeenCalled();
+    });
+  });
+
+  // Mediana/percentil 90 del tiempo de identificación (2026-11-24) — hero "Saldo por identificar
+  // al...", visible sin importar el tab activo. Decisión explícita del usuario: sobre TODOS los
+  // depósitos identificados HISTÓRICAMENTE del banco, se carga UNA sola vez en load().
+  describe('tiempoIdentificacion (hero)', () => {
+    it('load(): pide tiempoIdentificacion(banco) y lo guarda', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+
+      component.load('BBVA');
+
+      expect(bankServiceSpy.tiempoIdentificacion).toHaveBeenCalledWith('BBVA');
+      expect(component.tiempoIdentificacion).toEqual(TIEMPO_IDENTIFICACION_FIXTURE);
+      expect(component.tiempoIdentificacionLoading).toBe(false);
+    });
+
+    it('load() con el MISMO banco ya cargado: no vuelve a pedir tiempoIdentificacion()', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      bankServiceSpy.tiempoIdentificacion.calls.reset();
+
+      component.load('BBVA');
+
+      expect(bankServiceSpy.tiempoIdentificacion).not.toHaveBeenCalled();
+    });
+
+    it('load() con un banco DISTINTO: vuelve a pedir tiempoIdentificacion() con el nuevo banco', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      bankServiceSpy.tiempoIdentificacion.calls.reset();
+
+      component.load('BANAMEX');
+
+      expect(bankServiceSpy.tiempoIdentificacion).toHaveBeenCalledWith('BANAMEX');
+    });
+
+    it('error en tiempoIdentificacion(): marca tiempoIdentificacionError=true pero NO rompe el resto del panel', async () => {
+      configurar();
+      bankServiceSpy.tiempoIdentificacion.and.returnValue(throwError(() => new Error('falló')));
+      await crear();
+      fixture.detectChanges();
+
+      component.load('BBVA');
+
+      expect(component.tiempoIdentificacionError).toBe(true);
+      expect(component.tiempoIdentificacionLoading).toBe(false);
+      expect(component.tiempoIdentificacionVisible).toBeNull();
+    });
+
+    it('tiempoIdentificacionVisible: null antes de cargar', async () => {
+      configurar();
+      await crear();
+
+      expect(component.tiempoIdentificacionVisible).toBeNull();
+    });
+
+    it('tiempoIdentificacionVisible: el objeto completo cuando count > 0', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      expect(component.tiempoIdentificacionVisible).toEqual(TIEMPO_IDENTIFICACION_FIXTURE);
+    });
+
+    it('tiempoIdentificacionVisible: null cuando count es 0 (sin identificados todavía)', async () => {
+      configurar();
+      bankServiceSpy.tiempoIdentificacion.and.returnValue(of({ medianaHoras: null, p90Horas: null, count: 0 }));
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      expect(component.tiempoIdentificacionVisible).toBeNull();
+    });
+  });
+
+  // Modal de Mediana/Percentil 90 (2026-11-25, pedido explícito del usuario: click en cualquiera
+  // de los 2 KPI abre un modal con la serie mensual/semanal + metodología).
+  describe('modal de tiempo de identificación (Mediana/Percentil 90)', () => {
+    it('cerrado por default', async () => {
+      configurar();
+      await crear();
+      expect(component.tiempoIdentificacionModalMetrica).toBeNull();
+    });
+
+    it('abrirModalTiempoIdentificacion("mediana"): abre el modal y pide la serie mensual (default)', async () => {
+      configurar();
+      await crear();
+
+      component.abrirModalTiempoIdentificacion('mediana');
+
+      expect(component.tiempoIdentificacionModalMetrica).toBe('mediana');
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).toHaveBeenCalledWith(null, 'mensual');
+      expect(component.tiempoIdentificacionPeriodo).toEqual(TIEMPO_IDENTIFICACION_PERIODO_FIXTURE);
+      expect(component.tiempoIdentificacionPeriodoLoading).toBe(false);
+    });
+
+    it('abrirModalTiempoIdentificacion("p90"): mismo endpoint, banco actual', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      bankServiceSpy.tiempoIdentificacionPorPeriodo.calls.reset();
+
+      component.abrirModalTiempoIdentificacion('p90');
+
+      expect(component.tiempoIdentificacionModalMetrica).toBe('p90');
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).toHaveBeenCalledWith('BBVA', 'mensual');
+    });
+
+    it('cerrarModalTiempoIdentificacion(): vuelve a null', async () => {
+      configurar();
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+
+      component.cerrarModalTiempoIdentificacion();
+
+      expect(component.tiempoIdentificacionModalMetrica).toBeNull();
+    });
+
+    it('cambiarGranularidadTiempoIdentificacion("semanal"): vuelve a pedir la serie con la nueva granularidad', async () => {
+      configurar();
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+      bankServiceSpy.tiempoIdentificacionPorPeriodo.calls.reset();
+
+      component.cambiarGranularidadTiempoIdentificacion('semanal');
+
+      expect(component.tiempoIdentificacionPeriodoGranularidad).toBe('semanal');
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).toHaveBeenCalledWith(null, 'semanal');
+    });
+
+    it('cambiarGranularidadTiempoIdentificacion() con la MISMA granularidad: no vuelve a pedir nada', async () => {
+      configurar();
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+      bankServiceSpy.tiempoIdentificacionPorPeriodo.calls.reset();
+
+      component.cambiarGranularidadTiempoIdentificacion('mensual');
+
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).not.toHaveBeenCalled();
+    });
+
+    it('error en tiempoIdentificacionPorPeriodo(): marca tiempoIdentificacionPeriodoError=true', async () => {
+      configurar();
+      bankServiceSpy.tiempoIdentificacionPorPeriodo.and.returnValue(throwError(() => new Error('falló')));
+      await crear();
+
+      component.abrirModalTiempoIdentificacion('mediana');
+
+      expect(component.tiempoIdentificacionPeriodoError).toBe(true);
+      expect(component.tiempoIdentificacionPeriodoLoading).toBe(false);
+    });
+  });
+
+  // Escenario dentro del modal (2026-11-25, retroalimentación de usuarios reales): 'codigo'
+  // (comportamiento de siempre) vs 'cobranza' (reusa el cálculo del dashboard de Cobranza, TODOS
+  // los depósitos identificados). Ambos en horas hábiles.
+  describe('escenario del modal de tiempo de identificación (código vs Cobranza)', () => {
+    it('abrirModalTiempoIdentificacion(): default "codigo" y pide tiempoIdentificacionPorPeriodo()', async () => {
+      configurar();
+      await crear();
+
+      component.abrirModalTiempoIdentificacion('mediana');
+
+      expect(component.tiempoIdentificacionEscenario).toBe('codigo');
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).toHaveBeenCalledWith(null, 'mensual');
+      expect(bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo).not.toHaveBeenCalled();
+    });
+
+    it('cambiarEscenarioTiempoIdentificacion("cobranza"): pide tiempoIdentificacionCobranzaPorPeriodo() con el banco/granularidad actuales', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      component.abrirModalTiempoIdentificacion('p90');
+      bankServiceSpy.tiempoIdentificacionPorPeriodo.calls.reset();
+
+      component.cambiarEscenarioTiempoIdentificacion('cobranza');
+
+      expect(component.tiempoIdentificacionEscenario).toBe('cobranza');
+      expect(bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo).toHaveBeenCalledWith('BBVA', 'mensual');
+      expect(component.tiempoIdentificacionPeriodo).toEqual(TIEMPO_IDENTIFICACION_COBRANZA_PERIODO_FIXTURE);
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).not.toHaveBeenCalled();
+    });
+
+    it('cambiarEscenarioTiempoIdentificacion() con el MISMO escenario: no vuelve a pedir nada', async () => {
+      configurar();
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+      bankServiceSpy.tiempoIdentificacionPorPeriodo.calls.reset();
+
+      component.cambiarEscenarioTiempoIdentificacion('codigo');
+
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).not.toHaveBeenCalled();
+      expect(bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo).not.toHaveBeenCalled();
+    });
+
+    it('cambiar granularidad estando en escenario "cobranza": vuelve a pedir la serie de Cobranza, no la de código', async () => {
+      configurar();
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+      component.cambiarEscenarioTiempoIdentificacion('cobranza');
+      bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo.calls.reset();
+
+      component.cambiarGranularidadTiempoIdentificacion('semanal');
+
+      expect(bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo).toHaveBeenCalledWith(null, 'semanal');
+      expect(bankServiceSpy.tiempoIdentificacionPorPeriodo).not.toHaveBeenCalledWith(null, 'semanal');
+    });
+
+    it('volver a abrir el modal después de haber elegido "cobranza": vuelve a default "codigo"', async () => {
+      configurar();
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+      component.cambiarEscenarioTiempoIdentificacion('cobranza');
+      component.cerrarModalTiempoIdentificacion();
+
+      component.abrirModalTiempoIdentificacion('p90');
+
+      expect(component.tiempoIdentificacionEscenario).toBe('codigo');
+    });
+
+    it('error en tiempoIdentificacionCobranzaPorPeriodo(): marca tiempoIdentificacionPeriodoError=true', async () => {
+      configurar();
+      bankServiceSpy.tiempoIdentificacionCobranzaPorPeriodo.and.returnValue(throwError(() => new Error('falló')));
+      await crear();
+      component.abrirModalTiempoIdentificacion('mediana');
+
+      component.cambiarEscenarioTiempoIdentificacion('cobranza');
+
+      expect(component.tiempoIdentificacionPeriodoError).toBe(true);
+      expect(component.tiempoIdentificacionPeriodoLoading).toBe(false);
+    });
   });
 
   describe('corte mensual', () => {
@@ -270,19 +572,6 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       component.load('BANAMEX');
 
       expect(bankServiceSpy.ledgerMensual).toHaveBeenCalledWith('BANAMEX', null, '2026-05', null);
-    });
-
-    it('onMesOrigenLedgerMensual(): recarga con el mes de origen elegido, sin perder la ancla de agosto', async () => {
-      configurar();
-      await crear();
-      fixture.detectChanges();
-      component.load('BBVA');
-      bankServiceSpy.ledgerMensual.calls.reset();
-
-      component.onMesOrigenLedgerMensual('2026-09');
-
-      expect(component.ledgerMensualMesOrigen).toBe('2026-09');
-      expect(bankServiceSpy.ledgerMensual).toHaveBeenCalledWith('BBVA', '2026-09', '2026-05', null);
     });
 
     it('error en ledgerMensual(): marca ledgerMensualError=true pero NO rompe el resto del panel', async () => {
@@ -603,10 +892,14 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
   });
 
   describe('antigüedad — modo Día (default)', () => {
+    // 2026-12-01: Antigüedad ahora es lazy (carga solo al entrar a esa tab, ver comentario de
+    // load()/_cargarVistaActiva() en el componente) — estos tests simulan que el usuario ya está
+    // parado en esa tab antes de llamar load(), mismo escenario real que cambiarVista('antiguedad').
     it('load(): pide antiguedadDepositos() con el banco (sin fecha explícita = hoy)', async () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -619,6 +912,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadDepositos.calls.reset();
 
@@ -631,6 +925,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadDepositos.calls.reset();
 
@@ -644,6 +939,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       bankServiceSpy.antiguedadDepositos.and.returnValue(throwError(() => new Error('falló')));
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -655,6 +951,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -667,6 +964,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
 
       expect(component.antiguedadKpis).toEqual(ANTIGUEDAD_FIXTURE);
@@ -845,12 +1143,16 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
   });
 
   // Serie diaria del mes en curso + cierre del mes anterior (2026-11-12, pedido explícito del
-  // usuario) — siempre se carga junto con el resto de Antigüedad, independiente del toggle Día/Año.
+  // usuario) — se carga junto con el resto de Antigüedad, independiente del toggle Día/Año.
+  // 2026-12-01: Antigüedad completa (incluida esta serie) pasó a ser lazy — solo se pide al
+  // entrar a esa tab (ver comentario de load()/_cargarVistaActiva() en el componente), por eso
+  // estos tests simulan que el usuario ya está parado ahí antes de llamar load().
   describe('antigüedad — serie diaria (2026-11-12)', () => {
     it('load(): pide la serie diaria y arma los 2 charts apilados (montos/movimientos)', async () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -868,6 +1170,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadPorDiaMesActual.calls.reset();
 
@@ -880,6 +1183,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadPorDiaMesActual.calls.reset();
 
@@ -893,6 +1197,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       bankServiceSpy.antiguedadPorDiaMesActual.and.returnValue(throwError(() => new Error('falló')));
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -1166,6 +1471,47 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
 
       expect(toastServiceSpy.error).toHaveBeenCalled();
       expect(component.descargandoHistoricoId).toBeNull();
+    });
+
+    // Drill-down de exportación "Identificados" (2026-12-01, pedido explícito del usuario).
+    it('exportarIdentificadosDetalle(): llama al service con banco/granularidad/periodo y libera exportandoDetalleClave', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      component.exportarIdentificadosDetalle('2026-12-01', 'diario');
+
+      expect(bankServiceSpy.descargarIdentificadosDetalle).toHaveBeenCalledWith({
+        banco: 'BBVA', granularidad: 'diario', periodo: '2026-12-01',
+      });
+      expect(component.exportandoDetalleClave).toBeNull(); // ya resuelto síncrono (of(...))
+    });
+
+    it('exportarIdentificadosDetalle(): mientras una exportación está en curso, ignora un segundo clic', async () => {
+      configurar();
+      bankServiceSpy.descargarIdentificadosDetalle.and.returnValue(new Subject<Blob>());
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      component.exportarIdentificadosDetalle('2026-12-01', 'diario');
+      component.exportarIdentificadosDetalle('2026-11-30', 'diario');
+
+      expect(bankServiceSpy.descargarIdentificadosDetalle).toHaveBeenCalledTimes(1);
+    });
+
+    it('exportarIdentificadosDetalle(): error del service muestra toast y libera exportandoDetalleClave', async () => {
+      configurar();
+      bankServiceSpy.descargarIdentificadosDetalle.and.returnValue(throwError(() => new Error('falló')));
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      component.exportarIdentificadosDetalle('2026-12', 'mensual');
+
+      expect(toastServiceSpy.error).toHaveBeenCalled();
+      expect(component.exportandoDetalleClave).toBeNull();
     });
 
     it('botón "Descargar" por fila: deshabilitado cuando driveFileId es null', async () => {
