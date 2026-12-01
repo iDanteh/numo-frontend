@@ -460,6 +460,25 @@ describe('CollectionRequestComponent — reparto entre varios depósitos (multi-
     expect(comp.diferenciaActualLabel()).toBeNull();
   });
 
+  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con 2+ formas de pago (bancaria + no bancaria) -> compara solo contra la porción bancaria', () => {
+    // Caso real 2026-12-02: Transferencia $115,313.28 (3 comprobantes) + Efectivo $2,800.01,
+    // solicitud $118,113.29. El depósito del banco solo puede cubrir la Transferencia — antes
+    // comparaba contra el monto COMPLETO de la solicitud y mostraba "$2,800.01 de menos" aunque
+    // la Transferencia calzara exacto.
+    comp.authTarget = buildSolicitud({
+      monto: 118113.29,
+      formasPago: [
+        { _id: 'fp1', formaPagoId: 'transferencia', formaPagoDescripcion: 'Transferencia', importe: 115313.28, referencia: null, bancoKoreId: null, bancoDescripcion: 'BANAMEX', bankMovementId: null },
+        { _id: 'fp2', formaPagoId: 'efectivo', formaPagoDescripcion: 'Efectivo', importe: 2800.01, referencia: null, bancoKoreId: null, bancoDescripcion: null, bankMovementId: null },
+      ],
+    });
+    comp.authStage = 'match';
+    comp.matchedMovement = { deposito: 115313.28 };
+
+    expect(comp.diferenciaActual()).toBe(0);
+    expect(comp.diferenciaActualLabel()).toBeNull();
+  });
+
   it('diferenciaActual()/diferenciaActualLabel(): stage "split" completo con diferencia -> label con dirección', () => {
     comp.authTarget = buildSolicitud(); // monto: 1000
     comp.authStage = 'split';

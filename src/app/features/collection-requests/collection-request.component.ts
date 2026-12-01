@@ -1408,8 +1408,14 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
   // introducir TestBed por primera vez en este archivo (ver spec, suites existentes
   // instancian la clase a mano). Mismo criterio que splitDiferencia(): positiva =
   // depósito de más, negativa = depósito de menos, 0 sin authTarget.
+  // Fix real 2026-12-02 (caso real: $115,313.28 Transferencia en 3 comprobantes +
+  // $2,800.01 Efectivo, solicitud $118,113.29) — comparaba el depósito bancario contra
+  // `authTarget.monto` COMPLETO, que incluye formas NO bancarias (Efectivo, Tarjeta, etc.).
+  // Esas nunca van a aparecer en ningún depósito del banco, así que la comparación correcta
+  // es contra `montoBancario()` (solo Transferencia/Cheque/Depósito en efectivo) — con una
+  // sola forma de pago bancaria (el caso común) da exactamente lo mismo que antes.
   diferenciaMatch(m: any): number {
-    return this.authTarget ? (m.deposito ?? 0) - this.authTarget.monto : 0;
+    return this.authTarget ? (m.deposito ?? 0) - this.montoBancario(this.authTarget) : 0;
   }
 
   // Preview LOCAL de "Cubre $X de $Y" mientras se arma el reparto — el backend
@@ -1418,15 +1424,16 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
   // avance.
   splitCoverageLabel(): string {
     if (!this.authTarget) return '';
-    return `Cubre ${this.formatMoney(this.montoDepositadoAsignado())} de ${this.formatMoney(this.authTarget.monto)}`;
+    return `Cubre ${this.formatMoney(this.montoDepositadoAsignado())} de ${this.formatMoney(this.montoBancario(this.authTarget))}`;
   }
 
   // Diferencia explícita del reparto (positiva = sobra, negativa = falta) —
   // 2026-11-24, pedido explícito del usuario: ver de un vistazo si el reparto
   // arma exactamente el monto de la solicitud, no solo la frase de cobertura.
+  // Mismo fix 2026-12-02 que diferenciaMatch(): contra montoBancario(), no monto total.
   splitDiferencia(): number {
     if (!this.authTarget) return 0;
-    return this.montoDepositadoAsignado() - this.authTarget.monto;
+    return this.montoDepositadoAsignado() - this.montoBancario(this.authTarget);
   }
 
   // Diferencia vigente sin importar en qué stage estemos — 0 cuando no aplica

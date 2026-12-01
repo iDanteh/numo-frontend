@@ -398,12 +398,12 @@
       <div class="sc-head-row">
         <div class="sc-seal"
              [class.sc-seal--searching]="authStage === 'searching'"
-             [class.sc-seal--match]="authStage === 'match'"
+             [class.sc-seal--match]="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())"
              [class.sc-seal--notfound]="authStage === 'notfound' || authStage === 'ambiguous'">
           <svg viewBox="0 0 40 40">
             <circle class="sc-seal-ring" cx="20" cy="20" r="17"></circle>
             <circle *ngIf="authStage === 'searching'" class="sc-seal-arc" cx="20" cy="20" r="17"></circle>
-            <path *ngIf="authStage === 'match'" class="sc-seal-check" d="M12 20.5l5 5 11-11"></path>
+            <path *ngIf="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())" class="sc-seal-check" d="M12 20.5l5 5 11-11"></path>
             <path *ngIf="authStage === 'notfound'" class="sc-seal-glass" d="M16 16a6 6 0 108 8M25 25l4 4"></path>
             <path *ngIf="authStage === 'ambiguous'" class="sc-seal-glass" d="M20 12v11M20 27h.01"></path>
           </svg>
@@ -414,12 +414,14 @@
             {{ authStage === 'match' ? 'Movimiento identificado'
                : authStage === 'ambiguous' ? 'Varios movimientos coinciden'
                : authStage === 'notfound' ? 'Movimiento no identificado'
+               : authStage === 'split' ? (asignacionesCompletas() ? 'Reparto completo' : 'Reparto entre depósitos')
                : 'Conciliar contra el banco' }}
           </div>
           <div class="modal-sub">
             {{ authStage === 'searching' ? (ocrAnalyzing ? 'Analizando el comprobante adjunto…' : 'Buscando el movimiento dentro de los movimientos del banco…')
                : authStage === 'match' ? 'Coincide con la solicitud · listo para autorizar'
                : authStage === 'ambiguous' ? 'No se puede elegir uno solo automáticamente'
+               : authStage === 'split' ? (asignacionesCompletas() ? 'Reparto completo · listo para autorizar' : 'Asignando movimientos del banco a cada forma de pago…')
                : 'No se encontró el depósito en el banco' }}
           </div>
         </div>
@@ -438,21 +440,21 @@
         </ng-container>
         <div class="sc-rail-step">
           <div class="sc-rail-dot"
-               [class.sc-rail-dot--active]="authStage === 'searching' && !ocrAnalyzing"
-               [class.sc-rail-dot--done]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'">
-            <svg *ngIf="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+               [class.sc-rail-dot--active]="(authStage === 'searching' && !ocrAnalyzing) || (authStage === 'split' && !asignacionesCompletas())"
+               [class.sc-rail-dot--done]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())">
+            <svg *ngIf="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
           </div>
           <span class="sc-rail-label on">Banco</span>
         </div>
-        <div class="sc-rail-line" [class.filled]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'"></div>
+        <div class="sc-rail-line" [class.filled]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())"></div>
         <div class="sc-rail-step">
           <div class="sc-rail-dot"
-               [class.sc-rail-dot--done]="authStage === 'match'"
+               [class.sc-rail-dot--done]="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())"
                [class.sc-rail-dot--alert]="authStage === 'notfound' || authStage === 'ambiguous'">
-            <svg *ngIf="authStage === 'match'" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+            <svg *ngIf="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
             <svg *ngIf="authStage === 'notfound' || authStage === 'ambiguous'" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </div>
-          <span class="sc-rail-label" [class.on]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'">Resultado</span>
+          <span class="sc-rail-label" [class.on]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())">Resultado</span>
         </div>
       </div>
     </div>
