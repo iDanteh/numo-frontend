@@ -807,6 +807,21 @@ export class BankService {
     return this.api.post('/erp/sync-erp-kore/reset-recompute', body);
   }
 
+  // Backfill puntual de desglosePorFormaPago — ver /erp/backfill-desglose-por-folio en
+  // erp.routes.js. Para links de selección manual (conciliacion-manual-cxc-tags-identidad)
+  // creados ANTES del fix de 2026-12-01 que lo completa desde el frontend, quedaron con
+  // abonosSeleccionadosKore guardado pero desglosePorFormaPago vacío (caso real folio
+  // 062121). Reconsulta Kore y lo reconstruye sin desvincular/re-vincular nada; nunca pisa
+  // un desglose ya existente.
+  backfillDesglosePorFolio(folio: string, erpId?: string): Observable<{
+    ok: boolean; folio: string; actualizados: number;
+    detalle: { erpId: string; resultado: string; entradas?: number }[];
+  }> {
+    const body: Record<string, string> = { folio };
+    if (erpId) body['erpId'] = erpId;
+    return this.api.post('/erp/backfill-desglose-por-folio', body);
+  }
+
   getMatchErpJob(jobId: string): Observable<{ status: string; result?: unknown; error?: string }> {
     return this.api.get(`/banks/autorizaciones/match-erp/job/${jobId}`);
   }
