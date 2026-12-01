@@ -16,7 +16,7 @@ import { SocketService } from '../../core/services/socket.service';
 type ViewMode  = 'cards' | 'detail';
 type SortDir   = 'asc' | 'desc';
 type SortField = 'fecha' | 'banco' | 'deposito' | 'retiro' | 'diferencia' | 'saldo-erp';
-type StatusKey = 'no_identificado' | 'identificado' | 'otros' | 'reclasificado';
+type StatusKey = 'nuevo' | 'no_identificado' | 'identificado' | 'otros' | 'reclasificado';
 
 @Component({
   standalone: false,
@@ -88,6 +88,9 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     { value: 'otros',           label: 'Otros' },
     { value: 'reclasificado',   label: 'Por conciliar' },
     { value: 'no_identificado', label: 'No identificado' },
+    // 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): default real de un movimiento
+    // recién importado, hasta que el cron lo reclasifique — ver BankMovement.model.js.
+    { value: 'nuevo',           label: 'Nuevo' },
   ];
 
   /** "Otros" solo es seleccionable/visible para banks:config, igual que en el resto de la vista. */

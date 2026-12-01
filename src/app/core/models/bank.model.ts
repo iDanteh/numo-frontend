@@ -390,6 +390,11 @@ export interface BankPorStatus {
   identificado:    number;
   otros:           number;
   reclasificado:   number;
+  // Opcional (2026-12-01, Conciliación Bancaria fase 1): el backend todavía NO arma este
+  // bucket en su agregación (pendiente decidir si 'nuevo' debe sumar a los KPIs de
+  // pendientes) — queda undefined hasta que se resuelva esa decisión, el `?? 0` de los
+  // consumidores ya lo contempla.
+  nuevo?:          number;
 }
 
 // Desglose de una categoría dentro de un banco — 2026-07-31: además de count/monto (chip de

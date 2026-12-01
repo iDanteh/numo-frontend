@@ -1478,7 +1478,11 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
       // bank.service.js resolveCategoriaEffects), no significa que ya tenga una CxC vinculada.
       // 'otros' se deja afuera a propósito: ese overlay marca un depósito que NUNCA
       // corresponderá a una CxC (nómina, traspaso interno, etc.).
-      status:      'no_identificado,reclasificado',
+      // 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): un depósito recién importado
+      // puede tardar hasta DIAS_GRACIA_NUEVO días en reclasificarse solo — sin incluirlo acá,
+      // quedaría invisible para el match automático durante ese tiempo, justo cuando más
+      // urge encontrarlo.
+      status:      'nuevo,no_identificado,reclasificado',
       limit:       100,
     }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (res) => {
@@ -1530,8 +1534,9 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
       fechaFin:    this.manualFechaHasta || undefined,
       search:      this.manualSearchTerm || undefined,
       // Mismo fix que runAutoSearch() — 'reclasificado' ("Por conciliar") sigue sin CxC
-      // vinculada, no debe excluirse de la búsqueda manual tampoco.
-      status:      'no_identificado,reclasificado',
+      // vinculada, no debe excluirse de la búsqueda manual tampoco. 'nuevo' (2026-12-01,
+      // Conciliación Bancaria fase 1): mismo motivo que runAutoSearch(), ver ahí.
+      status:      'nuevo,no_identificado,reclasificado',
       // Bug real 2026-07-31: con 2 decimales tipeados la tolerancia por default es ±0.005
       // (prácticamente exacta al centavo) — el usuario pidió explícitamente un margen de
       // centavos reales para este buscador. 'amplia' usa el mismo criterio ya establecido

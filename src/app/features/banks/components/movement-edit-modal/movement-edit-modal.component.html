@@ -76,6 +76,7 @@
         <div class="form-field">
           <label class="form-label">Estatus</label>
           <select class="form-input" [(ngModel)]="editForm.status" [disabled]="editSaving">
+            <option value="nuevo">Nuevo</option>
             <option value="no_identificado">No identificado</option>
             <option value="identificado">Identificado</option>
             <option value="otros">Otros</option>
