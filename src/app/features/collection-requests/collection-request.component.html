@@ -760,13 +760,17 @@
                 </button>
               </div>
             </div>
-            <div class="sc-match-note" *ngIf="!asignacionesCompletas()">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
-              Faltan {{ formasPagoSinAsignar() }} {{ t.formasPago.length > 1 ? ('depósito' + (formasPagoSinAsignar() === 1 ? '' : 's')) : ('comprobante' + (formasPagoSinAsignar() === 1 ? '' : 's')) }} por asignar
+            <!-- 2026-12-02 (pedido explícito del usuario): antes era un .sc-match-note chico
+                 y gris, perdido debajo de "+ Agregar depósito" — mismo banner prominente que
+                 .sc-ocr-diferencia, pero con los tokens locales de este componente
+                 (--pending/--verified) en vez de uno nuevo. -->
+            <div class="sc-split-status sc-split-status--pending" *ngIf="!asignacionesCompletas()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+              <span>Faltan {{ formasPagoSinAsignar() }} {{ t.formasPago.length > 1 ? ('depósito' + (formasPagoSinAsignar() === 1 ? '' : 's')) : ('comprobante' + (formasPagoSinAsignar() === 1 ? '' : 's')) }} por asignar</span>
             </div>
-            <div class="sc-match-note" *ngIf="asignacionesCompletas()">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
-              {{ splitCoverageLabel() }}
+            <div class="sc-split-status sc-split-status--verified" *ngIf="asignacionesCompletas()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+              <span>{{ splitCoverageLabel() }}</span>
             </div>
             <button class="sc-btn-outline" type="button" (click)="toggleSplitMode()">Cancelar reparto, buscar un solo depósito</button>
           </div>
@@ -1776,6 +1780,18 @@
 @keyframes sc-settle { 0% { transform: scale(1.06); } 100% { transform: scale(1); } }
 .sc-match-note { display: flex; align-items: center; gap: .4rem; margin-top: .8rem; font-size: .76rem; color: var(--ink-soft); }
 .sc-match-note svg { flex-shrink: 0; color: var(--verified); }
+
+/* 2026-12-02 (pedido explícito del usuario, modal de reparto poco visible): banner propio
+   para el estado del reparto (incompleto/completo), mismos tokens locales --pending/
+   --verified que ya usa el resto de este componente (.sc-badge-amber/.sc-split-item.assigned). */
+.sc-split-status {
+  display: flex; align-items: center; gap: .5rem; margin-top: .8rem;
+  border-radius: 8px; padding: .55rem .85rem;
+}
+.sc-split-status svg { flex-shrink: 0; }
+.sc-split-status span { font-family: 'Outfit', sans-serif; font-size: .85rem; font-weight: 700; }
+.sc-split-status--pending  { background: var(--pending-tint);  border: 1px solid var(--pending-line);  color: var(--pending); }
+.sc-split-status--verified { background: var(--verified-tint); border: 1px solid var(--verified-line); color: var(--verified); }
 
 .sc-nf-main b { display: block; font-size: .85rem; font-weight: 700; color: var(--ink); }
 .sc-nf-main span { font-size: .76rem; color: var(--ink-soft); }
