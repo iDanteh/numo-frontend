@@ -212,6 +212,19 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
   resetRecomputePuntualResult: { folio: string; reiniciados: number } | null = null;
   resetRecomputePuntualError: string | null = null;
 
+  // ── Backfill puntual de desglosePorFormaPago (por folio) ────────────────────
+  // Gap real 2026-12-01 (folio 062121): links de selección manual creados ANTES del fix que
+  // completa desglosePorFormaPago desde el frontend quedaron con abonosSeleccionadosKore
+  // guardado pero desglosePorFormaPago vacío. Reconsulta Kore y lo reconstruye sin
+  // desvincular/re-vincular nada. Mismo patrón que Reset-recompute puntual: prompt nativo,
+  // estado propio.
+  backfillDesgloseLoading = false;
+  backfillDesgloseResult: {
+    folio: string; actualizados: number;
+    detalle: { erpId: string; resultado: string; entradas?: number }[];
+  } | null = null;
+  backfillDesgloseError: string | null = null;
+
   // ── Desvincular CxC canceladas/devueltas (CAC/DEV) ──────────────────────────
   // Igual que Rescatar folioFiscal atrapado: acción síncrona puntual, estado
   // propio. dryRun siempre primero — el botón "Ejecutar de verdad" solo
@@ -1139,6 +1152,27 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.resetRecomputePuntualError   = err?.error?.error || `Error al liberar el checkpoint del folio ${folio}`;
         this.resetRecomputePuntualLoading = false;
+      },
+    });
+  }
+
+  // ── Backfill puntual de desglosePorFormaPago (por folio) ────────────────────
+
+  runBackfillDesglosePorFolio(): void {
+    if (this.backfillDesgloseLoading) return;
+    const folio = window.prompt('Folio del movimiento a backfillear (desglosePorFormaPago):');
+    if (!folio) return;
+    this.backfillDesgloseLoading = true;
+    this.backfillDesgloseResult  = null;
+    this.backfillDesgloseError   = null;
+    this.bankService.backfillDesglosePorFolio(folio.trim()).subscribe({
+      next: (res) => {
+        this.backfillDesgloseResult  = res;
+        this.backfillDesgloseLoading = false;
+      },
+      error: (err) => {
+        this.backfillDesgloseError   = err?.error?.error || `Error al backfillear el folio ${folio}`;
+        this.backfillDesgloseLoading = false;
       },
     });
   }

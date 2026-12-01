@@ -86,6 +86,15 @@
 }
 .cobro-alert-msg { flex: 1; font-size: .84rem; line-height: 1.45; }
 
+/* 2026-12-02: variante crítica (cobro aplicado en Kore sin guardar la relación en Numo) —
+   mismo molde que .cobro-alert-toast, paleta roja en vez de ámbar para que se distinga de un
+   aviso de validación rutinario a simple vista. Sin animación de entrada repetida: hereda
+   toast-in-top de la regla base. */
+.cobro-alert-toast--critical {
+  background: #1c1917; color: #fecaca;
+  border-color: #7f1d1d;
+}
+
 /* ══ COBRO: login especial ════════════════════════════════════════════════════ */
 .cobro-login-box {
   max-width: 400px; padding: 2rem 1.75rem 1.5rem;

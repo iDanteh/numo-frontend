@@ -7,6 +7,18 @@
   <button class="auth-toast-close" (click)="dismissCobroAlert()">✕</button>
 </div>
 
+<!-- ══ BANNER: cobro aplicado en Kore sin guardar la relación en Numo (2026-12-02) ═══════════
+     A propósito NUNCA auto-dismiss (a diferencia de cobro-alert-toast de arriba) — ver
+     comentario de cobroRelacionNoGuardadaError en el .ts: perder este aviso solo serían
+     minutos repitiendo el mismo bug que lo originó. Cierre explícito únicamente. -->
+<div *ngIf="cobroRelacionNoGuardadaError" class="cobro-alert-toast cobro-alert-toast--critical">
+  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="#dc2626" stroke-width="2.2">
+    <path d="M10 2L2 17h16L10 2z"/><line x1="10" y1="9" x2="10" y2="13"/><circle cx="10" cy="15.5" r=".8" fill="#dc2626" stroke="none"/>
+  </svg>
+  <span class="cobro-alert-msg">{{ cobroRelacionNoGuardadaError }}</span>
+  <button class="auth-toast-close" (click)="cobroRelacionNoGuardadaError = null">✕</button>
+</div>
+
 <!-- ══ MODAL: Autorización de cobro ══════════════════════════════════════════ -->
 <div *ngIf="showCobroLogin" class="modal-backdrop" (click)="closeCobroLogin()">
   <div class="modal-box modal-sm cobro-login-box" (click)="$event.stopPropagation()">
