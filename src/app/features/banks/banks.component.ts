@@ -1794,6 +1794,7 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusLabel(s: BankStatus | string): string {
     const m: Record<string, string> = {
+      nuevo:           'Nuevo',
       no_identificado: 'No identificado',
       identificado:    'Identificado',
       otros:           'Otros',
