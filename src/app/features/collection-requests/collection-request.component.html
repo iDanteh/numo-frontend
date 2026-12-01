@@ -537,10 +537,16 @@
         <!-- 2026-11-24 (pedido explícito del usuario, reubicado desde las tarjetas de
              match/split): diferencia depósito(s) confirmado(s) vs. monto de la SOLICITUD
              completa — un solo dato por solicitud, no por comprobante, por eso vive acá
-             afuera del *ngFor de abajo. "Sobran"/"Faltan" en vez de un número pelado, para
-             que la dirección sea obvia de un vistazo. -->
-        <div class="sc-ocr-field sc-ocr-field--diferencia" *ngIf="diferenciaActualLabel() as dif">
-          <span>Diferencia</span><b>{{ dif }}</b>
+             afuera del *ngFor de abajo.
+             2026-12-02 (pedido explícito del usuario, tras probar en producción): pasó de
+             campo chico tipo "Monto"/"Fecha" a banner de alerta propio — "Sobran"/"Faltan"
+             no decía de qué lado estaba la diferencia, ahora la frase lo deja explícito. -->
+        <div class="sc-ocr-diferencia" *ngIf="diferenciaActualLabel() as dif">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <path d="M12 9v4"/><path d="M12 17h.01"/>
+          </svg>
+          <span>{{ dif }}</span>
         </div>
         <!-- Un bloque por comprobante — nunca se combinan los montos extraídos, cada uno puede ser un depósito distinto. -->
         <div class="sc-ocr-result" *ngFor="let r of ocrResultados">
@@ -1665,6 +1671,18 @@
   grid-column: 1 / -1; color: var(--critical); font-size: .78rem; font-weight: 500;
 }
 .sc-ocr-field span { display: block; font-family: 'Outfit', sans-serif; font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint); margin-bottom: .15rem; }
+
+/* 2026-12-02 (pedido explícito del usuario): banner de alerta propio para la diferencia
+   depósito↔CxC — antes era un campo más del OCR (mismo tamaño que "Monto"/"Fecha"), pasaba
+   desapercibido. Mismos tokens --warning/--warning-light que .alert-warning/.badge-warning
+   en styles.css, para quedar consistente con el resto de la app. */
+.sc-ocr-diferencia {
+  display: flex; align-items: center; gap: .5rem;
+  background: var(--warning-light); border: 1px solid #fde68a; border-radius: 8px;
+  padding: .55rem .85rem;
+}
+.sc-ocr-diferencia svg { flex-shrink: 0; color: var(--warning); }
+.sc-ocr-diferencia span { font-family: 'Outfit', sans-serif; font-size: .88rem; font-weight: 700; color: #92400e; }
 .sc-ocr-field b { font-family: 'DM Mono', monospace; font-size: .8rem; color: var(--ink); font-weight: 500; }
 .sc-ocr-badge {
   display: inline-flex; align-items: center; gap: .25rem; font-family: 'Outfit', sans-serif; font-size: .62rem; font-weight: 700;

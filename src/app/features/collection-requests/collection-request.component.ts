@@ -1444,11 +1444,15 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
     return 0;
   }
 
+  // 2026-12-02 (pedido explícito del usuario, tras probar en producción): "Sobran $X"/
+  // "Faltan $X" no decía de qué lado estaba la diferencia (¿el depósito es mayor, o las
+  // CxC suman más?) — la frase ahora ancla "el depósito" como sujeto explícito, sin
+  // depender de que el usuario infiera la dirección de la palabra sola.
   diferenciaActualLabel(): string | null {
     const dif = this.diferenciaActual();
     if (!dif) return null;
-    const texto = dif > 0 ? 'Sobran' : 'Faltan';
-    return `${texto} ${this.formatMoney(Math.abs(dif))}`;
+    const texto = dif > 0 ? 'de más' : 'de menos';
+    return `El depósito trae ${this.formatMoney(Math.abs(dif))} ${texto} que las CxC`;
   }
 
   private runAutoSearch(): void {
@@ -1826,10 +1830,9 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
       detail = 'El monto coincide con la cuenta por cobrar.';
     } else if (diff > 0) {
       // Kore genera automáticamente un anticipo por el excedente (proceso async,
-      // ver AnticipoGenerado/webhook 'collection-request:anticipo-generado') — se
-      // avisa acá para que el usuario lo espere, no para bloquear la relación.
-      detail = `El movimiento es mayor que la cuenta por cobrar por ${this.formatMoney(Math.abs(diff))}. ` +
-        `Se generará un anticipo por ${this.formatMoney(Math.abs(diff))}.`;
+      // ver AnticipoGenerado/webhook 'collection-request:anticipo-generado') — ya no
+      // se avisa acá (2026-12-02, pedido explícito del usuario: "ya no lo requerimos").
+      detail = `El movimiento es mayor que la cuenta por cobrar por ${this.formatMoney(Math.abs(diff))}.`;
     } else {
       detail = `El movimiento es menor que la cuenta por cobrar por ${this.formatMoney(Math.abs(diff))}. Se registrará como pago parcial.`;
     }

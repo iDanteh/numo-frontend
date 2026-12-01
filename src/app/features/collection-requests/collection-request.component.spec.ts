@@ -431,22 +431,24 @@ describe('CollectionRequestComponent — reparto entre varios depósitos (multi-
     expect(comp.diferenciaMatch({ deposito: 1000 })).toBe(0);
   });
 
-  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de más -> "Sobran"', () => {
+  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de más -> "de más"', () => {
     comp.authTarget = buildSolicitud(); // monto: 1000
     comp.authStage = 'match';
     comp.matchedMovement = { deposito: 1050 };
 
     expect(comp.diferenciaActual()).toBe(50);
-    expect(comp.diferenciaActualLabel()).toContain('Sobran');
+    expect(comp.diferenciaActualLabel()).toContain('de más');
+    expect(comp.diferenciaActualLabel()).toContain('depósito');
   });
 
-  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de menos -> "Faltan"', () => {
+  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de menos -> "de menos"', () => {
     comp.authTarget = buildSolicitud(); // monto: 1000
     comp.authStage = 'match';
     comp.matchedMovement = { deposito: 950 };
 
     expect(comp.diferenciaActual()).toBe(-50);
-    expect(comp.diferenciaActualLabel()).toContain('Faltan');
+    expect(comp.diferenciaActualLabel()).toContain('de menos');
+    expect(comp.diferenciaActualLabel()).toContain('depósito');
   });
 
   it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito exacto -> 0 y label null', () => {
@@ -469,7 +471,7 @@ describe('CollectionRequestComponent — reparto entre varios depósitos (multi-
     comp.asignarFormaPago('fp2', 'movB');
 
     expect(comp.diferenciaActual()).toBe(50);
-    expect(comp.diferenciaActualLabel()).toContain('Sobran');
+    expect(comp.diferenciaActualLabel()).toContain('de más');
   });
 
   it('diferenciaActual()/diferenciaActualLabel(): stage "split" incompleto (faltan asignaciones) -> 0 y label null', () => {
