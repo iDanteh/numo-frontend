@@ -6,7 +6,7 @@ import { CentrosCostoService, CentroCosto } from '../../../core/services/centros
 import { EntidadActivaService } from '../../../core/services/entidad-activa.service';
 import { ToastService } from '../../../core/services/toast.service';
 import {
-  ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha,
+  ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte,
 } from '../../../core/services/reportes-por-facturar.service';
 
@@ -34,6 +34,12 @@ interface TotalGlobal { titulo: string; total: number; porGlobal: { factura: str
 const SUCURSALES_JUNTAS: Record<string, { nombre: string; series: string[] }> = {
   CEDIS: { nombre: 'PROMOTORIA', series: ['I0'] },
 };
+
+interface DesgloseRecibi {
+  globales:      (GlobalMostradorFicha & { serie: string; dia: string })[];
+  totalGlobales: number;
+  secciones:     { clave: string; etiqueta: string; filas: DetalleFicha[]; total: number; sinFactura: number }[];
+}
 
 interface FichaVista extends FichaEfectivo {
   folio?: number;
@@ -115,6 +121,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   guardando = false;
   ficha: FichaVista | null = null;
   verAnexo = true;
+  /** Desglose de "Recibí efectivo" (2026-12-01, pedido del usuario), visible al abrir. */
+  verDesgloseRecibi = true;
   /** Anexo › Actualizar en curso (2026-11-06). */
   actualizandoAnexo = false;
 
@@ -418,6 +426,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
 
   private gruposCache = new WeakMap<FichaVista, { detalle: DetalleFicha[] | undefined; grupos: GrupoAnexo[] }>();
   private globalesCache = new WeakMap<FichaVista, { detalle: DetalleFicha[] | undefined; r: TotalGlobal[] }>();
+  private desgloseCache = new WeakMap<FichaVista, { detalle: DetalleFicha[] | undefined; r: DesgloseRecibi | null }>();
   private anterioresCache = new WeakMap<FichaVista, { detalle: DetalleFicha[] | undefined; r: { dia: string; importe: number }[] }>();
 
   /** Recibí efectivo › mostrador sin BN (2026-11-27): "Mostrador Kore - Efectivo"; sin ese dato, lo cobrado. */
@@ -434,6 +443,38 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   /** "Cobrado en días anteriores, facturado hoy" por día de cobro (2026-11-27), del anexo. */
+  /**
+   * Desglose de "Recibí efectivo" (2026-12-01, pedido del usuario: "dame el desglose… y ponle si está
+   * facturado o no"): las globales del mostrador (total − no efectivo) y los cobros de contado
+   * facturado, cobranza y sucursales, cada uno con Facturado Sí/No. Solo fichas generadas desde ese
+   * día (el backend marca cada cobro con su renglón); las anteriores → null.
+   */
+  desgloseRecibi(f: FichaVista): DesgloseRecibi | null {
+    const cache = this.desgloseCache.get(f);
+    if (cache && cache.detalle === f.detalle) return cache.r;
+    const det = f.detalle ?? [];
+    let r: DesgloseRecibi | null = null;
+    if (f.cortes.some(c => Array.isArray(c.mostradorGlobales))) {
+      const globales = f.cortes.flatMap(c => (c.mostradorGlobales ?? []).map(g => ({ ...g, serie: c.serie, dia: c.dia })));
+      const secciones = [
+        { clave: 'contadoFacturadoEfectivo', etiqueta: 'Contado facturado (factura individual)' },
+        { clave: 'recibidoCobranza', etiqueta: 'Cobranza - Efectivo' },
+        { clave: 'recibidoOtrasSucursales', etiqueta: 'Sucursales' },
+      ].map(s => {
+        const filas = det.filter(d => d.recibi === s.clave);
+        return { ...s, filas, total: this.sumaImportes(filas), sinFactura: this.sumaImportes(filas.filter(d => !this.estaFacturado(d))) };
+      });
+      r = { globales, totalGlobales: globales.reduce((t, g) => t + (g.efectivo ?? 0), 0), secciones };
+    }
+    this.desgloseCache.set(f, { detalle: f.detalle, r });
+    return r;
+  }
+
+  /** ¿El cobro ya tiene factura (o se facturó después)? Lo de otra sucursal sin factura no cuenta. */
+  estaFacturado(d: DetalleFicha): boolean {
+    return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar';
+  }
+
   anterioresPorDia(f: FichaVista): { dia: string; importe: number }[] {
     const cache = this.anterioresCache.get(f);
     if (cache && cache.detalle === f.detalle) return cache.r;

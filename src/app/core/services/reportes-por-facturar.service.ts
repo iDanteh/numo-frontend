@@ -328,6 +328,15 @@ export interface CorteFicha extends MontosFicha {
   serie:    string;
   dia:      string;
   sucursal: string | null;
+  /** Globales que forman "Mostrador (sin BN)" en esta caja: total − lo no efectivo (2026-12-01). */
+  mostradorGlobales?: GlobalMostradorFicha[];
+}
+
+export interface GlobalMostradorFicha {
+  factura:    string;
+  total:      number;
+  noEfectivo: number;
+  efectivo:   number;
 }
 
 /** Un cobro / salida de la caja que forma la ficha (rastro venta → factura / global). */
@@ -362,6 +371,8 @@ export interface DetalleFicha {
   saldoFavorPendiente?:   number | null;
   /** Pagado con el saldo a favor que dejó la devolución de esta remisión (el dinero entró con ese cobro). */
   saldoFavorDe?:          string | null;
+  /** Renglón de "Recibí efectivo" al que pertenece: recibidoCobranza, recibidoOtrasSucursales, contadoFacturadoEfectivo… (2026-12-01). */
+  recibi?:      string | null;
   fecha:        string;
   importe:      number;
 }

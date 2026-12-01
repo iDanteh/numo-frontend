@@ -224,6 +224,71 @@
         </ng-template>
       </table>
 
+      <!-- 2026-12-01 (pedido del usuario): desglose de "Recibí efectivo" renglón por renglón, con Facturado Sí/No. -->
+      <div *ngIf="verEfectivoCobrado && puedeAnexo && f.detalle && f.totales.recibidoMostrador != null" class="fe-desglose">
+        <div class="fe-ficha__sub fe-anexo__titulo">
+          Desglose de Recibí efectivo
+          <span class="fe-anexo__acciones fe-no-imprimir">
+            <button class="btn btn-secondary btn-sm" (click)="verDesgloseRecibi = !verDesgloseRecibi">{{ verDesgloseRecibi ? 'Ocultar' : 'Ver' }}</button>
+          </span>
+        </div>
+        <div [class.fe-oculto-pantalla]="!verDesgloseRecibi">
+          <ng-container *ngIf="desgloseRecibi(f) as dr; else sinDesglose">
+            <div class="fe-ficha__sub fe-anexo__grupo">Efectivo por Entregar (mostrador, sin BN) ({{ dr.globales.length }})</div>
+            <table class="fe-ficha__tabla fe-ficha__tabla--anexo">
+              <thead>
+                <tr><th>Día</th><th>Caja</th><th>Global</th><th class="num">Total de la global</th><th class="num" title="Tarjeta, transferencia y otras formas que no son efectivo">No efectivo</th><th class="num">Efectivo</th><th>Facturado</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let g of dr.globales">
+                  <td class="font-mono">{{ g.dia | date:'dd/MM/yy':'UTC' }}</td>
+                  <td class="font-mono">{{ g.serie }}</td>
+                  <td class="font-mono">{{ g.factura }} <b>GLOBAL</b></td>
+                  <td class="num">{{ g.total | currency:'MXN':'symbol-narrow' }}</td>
+                  <td class="num">{{ g.noEfectivo | currency:'MXN':'symbol-narrow' }}</td>
+                  <td class="num">{{ g.efectivo | currency:'MXN':'symbol-narrow' }}</td>
+                  <td class="fe-fact fe-fact--si">Sí</td>
+                </tr>
+                <tr *ngIf="!dr.globales.length"><td colspan="7" class="fe-informativo">Sin globales.</td></tr>
+                <tr class="fe-ficha__total">
+                  <td colspan="5">Total mostrador</td>
+                  <td class="num">{{ dr.totalGlobales | currency:'MXN':'symbol-narrow' }}</td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+            <ng-container *ngFor="let s of dr.secciones">
+              <div class="fe-ficha__sub fe-anexo__grupo">{{ s.etiqueta }} ({{ s.filas.length }})</div>
+              <table class="fe-ficha__tabla fe-ficha__tabla--anexo">
+                <thead>
+                  <tr><th>Día</th><th>Remisión</th><th>Cliente</th><th>Factura</th><th>Cobro</th><th class="num">Importe</th><th>Facturado</th></tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let d of s.filas">
+                    <td class="font-mono">{{ d.dia | date:'dd/MM/yy':'UTC' }}</td>
+                    <td class="font-mono">{{ d.remision || '—' }}</td>
+                    <td>{{ d.cliente || '—' }}</td>
+                    <td class="font-mono">{{ d.factura || 'sin factura' }}</td>
+                    <td class="font-mono">{{ d.cobro || '—' }}</td>
+                    <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
+                    <td class="fe-fact" [class.fe-fact--si]="estaFacturado(d)" [class.fe-fact--no]="!estaFacturado(d)">{{ estaFacturado(d) ? 'Sí' : 'No' }}</td>
+                  </tr>
+                  <tr *ngIf="!s.filas.length"><td colspan="7" class="fe-informativo">Sin cobros.</td></tr>
+                  <tr class="fe-ficha__total">
+                    <td colspan="5">Total {{ s.etiqueta }}<span *ngIf="s.sinFactura" class="fe-subtotal__nota"> · sin factura {{ s.sinFactura | currency:'MXN':'symbol-narrow' }}</span></td>
+                    <td class="num">{{ s.total | currency:'MXN':'symbol-narrow' }}</td>
+                    <td></td>
+                  </tr>
+                </tbody>
+              </table>
+            </ng-container>
+          </ng-container>
+          <ng-template #sinDesglose>
+            <div class="fe-anexo__estado">Esta ficha se generó antes del 01/12/26; vuelve a generarla para ver el desglose.</div>
+          </ng-template>
+        </div>
+      </div>
+
       <div class="fe-ficha__recibido">
         <div><span class="fe-ficha__lbl">Total recibido:</span> <span *ngIf="totalRecibido != null; else lineaRec">{{ totalRecibido | currency:'MXN':'symbol-narrow' }}</span><ng-template #lineaRec><span class="fe-linea"></span></ng-template></div>
         <div><span class="fe-ficha__lbl">Diferencia:</span> <span *ngIf="f.guardada?.diferencia != null; else lineaDif">{{ f.guardada?.diferencia | currency:'MXN':'symbol-narrow' }}</span><ng-template #lineaDif><span class="fe-linea"></span></ng-template></div>
@@ -390,6 +455,10 @@
   .fe-toggle input:focus-visible + .fe-toggle__track { outline: 2px solid #0284c7; outline-offset: 2px; }
   .fe-ficha__total--cobrado td { background: #e0f2fe; }
   .fe-recibi { margin-top: .75rem; }
+  .fe-desglose { margin: .75rem 0 1.25rem; }
+  .fe-fact { font-weight: 600; text-align: center; }
+  .fe-fact--si { color: #166534; }
+  .fe-fact--no { color: #b91c1c; }
   .fe-recibi__det td { color: #475569; font-size: .8rem; }
   .fe-recibi__det td:first-child { padding-left: 1.75rem; }
   .fe-subtotal td { font-weight: 600; border-top: 1px dashed #94a3b8; }
