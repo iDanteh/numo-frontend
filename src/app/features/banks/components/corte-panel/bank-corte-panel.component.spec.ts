@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 
 import { BankCortePanelComponent } from './bank-corte-panel.component';
 import { BankService } from '../../../../core/services/bank.service';
@@ -196,6 +196,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
         'antiguedadPorDiaMesActual', 'tiempoIdentificacion', 'tiempoIdentificacionPorPeriodo',
         'tiempoIdentificacionCobranza', 'tiempoIdentificacionCobranzaPorPeriodo',
         'descargarCortes', 'descargasCorte', 'descargarReporteCorteHistorico',
+        'descargarIdentificadosDetalle',
       ],
     );
     bankServiceSpy.ledgerMensual.and.returnValue(of(LEDGER_MENSUAL_FIXTURE));
@@ -209,6 +210,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
     bankServiceSpy.descargasCorte.and.returnValue(of(DESCARGAS_FIXTURE));
     bankServiceSpy.descargarCortes.and.returnValue(of(new Blob(['fake'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })));
     bankServiceSpy.descargarReporteCorteHistorico.and.returnValue(of(new Blob(['fake-historico'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })));
+    bankServiceSpy.descargarIdentificadosDetalle.and.returnValue(of(new Blob(['fake-detalle'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })));
 
     toastServiceSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
   }
@@ -246,6 +248,52 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
 
       component.cambiarVista('antiguedad');
       expect(component.vistaActiva).toBe('antiguedad');
+    });
+
+    // 2026-12-01 (pedido explícito del usuario, panel tardaba en mostrar las gráficas): Antigüedad
+    // (3 consultas propias) ya no se pide de entrada — solo al entrar a esa tab. Mensual/Diario
+    // siguen eager (Mensual es la tab por default; Diario alimenta el encabezado "hero", visible
+    // en las 3 vistas — ver comentario de load() en el componente).
+    it('load() en la tab Mensual (default): NO pide ninguna de las 3 consultas de Antigüedad', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+
+      component.load('BBVA');
+
+      expect(bankServiceSpy.antiguedadDepositos).not.toHaveBeenCalled();
+      expect(bankServiceSpy.antiguedadDepositosPorAnio).not.toHaveBeenCalled();
+      expect(bankServiceSpy.antiguedadPorDiaMesActual).not.toHaveBeenCalled();
+      // Mensual (default) y Diario (alimenta el hero) sí se piden de entrada.
+      expect(bankServiceSpy.ledgerMensual).toHaveBeenCalled();
+      expect(bankServiceSpy.ledgerDiario).toHaveBeenCalled();
+    });
+
+    it('cambiarVista("antiguedad"): recién ahí dispara la carga de Antigüedad (lazy)', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      expect(bankServiceSpy.antiguedadDepositos).not.toHaveBeenCalled();
+
+      component.cambiarVista('antiguedad');
+
+      expect(bankServiceSpy.antiguedadDepositos).toHaveBeenCalledWith('BBVA', null);
+      expect(bankServiceSpy.antiguedadPorDiaMesActual).toHaveBeenCalledWith('BBVA');
+    });
+
+    it('cambiarVista("antiguedad") 2 veces seguidas: la segunda no vuelve a pedir (ya cargado)', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+      component.cambiarVista('antiguedad');
+      bankServiceSpy.antiguedadDepositos.calls.reset();
+
+      component.cambiarVista('mensual');
+      component.cambiarVista('antiguedad');
+
+      expect(bankServiceSpy.antiguedadDepositos).not.toHaveBeenCalled();
     });
   });
 
@@ -844,10 +892,14 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
   });
 
   describe('antigüedad — modo Día (default)', () => {
+    // 2026-12-01: Antigüedad ahora es lazy (carga solo al entrar a esa tab, ver comentario de
+    // load()/_cargarVistaActiva() en el componente) — estos tests simulan que el usuario ya está
+    // parado en esa tab antes de llamar load(), mismo escenario real que cambiarVista('antiguedad').
     it('load(): pide antiguedadDepositos() con el banco (sin fecha explícita = hoy)', async () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -860,6 +912,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadDepositos.calls.reset();
 
@@ -872,6 +925,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadDepositos.calls.reset();
 
@@ -885,6 +939,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       bankServiceSpy.antiguedadDepositos.and.returnValue(throwError(() => new Error('falló')));
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -896,6 +951,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -908,6 +964,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
 
       expect(component.antiguedadKpis).toEqual(ANTIGUEDAD_FIXTURE);
@@ -1086,12 +1143,16 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
   });
 
   // Serie diaria del mes en curso + cierre del mes anterior (2026-11-12, pedido explícito del
-  // usuario) — siempre se carga junto con el resto de Antigüedad, independiente del toggle Día/Año.
+  // usuario) — se carga junto con el resto de Antigüedad, independiente del toggle Día/Año.
+  // 2026-12-01: Antigüedad completa (incluida esta serie) pasó a ser lazy — solo se pide al
+  // entrar a esa tab (ver comentario de load()/_cargarVistaActiva() en el componente), por eso
+  // estos tests simulan que el usuario ya está parado ahí antes de llamar load().
   describe('antigüedad — serie diaria (2026-11-12)', () => {
     it('load(): pide la serie diaria y arma los 2 charts apilados (montos/movimientos)', async () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -1109,6 +1170,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadPorDiaMesActual.calls.reset();
 
@@ -1121,6 +1183,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       configurar();
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
       component.load('BBVA');
       bankServiceSpy.antiguedadPorDiaMesActual.calls.reset();
 
@@ -1134,6 +1197,7 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
       bankServiceSpy.antiguedadPorDiaMesActual.and.returnValue(throwError(() => new Error('falló')));
       await crear();
       fixture.detectChanges();
+      component.vistaActiva = 'antiguedad';
 
       component.load('BBVA');
 
@@ -1407,6 +1471,47 @@ describe('BankCortePanelComponent (TestBed, Chrome real vía Karma)', () => {
 
       expect(toastServiceSpy.error).toHaveBeenCalled();
       expect(component.descargandoHistoricoId).toBeNull();
+    });
+
+    // Drill-down de exportación "Identificados" (2026-12-01, pedido explícito del usuario).
+    it('exportarIdentificadosDetalle(): llama al service con banco/granularidad/periodo y libera exportandoDetalleClave', async () => {
+      configurar();
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      component.exportarIdentificadosDetalle('2026-12-01', 'diario');
+
+      expect(bankServiceSpy.descargarIdentificadosDetalle).toHaveBeenCalledWith({
+        banco: 'BBVA', granularidad: 'diario', periodo: '2026-12-01',
+      });
+      expect(component.exportandoDetalleClave).toBeNull(); // ya resuelto síncrono (of(...))
+    });
+
+    it('exportarIdentificadosDetalle(): mientras una exportación está en curso, ignora un segundo clic', async () => {
+      configurar();
+      bankServiceSpy.descargarIdentificadosDetalle.and.returnValue(new Subject<Blob>());
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      component.exportarIdentificadosDetalle('2026-12-01', 'diario');
+      component.exportarIdentificadosDetalle('2026-11-30', 'diario');
+
+      expect(bankServiceSpy.descargarIdentificadosDetalle).toHaveBeenCalledTimes(1);
+    });
+
+    it('exportarIdentificadosDetalle(): error del service muestra toast y libera exportandoDetalleClave', async () => {
+      configurar();
+      bankServiceSpy.descargarIdentificadosDetalle.and.returnValue(throwError(() => new Error('falló')));
+      await crear();
+      fixture.detectChanges();
+      component.load('BBVA');
+
+      component.exportarIdentificadosDetalle('2026-12', 'mensual');
+
+      expect(toastServiceSpy.error).toHaveBeenCalled();
+      expect(component.exportandoDetalleClave).toBeNull();
     });
 
     it('botón "Descargar" por fila: deshabilitado cuando driveFileId es null', async () => {

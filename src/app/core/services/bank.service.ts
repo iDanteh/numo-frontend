@@ -261,6 +261,17 @@ export class BankService {
     return this.api.downloadBlob(`/banks/cortes/descargas/${id}/descargar`);
   }
 
+  // Drill-down de exportación "Identificados" de Mensual/Diario (2026-12-01, pedido explícito
+  // del usuario tras auditar un caso real de producción: "¿a qué corresponden exactamente estos
+  // movimientos?"). `periodo` es `YYYY-MM-DD` para granularidad 'diario' o `YYYY-MM` para
+  // 'mensual' — mismo string que ya trae cada fila de la tabla, sin reformatear.
+  descargarIdentificadosDetalle(params: { banco?: string | null; granularidad: 'diario' | 'mensual'; periodo: string }): Observable<Blob> {
+    const { banco, granularidad, periodo } = params;
+    const query: Record<string, unknown> = { granularidad, periodo };
+    if (banco) query['banco'] = banco;
+    return this.api.downloadBlob('/banks/cortes/identificados-detalle', query);
+  }
+
   upload(file: File, banco?: string): Observable<UploadResult> {
     const extra = banco ? { banco } : undefined;
     return this.api.uploadFiles<UploadResult>('/banks/upload', [file], 'excelFile', extra);

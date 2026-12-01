@@ -473,6 +473,36 @@ th.corte-tabla-grupo-dep { color: var(--bk-gray-400, #93a8bc); }
   background: transparent;
 }
 
+/* Drill-down de exportación "Identificados" de Mensual/Diario (2026-12-01, pedido explícito del
+   usuario) — botón chico dentro de la celda, mismo azul de acento que corte-descargar-btn pero
+   solo ícono (la celda es angosta). `is-cargando` da feedback visual mientras genera el Excel. */
+.corte-id-detalle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+.corte-id-detalle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #2a78d6;
+  cursor: pointer;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.corte-id-detalle-btn:hover:not(:disabled) { background: rgba(42, 120, 214, .12); }
+.corte-id-detalle-btn:disabled { opacity: .4; cursor: default; }
+.corte-id-detalle-btn.is-cargando { animation: corte-id-detalle-pulso 1s ease-in-out infinite; }
+@keyframes corte-id-detalle-pulso {
+  0%, 100% { opacity: .4; }
+  50% { opacity: 1; }
+}
+
 /* Flecha + porcentaje de la columna "Variación" del historial de descargas — verde cuando el
    backlog bajó (bueno), rojo cuando subió (malo), sin color si quedó igual. */
 .corte-delta {

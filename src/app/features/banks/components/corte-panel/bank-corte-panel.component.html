@@ -284,7 +284,20 @@
                   <td class="corte-retrasadas-meses">{{ m.iniciales.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses">{{ m.nuevos.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ alCierre(m).saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
-                  <td class="corte-retrasadas-meses">{{ m.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
+                  <td class="corte-retrasadas-meses">
+                    <span class="corte-id-detalle-wrap">
+                      {{ m.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}
+                      <!-- Drill-down de exportación (2026-12-01, pedido explícito del usuario) —
+                           detalle exacto de los movimientos detrás de este número. -->
+                      <button type="button" class="corte-id-detalle-btn"
+                              [disabled]="!!exportandoDetalleClave"
+                              [class.is-cargando]="exportandoDetalleClave === 'mensual:' + m.mes"
+                              title="Exportar detalle de identificados"
+                              (click)="$event.stopPropagation(); exportarIdentificadosDetalle(m.mes, 'mensual')">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+                      </button>
+                    </span>
+                  </td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ m.total.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-grupo-dep">{{ m.iniciales.count | number }}</td>
                   <td class="corte-retrasadas-meses">{{ m.nuevos.count | number }}</td>
@@ -399,7 +412,18 @@
                   <td class="corte-retrasadas-meses">{{ d.iniciales.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses">{{ d.nuevos.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ alCierre(d).saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
-                  <td class="corte-retrasadas-meses">{{ d.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
+                  <td class="corte-retrasadas-meses">
+                    <span class="corte-id-detalle-wrap">
+                      {{ d.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}
+                      <button type="button" class="corte-id-detalle-btn"
+                              [disabled]="!!exportandoDetalleClave"
+                              [class.is-cargando]="exportandoDetalleClave === 'diario:' + d.fecha.slice(0,10)"
+                              title="Exportar detalle de identificados"
+                              (click)="$event.stopPropagation(); exportarIdentificadosDetalle(d.fecha.slice(0,10), 'diario')">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+                      </button>
+                    </span>
+                  </td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ d.total.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-grupo-dep">{{ d.iniciales.count | number }}</td>
                   <td class="corte-retrasadas-meses">{{ d.nuevos.count | number }}</td>

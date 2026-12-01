@@ -178,6 +178,7 @@ export class BankCortePanelComponent implements OnDestroy {
 
   cambiarVista(vista: 'mensual' | 'diario' | 'antiguedad'): void {
     this.vistaActiva = vista;
+    this._cargarVistaActiva();
   }
 
   /** Colapsar/expandir cada chart o tabla de "Montos"/"Número de depósitos"/"Resultados por X"
@@ -315,6 +316,11 @@ export class BankCortePanelComponent implements OnDestroy {
   descargasCorteLoading = false;
   descargasCorteError   = false;
   descargandoHistoricoId: string | null = null;
+  // Drill-down de exportación "Identificados" (2026-12-01) — clave `` `${granularidad}:${periodo}` ``
+  // para que Mensual y Diario (o 2 filas distintas) no se pisen si el usuario hace clic rápido
+  // en más de una fila a la vez. Mismo criterio que descargandoHistoricoId: indicador propio
+  // por fila, no el flag `descargando` compartido del botón "Exportar" general.
+  exportandoDetalleClave: string | null = null;
 
   // Ledger DIARIO del backlog (2026-10-30) — alimenta la vista "Diario" (charts/resultado/tabla)
   // y `hoyLedger` (encabezado único). `cargarLedgerDiario()` siempre pide una cantidad fija de
@@ -522,12 +528,26 @@ export class BankCortePanelComponent implements OnDestroy {
    *  `descargasCorte` (historial) ya NO se carga acá (2026-11-06, segunda ronda) — vive en un
    *  modal cerrado por default, se pide recién al abrirlo (ver abrirHistorialDescargas()); si
    *  cambia el banco mientras el modal está abierto, se refresca igual. */
+  /** 2026-12-01 (pedido explícito del usuario, panel tardaba en mostrar las gráficas): antes
+   *  `load()` pedía las 3 vistas (Mensual/Diario/Antigüedad) de una, sin importar cuál se
+   *  estuviera viendo. `ledgerDiario`/`tiempoIdentificacion` siguen EAGER siempre a propósito —
+   *  alimentan el encabezado "hero" (`hoyLedger`/`deltaVsAyer`/`tiempoIdentificacionVisible`,
+   *  más los botones Exportar/Ver historial, todos dentro de `.corte-resumen-card`), que es
+   *  visible en las 3 vistas, no solo en Diario (primer intento de este cambio diefirió
+   *  `ledgerDiario` también y rompía el encabezado en Mensual/Antigüedad — corregido). Lo único
+   *  que de verdad se difiere es Antigüedad (3 consultas propias, solo relevantes en esa tab) —
+   *  Mensual arranca igual de inmediato porque ES la tab por default (`vistaActiva`), así que
+   *  diferirla no cambia nada en la práctica, pero queda escrito igual para si el default cambia
+   *  algún día. Antigüedad se carga lazy recién al entrar a esa tab (`cambiarVista()`), mismo
+   *  criterio que ya usaban `abrirHistorialDescargas()`/`cambiarAntiguedadCortePor()`. */
   load(banco?: string | null): void {
     const bancoCambio = banco !== undefined && banco !== this.banco;
     if (banco !== undefined) this.banco = banco;
-    if (!this.ledgerMensualCargado || bancoCambio) {
-      this.ledgerMensualCargado = true;
-      this.cargarLedgerMensual();
+    if (bancoCambio) {
+      this.ledgerMensualCargado   = false;
+      this.antiguedadCargado      = false;
+      this.antiguedadAnioCargado  = false;
+      this.antiguedadPorDiaCargado = false;
     }
     if (!this.ledgerDiarioCargado || bancoCambio) {
       this.ledgerDiarioCargado = true;
@@ -537,30 +557,39 @@ export class BankCortePanelComponent implements OnDestroy {
       this.tiempoIdentificacionCargado = true;
       this.cargarTiempoIdentificacion();
     }
-    if (bancoCambio) {
-      this.antiguedadCargado = false;
-      this.antiguedadAnioCargado = false;
-      this.antiguedadPorDiaCargado = false;
-    }
-    if (this.antiguedadCortePor === 'dia') {
-      if (!this.antiguedadCargado || bancoCambio) {
-        this.antiguedadCargado = true;
-        this.cargarAntiguedad();
-      }
-    } else if (!this.antiguedadAnioCargado || bancoCambio) {
-      this.antiguedadAnioCargado = true;
-      this.cargarAntiguedadPorAnio();
-    }
-    if (!this.antiguedadPorDiaCargado || bancoCambio) {
-      this.antiguedadPorDiaCargado = true;
-      this.cargarAntiguedadPorDia();
-    }
+    this._cargarVistaActiva();
     if (bancoCambio) {
       this.descargasCorteCargado = false;
       if (this.descargasModalAbierto) {
         this.descargasCorteCargado = true;
         this.cargarDescargasCorte();
       }
+    }
+  }
+
+  /** Carga (si todavía no está cargada) lo propio de Mensual/Antigüedad según la vista activa —
+   *  Diario no necesita nada acá, ya se carga eager en `load()` (ver su comentario). */
+  private _cargarVistaActiva(): void {
+    if (this.vistaActiva === 'mensual') {
+      if (!this.ledgerMensualCargado) {
+        this.ledgerMensualCargado = true;
+        this.cargarLedgerMensual();
+      }
+      return;
+    }
+    if (this.vistaActiva !== 'antiguedad') return;
+    if (this.antiguedadCortePor === 'dia') {
+      if (!this.antiguedadCargado) {
+        this.antiguedadCargado = true;
+        this.cargarAntiguedad();
+      }
+    } else if (!this.antiguedadAnioCargado) {
+      this.antiguedadAnioCargado = true;
+      this.cargarAntiguedadPorAnio();
+    }
+    if (!this.antiguedadPorDiaCargado) {
+      this.antiguedadPorDiaCargado = true;
+      this.cargarAntiguedadPorDia();
     }
   }
 
@@ -782,6 +811,32 @@ export class BankCortePanelComponent implements OnDestroy {
         error: () => {
           this.descargandoHistoricoId = null;
           this.toast.error('No se pudo recuperar el archivo de esa descarga.');
+        },
+      });
+  }
+
+  /** Drill-down de exportación "Identificados" (2026-12-01, pedido explícito del usuario):
+   *  descarga el detalle exacto de movimientos detrás de la celda de UNA fila puntual de
+   *  Mensual/Diario (pasada o en curso). Mismo patrón que descargarHistorico(): indicador propio
+   *  por fila, nunca el flag `descargando` compartido. */
+  exportarIdentificadosDetalle(periodo: string, granularidad: 'diario' | 'mensual'): void {
+    const clave = `${granularidad}:${periodo}`;
+    if (this.exportandoDetalleClave) return;
+    this.exportandoDetalleClave = clave;
+    this.bankService.descargarIdentificadosDetalle({ banco: this.banco, granularidad, periodo })
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const a   = document.createElement('a');
+          a.href     = url;
+          a.download = `Identificados-${granularidad}-${periodo}.xlsx`;
+          a.click();
+          URL.revokeObjectURL(url);
+          this.exportandoDetalleClave = null;
+        },
+        error: () => {
+          this.exportandoDetalleClave = null;
+          this.toast.error('No se pudo generar el detalle de identificados.');
         },
       });
   }
