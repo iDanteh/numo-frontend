@@ -397,21 +397,6 @@ export interface BankPorStatus {
   nuevo?:          number;
 }
 
-// Desglose de una categoría dentro de un banco — 2026-07-31: además de count/monto (chip de
-// categoría), ahora también trae el mismo desglose por estatus/saldo que el banco completo, para
-// que el dashboard pueda mostrar montos reales cuando se filtra por categoría (ver cardStats()
-// en banks.component.ts) en vez de seguir sumando el banco entero.
-export interface BankPorCategoria {
-  categoria: string;
-  count:     number;
-  monto:     number;
-  porStatus:          BankPorStatus;
-  saldoPendiente:     number;
-  saldoIdentificado:  number;
-  saldoOtrosSolo:     number;
-  saldoReclasificado: number;
-}
-
 export interface BankCard {
   banco:           string;
   movimientos:     number;
@@ -434,7 +419,6 @@ export interface BankCard {
   lastImportBy:  string | null;
   lastImportAt:  string | null;
   porStatus:    BankPorStatus;
-  porCategoria: BankPorCategoria[];
 }
 
 export interface BankStatusStats {

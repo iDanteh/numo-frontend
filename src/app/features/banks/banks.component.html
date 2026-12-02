@@ -1347,10 +1347,10 @@
          .cards-toolbar (bankCards.length>0, sin !cardsLoading) para que el toolbar siga
          visible durante una recarga por año/mes, igual que antes. -->
     <app-bank-dashboard-carousel *ngIf="bankCards.length > 0"
-      [banco]="dashboardBanco" [categoria]="filterCategoria"
+      [banco]="dashboardBanco"
       [year]="dashboardYear" [month]="dashboardMonth">
 
-    <!-- ── Filtros combinables (banco, categoría, estatus, periodo, búsqueda) ────
+    <!-- ── Filtros combinables (banco, estatus, periodo, búsqueda) ────
          `bankCards` conserva los datos del periodo anterior hasta que llega la
          respuesta nueva, así que este gate (sin `!cardsLoading`) mantiene el
          toolbar visible durante una recarga por año/mes — solo la franja KPI y
@@ -1406,11 +1406,6 @@
           <option *ngFor="let b of bancosDisponibles" [ngValue]="b">{{ b }}</option>
         </select>
 
-        <select class="filter-sel" [(ngModel)]="filterCategoria" [ngModelOptions]="{standalone:true}"
-                aria-label="Filtrar por categoría">
-          <option [ngValue]="null">Todas las categorías</option>
-          <option *ngFor="let c of categoriasDisponibles" [ngValue]="c.categoria">{{ c.categoria }} ({{ c.count }})</option>
-        </select>
 
         <select class="filter-sel" [(ngModel)]="filterStatus" [ngModelOptions]="{standalone:true}"
                 aria-label="Filtrar por estatus">
@@ -1584,17 +1579,6 @@
 
     </app-bank-dashboard-carousel>
 
-    <!-- Chip de categoría reutilizable — mismo look en la fila (top N) y en el popover (todas) -->
-    <ng-template #catChip let-pc="pc" let-dim="dim">
-      <span class="cat-chip-sm"
-            [style.background]="catColor(pc.categoria).bg"
-            [style.color]="catColor(pc.categoria).color"
-            [class.cat-chip-sm--dim]="dim">
-        <span class="cat-chip-name">{{ pc.categoria }}</span>
-        <span class="cat-chip-meta">{{ pc.count | number }} · $ {{ pc.monto | number:'1.2-2' }}</span>
-      </span>
-    </ng-template>
-
     <!-- Tabla unificada de bancos — mismo criterio que status-dashboard: no se retira del
          DOM durante una recarga, solo se atenúa (.is-stale). -->
     <div *ngIf="bankCards.length > 0" class="banks-table-wrap" [class.is-stale]="cardsLoading"
@@ -1617,7 +1601,6 @@
         <tbody>
           <ng-container *ngFor="let card of filteredBankCards">
             <tr class="banks-table-row"
-                [class.banks-table-row--grouped]="card.porCategoria.length > 0"
                 [ngClass]="'tone-' + cardResolvedTone(card)"
                 (click)="openBank(card.banco)">
 
@@ -1656,8 +1639,6 @@
               </td>
 
               <!-- Distribución por estatus -->
-              <!-- cardStats(card): resuelve el desglose del banco completo o, si hay categoría
-                   filtrada, el escalado a esa categoría (ver cardStats() en banks.component.ts) -->
               <td class="td-dist">
                 <div class="dist-bar" role="img" [attr.aria-label]="'Distribución de estatus de ' + card.banco + ': ' +
                   cardStats(card).porStatus.no_identificado + ' no identificados, ' + cardStats(card).porStatus.identificado + ' identificados, ' +
@@ -1675,9 +1656,7 @@
                 </div>
               </td>
 
-              <!-- Movimientos no identificados — mismo dato que cardStats(card).porStatus.no_identificado
-                   a nivel banco completo (idéntico condicional en bank.service.js), pero éste sí
-                   escala con la categoría filtrada. -->
+              <!-- Movimientos no identificados -->
               <td class="col-right">
                 <span class="bt-movs">{{ cardStats(card).porStatus.no_identificado | number }}</span>
               </td>
@@ -1722,52 +1701,6 @@
                 </svg>
               </td>
 
-            </tr>
-
-            <!-- Chips de categoría del banco — resaltados si coinciden con el filtro activo -->
-            <tr class="banks-table-row-categorias" *ngIf="card.porCategoria.length">
-              <td [attr.colspan]="banksTableColCount">
-                <div class="cat-chips-row" [style.borderLeftColor]="bancoPillColor(card.banco)">
-
-                  <!-- Siempre en una sola línea: lo que no entra se recorta con un degradado, nunca salta de línea -->
-                  <div class="cat-chips-scroll" [class.cat-chips-scroll--fade]="categoriasOcultas(card) > 0">
-                    <ng-container *ngFor="let pc of categoriasVisibles(card)">
-                      <ng-container *ngTemplateOutlet="catChip; context: {
-                        pc: pc, dim: filterCategoria && filterCategoria !== pc.categoria
-                      }"></ng-container>
-                    </ng-container>
-                  </div>
-
-                  <!-- Categorías ocultas → panel flotante con todas, no rompe el layout de la fila -->
-                  <button *ngIf="categoriasOcultas(card) > 0"
-                          type="button"
-                          class="cat-chip-more"
-                          [class.is-active]="categoriasPopoverBanco === card.banco"
-                          (click)="toggleCategoriasPopover(card.banco, $event)">
-                    +{{ categoriasOcultas(card) }} más
-                    <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2"
-                         [style.transform]="categoriasPopoverBanco === card.banco ? 'rotate(180deg)' : 'rotate(0deg)'"
-                         style="transition:transform .15s">
-                      <path d="M2 3l3 4 3-4"/>
-                    </svg>
-                  </button>
-                </div>
-
-                <div *ngIf="categoriasPopoverBanco === card.banco"
-                     class="cat-chips-popover"
-                     [style.bottom.px]="categoriasPopoverPos?.bottom"
-                     [style.right.px]="categoriasPopoverPos?.right"
-                     (click)="$event.stopPropagation()">
-                  <div class="cat-chips-popover-title">Todas las categorías · {{ card.banco }}</div>
-                  <div class="cat-chips-popover-body">
-                    <ng-container *ngFor="let pc of card.porCategoria">
-                      <ng-container *ngTemplateOutlet="catChip; context: {
-                        pc: pc, dim: filterCategoria && filterCategoria !== pc.categoria
-                      }"></ng-container>
-                    </ng-container>
-                  </div>
-                </div>
-              </td>
             </tr>
           </ng-container>
         </tbody>
