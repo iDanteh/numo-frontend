@@ -129,6 +129,83 @@
     </button>
   </section>
 
+  <!-- ══ Backoff de regeneración del código OTP (2026-12-02) ═══════════════════════
+       5 campos simples, SIN colapsar (a diferencia de Credenciales de WhatsApp — ningún
+       secreto acá, el grupo es chico). Un botón de historial por campo, mismo criterio
+       que Credenciales de WhatsApp. -->
+  <section class="lc-section">
+    <div class="lc-section-head">
+      <div>
+        <h3 class="lc-section-title">Espera al regenerar el código (consulta pública)</h3>
+        <p class="lc-section-desc">
+          Cuánto debe esperar un cliente antes de poder pedir un código nuevo, según cuántas veces
+          lo haya regenerado seguidas. Reinicia solo si pasan las horas configuradas sin ninguna
+          solicitud nueva.
+        </p>
+      </div>
+      <div class="lc-section-actions">
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso2-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO2_SEG', 'Backoff: espera del 2do intento')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso3-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO3_SEG', 'Backoff: espera del 3er intento')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso4-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO4_SEG', 'Backoff: espera del 4to intento')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso5-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO5_SEG', 'Backoff: espera tope (5to intento+)')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-reset-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_RESET_HORAS', 'Backoff: ventana de reinicio')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <p *ngIf="backoffRegeneracionLoading" class="lc-loading">Cargando…</p>
+
+    <ng-container *ngIf="!backoffRegeneracionLoading">
+      <div class="lc-field">
+        <label class="cfg-form-label">2do intento (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso2"
+               [(ngModel)]="backoffPaso2Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">3er intento (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso3"
+               [(ngModel)]="backoffPaso3Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">4to intento (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso4"
+               [(ngModel)]="backoffPaso4Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">5to intento en adelante — tope (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso5"
+               [(ngModel)]="backoffPaso5Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Ventana de reinicio (horas)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-reset"
+               [(ngModel)]="backoffResetHoras" [disabled]="backoffRegeneracionSaving">
+        <p class="lc-field-hint">Sin ninguna solicitud nueva durante estas horas, la racha vuelve a contar desde 0 (el 1er intento después siempre es inmediato, sin espera).</p>
+      </div>
+    </ng-container>
+
+    <p *ngIf="backoffRegeneracionError" class="lc-error">{{ backoffRegeneracionError }}</p>
+
+    <button type="button" class="cfg-btn cfg-btn--primary" data-testid="backoff-regeneracion-guardar"
+            [disabled]="backoffRegeneracionSaving || backoffRegeneracionLoading" (click)="guardarBackoffRegeneracion()">
+      {{ backoffRegeneracionSaving ? 'Guardando…' : 'Guardar' }}
+    </button>
+  </section>
+
   <!-- ══ Vigencia del código de autorización de canje con Kore (2026-11-13) ═══════ -->
   <section class="lc-section">
     <div class="lc-section-head">

@@ -51,6 +51,7 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
     'obtenerFotoFolderId', 'guardarFotoFolderId',
     'obtenerConsultaCodigoMaxMes', 'guardarConsultaCodigoMaxMes',
     'obtenerSesionConsultaUsosMax', 'guardarSesionConsultaUsosMax',
+    'obtenerBackoffRegeneracionConfig', 'guardarBackoffRegeneracionConfig',
     'obtenerCanjeCodigoVigenciaMin', 'guardarCanjeCodigoVigenciaMin',
     'obtenerPermitirSaldoNegativoCanje', 'guardarPermitirSaldoNegativoCanje',
     'obtenerOtpEnvioModo', 'guardarOtpEnvioModo',
@@ -69,6 +70,9 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
   svc.obtenerFotoFolderId.and.returnValue(of({ folderId: '' }));
   svc.obtenerConsultaCodigoMaxMes.and.returnValue(of({ max: null }));
   svc.obtenerSesionConsultaUsosMax.and.returnValue(of({ max: 3 }));
+  svc.obtenerBackoffRegeneracionConfig.and.returnValue(of({
+    paso2Seg: 30, paso3Seg: 120, paso4Seg: 600, paso5Seg: 1800, resetHoras: 24,
+  }));
   svc.obtenerCanjeCodigoVigenciaMin.and.returnValue(of({ minutos: 5 }));
   svc.obtenerPermitirSaldoNegativoCanje.and.returnValue(of({ habilitado: false }));
   svc.obtenerOtpEnvioModo.and.returnValue(of({ modo: 'simulado' }));
@@ -969,6 +973,76 @@ describe('LealtadConfigComponent (lógica directa)', () => {
       comp.guardarSesionConsultaUsosMax();
       expect(comp.sesionConsultaUsosMaxError).toBe('No autorizado');
       expect(comp.sesionConsultaUsosMaxSaving).toBe(false);
+    });
+  });
+
+  // Backoff de regeneración del código OTP (2026-12-02, nuevo) — 5 campos simples, SIEMPRE viajan
+  // juntos (sin secretos, sin patch parcial — a diferencia de OtpWhatsapp). Validación: entero >= 0
+  // en los 5, sin cruzar validación entre pasos (mismo criterio que el backend).
+  describe('Backoff de regeneración del código OTP (BACKOFF_REGENERACION_*)', () => {
+    it('ngOnInit(): carga los 5 valores actuales', () => {
+      loyalty.obtenerBackoffRegeneracionConfig.and.returnValue(of({
+        paso2Seg: 30, paso3Seg: 120, paso4Seg: 600, paso5Seg: 1800, resetHoras: 24,
+      }));
+      comp.ngOnInit();
+      expect(comp.backoffPaso2Seg).toBe(30);
+      expect(comp.backoffPaso3Seg).toBe(120);
+      expect(comp.backoffPaso4Seg).toBe(600);
+      expect(comp.backoffPaso5Seg).toBe(1800);
+      expect(comp.backoffResetHoras).toBe(24);
+      expect(comp.backoffRegeneracionLoading).toBe(false);
+    });
+
+    it('ngOnInit(): error al cargar expone un mensaje', () => {
+      loyalty.obtenerBackoffRegeneracionConfig.and.returnValue(throwError(() => ({ error: { error: 'No autorizado' } })));
+      comp.ngOnInit();
+      expect(comp.backoffRegeneracionError).toBe('No autorizado');
+      expect(comp.backoffRegeneracionLoading).toBe(false);
+    });
+
+    it('guardarBackoffRegeneracion(): llama al servicio con los 5 valores capturados y refleja la respuesta', () => {
+      const nuevo = { paso2Seg: 5, paso3Seg: 10, paso4Seg: 15, paso5Seg: 20, resetHoras: 1 };
+      loyalty.guardarBackoffRegeneracionConfig.and.returnValue(of(nuevo));
+      comp.ngOnInit();
+      comp.backoffPaso2Seg = 5; comp.backoffPaso3Seg = 10; comp.backoffPaso4Seg = 15;
+      comp.backoffPaso5Seg = 20; comp.backoffResetHoras = 1;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).toHaveBeenCalledWith(nuevo);
+      expect(comp.backoffPaso2Seg).toBe(5);
+      expect(comp.backoffRegeneracionSaving).toBe(false);
+    });
+
+    it('guardarBackoffRegeneracion(): acepta 0 en cualquier campo (desactiva ese paso puntual)', () => {
+      const nuevo = { paso2Seg: 0, paso3Seg: 120, paso4Seg: 600, paso5Seg: 1800, resetHoras: 24 };
+      loyalty.guardarBackoffRegeneracionConfig.and.returnValue(of(nuevo));
+      comp.ngOnInit();
+      comp.backoffPaso2Seg = 0;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).toHaveBeenCalledWith(nuevo);
+    });
+
+    it('guardarBackoffRegeneracion(): rechaza un valor no entero sin llamar al servicio', () => {
+      comp.ngOnInit();
+      comp.backoffPaso3Seg = 1.5;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).not.toHaveBeenCalled();
+      expect(comp.backoffRegeneracionError).toContain('enteros mayores o iguales a 0');
+    });
+
+    it('guardarBackoffRegeneracion(): rechaza un valor negativo sin llamar al servicio', () => {
+      comp.ngOnInit();
+      comp.backoffResetHoras = -1;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).not.toHaveBeenCalled();
+      expect(comp.backoffRegeneracionError).toContain('enteros mayores o iguales a 0');
+    });
+
+    it('guardarBackoffRegeneracion(): surfaces the backend error message on failure', () => {
+      loyalty.guardarBackoffRegeneracionConfig.and.returnValue(throwError(() => ({ error: { error: 'No autorizado' } })));
+      comp.ngOnInit();
+      comp.guardarBackoffRegeneracion();
+      expect(comp.backoffRegeneracionError).toBe('No autorizado');
+      expect(comp.backoffRegeneracionSaving).toBe(false);
     });
   });
 

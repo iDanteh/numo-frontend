@@ -385,6 +385,23 @@ export interface LoyaltySesionConsultaUsosMaxConfig {
   max: number;
 }
 
+/** Backoff de regeneración del código OTP de la consulta pública (2026-12-02, pedido explícito del
+ *  usuario, hecho configurable el mismo día) — claves BACKOFF_REGENERACION_* en GlobalConfig
+ *  sección 'lealtad', ver loyalty-config.service.js#obtenerBackoffRegeneracionConfig. Los 5 campos
+ *  SIEMPRE viajan juntos (sin secretos, sin patch parcial — a diferencia de OtpWhatsapp). */
+export interface LoyaltyBackoffRegeneracionConfig {
+  /** Segundos de espera antes de la 2da solicitud consecutiva. */
+  paso2Seg: number;
+  /** Segundos de espera antes de la 3ra. */
+  paso3Seg: number;
+  /** Segundos de espera antes de la 4ta. */
+  paso4Seg: number;
+  /** Segundos de espera antes de la 5ta en adelante (tope, no sigue creciendo). */
+  paso5Seg: number;
+  /** Horas sin ninguna solicitud tras las cuales la racha se cuenta de nuevo desde 0. */
+  resetHoras: number;
+}
+
 /** Vigencia del código de autorización de canje con Kore (2026-11-13, pedido explícito del
  *  usuario) — clave `CANJE_CODIGO_VIGENCIA_MIN` en GlobalConfig sección 'lealtad', ver
  *  loyalty-config.service.js#obtenerCanjeCodigoVigenciaMin. A diferencia de

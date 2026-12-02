@@ -10,7 +10,7 @@ import {
   LoyaltyAcumulacionPayload, LoyaltyCanjePayload, LoyaltyAjustePayload, LoyaltyMovimientoResult,
   LoyaltyPorcentajes, LoyaltyAdjustmentReason, LoyaltyAdjustmentReasonCategoria, LoyaltySucursal,
   LoyaltyGuardarPorcentajesPayload, LoyaltyConsultaCodigoMaxMesConfig,
-  LoyaltySesionConsultaUsosMaxConfig,
+  LoyaltySesionConsultaUsosMaxConfig, LoyaltyBackoffRegeneracionConfig,
   LoyaltyCanjeCodigoVigenciaConfig, LoyaltyPermitirSaldoNegativoCanjeConfig,
   LoyaltyOtpEnvioModoConfig, LoyaltyOtpEnvioProveedorConfig, LoyaltyOtpWhatsappConfig,
   LoyaltyGuardarOtpWhatsappPayload,
@@ -204,6 +204,16 @@ export class LoyaltyService {
 
   guardarSesionConsultaUsosMax(max: number): Observable<LoyaltySesionConsultaUsosMaxConfig> {
     return this.api.put<LoyaltySesionConsultaUsosMaxConfig>('/loyalty/config/sesion-consulta-usos-max', { max });
+  }
+
+  // Backoff de regeneración del código OTP (2026-12-02, pedido explícito del usuario, hecho
+  // configurable el mismo día) — los 5 campos SIEMPRE viajan juntos, sin patch parcial.
+  obtenerBackoffRegeneracionConfig(): Observable<LoyaltyBackoffRegeneracionConfig> {
+    return this.api.get<LoyaltyBackoffRegeneracionConfig>('/loyalty/config/backoff-regeneracion');
+  }
+
+  guardarBackoffRegeneracionConfig(config: LoyaltyBackoffRegeneracionConfig): Observable<LoyaltyBackoffRegeneracionConfig> {
+    return this.api.put<LoyaltyBackoffRegeneracionConfig>('/loyalty/config/backoff-regeneracion', config);
   }
 
   // Vigencia del código de autorización de canje con Kore (2026-11-13, pedido explícito del
