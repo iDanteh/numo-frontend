@@ -147,94 +147,146 @@
         <!-- Email de contacto futuro (2026-11-09) — opcional, el cliente puede ignorarlo. Una vez
              registrado, el campo queda bloqueado/opaco (:disabled) hasta que pide "Actualizar". -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-email">
-            Déjanos un correo para avisarte a futuro (opcional)
+          <div class="pc-campo-header">
+            <label class="pc-label" for="pc-email">Déjanos un correo para avisarte a futuro (opcional)</label>
             <span class="pc-campo-badge" [class.pc-campo-badge--ok]="emailBloqueado">
               {{ emailBloqueado ? '✓ Completo' : 'Pendiente' }}
             </span>
-          </label>
-          <!-- [attr.disabled], no [disabled]: NgModel (Angular 19) declara "disabled" como alias de
-               su propio input interno isDisabled (ver forms.mjs, NgModel.inputs) — un [disabled]
-               plano acá queda interceptado por esa máquina de forms y termina sin aplicarse de
-               forma confiable en el mismo tick. [attr.disabled] setea el atributo HTML directo,
-               sin pasar por esa máquina de forms. -->
-          <input id="pc-email" class="pc-input" type="email" inputmode="email"
-                 data-testid="consulta-email" autocomplete="email"
-                 [(ngModel)]="email" [attr.disabled]="(emailLoading || emailBloqueado) ? '' : null"
-                 placeholder="tucorreo@ejemplo.com">
-          <p *ngIf="emailError" class="pc-error" data-testid="consulta-email-error">{{ emailError }}</p>
-          <p *ngIf="emailGuardado" class="pc-email-ok" data-testid="consulta-email-ok">¡Listo, guardamos tu correo!</p>
+            <!-- Colapsar/expandir (2026-12-02) — solo tiene sentido una vez completo, mientras está
+                 pendiente no hay nada que ocultar. -->
+            <button type="button" class="pc-campo-toggle" *ngIf="emailBloqueado"
+                    data-testid="consulta-email-toggle"
+                    [attr.aria-expanded]="!emailColapsado" (click)="toggleEmailColapsado()">
+              {{ emailColapsado ? 'Ver' : 'Ocultar' }}
+            </button>
+          </div>
 
-          <button type="button" class="pc-btn-ghost" data-testid="consulta-email-guardar"
-                  *ngIf="!emailBloqueado" [disabled]="emailLoading" (click)="guardarEmail()">
-            {{ emailLoading ? 'Guardando…' : 'Guardar correo' }}
-          </button>
-          <button type="button" class="pc-btn-ghost" data-testid="consulta-email-actualizar"
-                  *ngIf="emailBloqueado" (click)="actualizarEmail()">
-            Actualizar correo
-          </button>
+          <div *ngIf="!emailColapsado">
+            <!-- [attr.disabled], no [disabled]: NgModel (Angular 19) declara "disabled" como alias
+                 de su propio input interno isDisabled (ver forms.mjs, NgModel.inputs) — un
+                 [disabled] plano acá queda interceptado por esa máquina de forms y termina sin
+                 aplicarse de forma confiable en el mismo tick. [attr.disabled] setea el atributo
+                 HTML directo, sin pasar por esa máquina de forms. -->
+            <input id="pc-email" class="pc-input" type="email" inputmode="email"
+                   data-testid="consulta-email" autocomplete="email"
+                   [(ngModel)]="email" [attr.disabled]="(emailLoading || emailBloqueado) ? '' : null"
+                   placeholder="tucorreo@ejemplo.com">
+            <p *ngIf="emailError" class="pc-error" data-testid="consulta-email-error">{{ emailError }}</p>
+            <p *ngIf="emailGuardado" class="pc-email-ok" data-testid="consulta-email-ok">¡Listo, guardamos tu correo!</p>
+
+            <button type="button" class="pc-btn-ghost" data-testid="consulta-email-guardar"
+                    *ngIf="!emailBloqueado" [disabled]="emailLoading" (click)="solicitarConfirmacionEmail()">
+              {{ emailLoading ? 'Guardando…' : 'Guardar correo' }}
+            </button>
+            <button type="button" class="pc-btn-ghost" data-testid="consulta-email-actualizar"
+                    *ngIf="emailBloqueado" (click)="actualizarEmail()">
+              Actualizar correo
+            </button>
+          </div>
         </div>
 
         <!-- Fecha de nacimiento certificada por el cliente (2026-11-23) — mismo patrón de bloqueo/
              edición que el correo de arriba. -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-fecha-nacimiento">
-            Tu fecha de nacimiento (opcional)
+          <div class="pc-campo-header">
+            <label class="pc-label" for="pc-fecha-nacimiento">Tu fecha de nacimiento (opcional)</label>
             <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fechaNacimientoBloqueada">
               {{ fechaNacimientoBloqueada ? '✓ Completo' : 'Pendiente' }}
             </span>
-          </label>
-          <input id="pc-fecha-nacimiento" class="pc-input" type="date"
-                 data-testid="consulta-fecha-nacimiento"
-                 [(ngModel)]="fechaNacimiento"
-                 [attr.disabled]="(fechaNacimientoLoading || fechaNacimientoBloqueada) ? '' : null">
-          <p *ngIf="fechaNacimientoError" class="pc-error" data-testid="consulta-fecha-nacimiento-error">{{ fechaNacimientoError }}</p>
-          <p *ngIf="fechaNacimientoGuardado" class="pc-email-ok" data-testid="consulta-fecha-nacimiento-ok">¡Listo, guardamos tu fecha de nacimiento!</p>
+            <button type="button" class="pc-campo-toggle" *ngIf="fechaNacimientoBloqueada"
+                    data-testid="consulta-fecha-nacimiento-toggle"
+                    [attr.aria-expanded]="!fechaNacimientoColapsado" (click)="toggleFechaNacimientoColapsado()">
+              {{ fechaNacimientoColapsado ? 'Ver' : 'Ocultar' }}
+            </button>
+          </div>
 
-          <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-guardar"
-                  *ngIf="!fechaNacimientoBloqueada" [disabled]="fechaNacimientoLoading" (click)="guardarFechaNacimiento()">
-            {{ fechaNacimientoLoading ? 'Guardando…' : 'Guardar fecha de nacimiento' }}
-          </button>
-          <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-actualizar"
-                  *ngIf="fechaNacimientoBloqueada" (click)="actualizarFechaNacimiento()">
-            Actualizar fecha de nacimiento
-          </button>
+          <div *ngIf="!fechaNacimientoColapsado">
+            <input id="pc-fecha-nacimiento" class="pc-input" type="date"
+                   data-testid="consulta-fecha-nacimiento"
+                   [(ngModel)]="fechaNacimiento"
+                   [attr.disabled]="(fechaNacimientoLoading || fechaNacimientoBloqueada) ? '' : null">
+            <p *ngIf="fechaNacimientoError" class="pc-error" data-testid="consulta-fecha-nacimiento-error">{{ fechaNacimientoError }}</p>
+            <p *ngIf="fechaNacimientoGuardado" class="pc-email-ok" data-testid="consulta-fecha-nacimiento-ok">¡Listo, guardamos tu fecha de nacimiento!</p>
+
+            <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-guardar"
+                    *ngIf="!fechaNacimientoBloqueada" [disabled]="fechaNacimientoLoading" (click)="solicitarConfirmacionFechaNacimiento()">
+              {{ fechaNacimientoLoading ? 'Guardando…' : 'Guardar fecha de nacimiento' }}
+            </button>
+            <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-actualizar"
+                    *ngIf="fechaNacimientoBloqueada" (click)="actualizarFechaNacimiento()">
+              Actualizar fecha de nacimiento
+            </button>
+          </div>
         </div>
 
         <!-- Foto propia del cliente (2026-11-23) — mismo patrón de bloqueo/edición, con preview
              local del archivo elegido antes de subirlo. -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-foto">
-            Tu foto (opcional)
+          <div class="pc-campo-header">
+            <label class="pc-label" for="pc-foto">Tu foto (opcional)</label>
             <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fotoBloqueada">
               {{ fotoBloqueada ? '✓ Completo' : 'Pendiente' }}
             </span>
-          </label>
-
-          <div *ngIf="fotoPreviewUrl" class="pc-foto-preview">
-            <img [src]="fotoPreviewUrl" alt="Preview de la foto elegida" data-testid="consulta-foto-preview">
+            <button type="button" class="pc-campo-toggle" *ngIf="fotoBloqueada"
+                    data-testid="consulta-foto-toggle"
+                    [attr.aria-expanded]="!fotoColapsado" (click)="toggleFotoColapsado()">
+              {{ fotoColapsado ? 'Ver' : 'Ocultar' }}
+            </button>
           </div>
 
-          <input id="pc-foto" class="pc-input" type="file" accept="image/jpeg,image/png,image/webp"
-                 data-testid="consulta-foto-input"
-                 [disabled]="fotoLoading || fotoBloqueada"
-                 (change)="onFotoSeleccionada($event)">
-          <p *ngIf="fotoError" class="pc-error" data-testid="consulta-foto-error">{{ fotoError }}</p>
-          <p *ngIf="fotoGuardada" class="pc-email-ok" data-testid="consulta-foto-ok">¡Listo, guardamos tu foto!</p>
+          <div *ngIf="!fotoColapsado">
+            <div *ngIf="fotoPreviewUrl" class="pc-foto-preview">
+              <img [src]="fotoPreviewUrl" alt="Preview de la foto elegida" data-testid="consulta-foto-preview">
+            </div>
 
-          <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-guardar"
-                  *ngIf="!fotoBloqueada" [disabled]="fotoLoading || !fotoArchivo" (click)="guardarFoto()">
-            {{ fotoLoading ? 'Guardando…' : 'Guardar foto' }}
-          </button>
-          <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-actualizar"
-                  *ngIf="fotoBloqueada" (click)="actualizarFoto()">
-            Actualizar foto
-          </button>
+            <input id="pc-foto" class="pc-input" type="file" accept="image/jpeg,image/png,image/webp"
+                   data-testid="consulta-foto-input"
+                   [disabled]="fotoLoading || fotoBloqueada"
+                   (change)="onFotoSeleccionada($event)">
+            <p *ngIf="fotoError" class="pc-error" data-testid="consulta-foto-error">{{ fotoError }}</p>
+            <p *ngIf="fotoGuardada" class="pc-email-ok" data-testid="consulta-foto-ok">¡Listo, guardamos tu foto!</p>
+
+            <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-guardar"
+                    *ngIf="!fotoBloqueada" [disabled]="fotoLoading || !fotoArchivo" (click)="solicitarConfirmacionFoto()">
+              {{ fotoLoading ? 'Guardando…' : 'Guardar foto' }}
+            </button>
+            <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-actualizar"
+                    *ngIf="fotoBloqueada" (click)="actualizarFoto()">
+              Actualizar foto
+            </button>
+          </div>
         </div>
 
         <button type="button" class="pc-btn-ghost" data-testid="consulta-salir" (click)="nuevaConsulta()">Salir</button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- Modal de confirmación antes de guardar (2026-12-02, pedido explícito del usuario) — hand-
+       rolleado acá mismo en vez de reusar <app-confirm-modal> de SharedModule, ver docstring de
+       confirmModal en el componente. -->
+  <div class="pc-modal-backdrop" *ngIf="confirmModal" (click)="cancelarConfirmacion()" data-testid="consulta-confirmar-modal">
+    <div class="pc-modal-box" (click)="$event.stopPropagation()">
+      <div class="pc-modal-title">Confirma tu información</div>
+
+      <div class="pc-modal-body" [ngSwitch]="confirmModal.campo">
+        <p *ngSwitchCase="'email'">¿Tu correo es <strong>{{ email }}</strong>?</p>
+        <p *ngSwitchCase="'fechaNacimiento'">¿Tu fecha de nacimiento es <strong>{{ fechaNacimiento | date: 'dd/MM/yyyy' }}</strong>?</p>
+        <ng-container *ngSwitchCase="'foto'">
+          <p>¿Confirmas que quieres guardar esta foto?</p>
+          <img *ngIf="fotoPreviewUrl" [src]="fotoPreviewUrl" alt="" class="pc-modal-foto-preview">
+        </ng-container>
+      </div>
+
+      <div class="pc-modal-actions">
+        <button type="button" class="pc-btn-ghost" data-testid="consulta-confirmar-cancelar" (click)="cancelarConfirmacion()">
+          Revisar de nuevo
+        </button>
+        <button type="button" class="pc-btn-primary" data-testid="consulta-confirmar-guardar" (click)="confirmarGuardado()">
+          Sí, guardar
+        </button>
+      </div>
     </div>
   </div>
 </div>

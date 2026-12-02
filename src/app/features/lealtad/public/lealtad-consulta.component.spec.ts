@@ -284,11 +284,22 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.nativeElement.querySelector('[data-testid="consulta-email-guardar"]').click();
     fixture.detectChanges();
 
+    // Modal de confirmación (2026-12-02) — "Guardar" ya no llama al servicio directo, abre el
+    // modal primero; el guardado real solo pasa tras "Sí, guardar".
+    expect(loyalty.guardarEmailConsulta).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[data-testid="consulta-confirmar-modal"]')).toBeTruthy();
+    fixture.nativeElement.querySelector('[data-testid="consulta-confirmar-guardar"]').click();
+    fixture.detectChanges();
+
     expect(loyalty.guardarEmailConsulta).toHaveBeenCalledWith('5512345678', 'token-real', 'cliente@correo.com');
+    expect(fixture.nativeElement.querySelector('[data-testid="consulta-confirmar-modal"]')).toBeFalsy();
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-email-ok"]')).toBeTruthy();
     const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="consulta-email"]');
     expect(input.disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-email-guardar"]')).toBeFalsy();
+    // Colapso automático (2026-12-02): recién guardado, sigue expandida hasta que pase
+    // COLAPSO_AUTOMATICO_MS (no se usa fakeAsync/tick acá a propósito) — "Actualizar" sigue visible
+    // en este mismo tick.
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-email-actualizar"]')).toBeTruthy();
   });
 
@@ -298,7 +309,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
   // poblado en el mismo tick que *ngIf="result" lo crea, así que hace falta dejar correr ese
   // microtask antes de leer `.value` (el :disabled vía [attr.disabled] no lo necesita, pero se
   // deja el await igual por claridad de que ambos se verifican después de asentarse la vista).
-  it('un correo ya registrado (emailContacto en la respuesta) arranca bloqueado desde el primer vistazo', fakeAsync(() => {
+  it('un correo ya registrado (emailContacto en la respuesta) arranca bloqueado Y colapsado desde el primer vistazo', fakeAsync(() => {
     loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
     loyalty.confirmarCodigoConsulta.and.returnValue(of({ ...RESULT_CON_SESION, emailContacto: 'ya@registrado.com' }));
     fixture.detectChanges();
@@ -312,16 +323,29 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     tick();
     fixture.detectChanges();
 
-    const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="consulta-email"]');
+    // Colapsado por default (2026-12-02, un campo que YA venía completo desde antes no espera a
+    // COLAPSO_AUTOMATICO_MS) — el input y "Actualizar" viven dentro del contenido que se oculta;
+    // solo el header con el badge "✓ Completo" y el toggle "Ver" quedan visibles.
+    expect(fixture.nativeElement.querySelector('[data-testid="consulta-email"]')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('[data-testid="consulta-email-actualizar"]')).toBeFalsy();
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="consulta-email-toggle"]');
+    expect(toggle).toBeTruthy();
+    expect(toggle.textContent?.trim()).toBe('Ver');
+
+    toggle.click();
+    fixture.detectChanges();
+    tick();
+    fixture.detectChanges();
+
     // NOTA: no se afirma input.disabled acá a propósito. Cuando el input se CREA (*ngIf) en el
-    // mismo tick en que ya nace con emailBloqueado=true (este caso: "ya registrado desde antes"),
-    // el [attr.disabled] + [(ngModel)] con valor no vacío interactúan de forma tal que Ivy no
-    // vuelve a escribir el atributo hasta que el valor de la expresión CAMBIE — confirmado con
-    // tick()/detectChanges() repetidos, sigue sin reflejarse en el DOM de este harness (aunque
-    // comp.emailBloqueado ya es true, ver 'lógica directa'/consultar() más abajo, que sí lo cubre
-    // sin DOM de por medio). El toggle SÍ se verifica de punta a punta abajo (bloquear→actualizar),
-    // que es el camino real que SÍ se ejercita con disabled cambiando de valor (ver el otro test
-    // de este describe, "guardarEmail(): saving...", que prueba el mismo binding y pasa).
+    // mismo tick en que ya nace con emailBloqueado=true, el [attr.disabled] + [(ngModel)] con valor
+    // no vacío interactúan de forma tal que Ivy no vuelve a escribir el atributo hasta que el valor
+    // de la expresión CAMBIE — confirmado con tick()/detectChanges() repetidos, sigue sin
+    // reflejarse en el DOM de este harness (aunque comp.emailBloqueado ya es true, ver 'lógica
+    // directa'/consultar() más abajo, que sí lo cubre sin DOM de por medio). El toggle bloquear→
+    // actualizar SÍ se verifica de punta a punta abajo, que es el camino real que SÍ se ejercita con
+    // disabled cambiando de valor (ver el otro test de este describe, "guardarEmail(): saving...").
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="consulta-email"]');
     expect(input.value).toBe('ya@registrado.com');
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-email-actualizar"]')).toBeTruthy();
 
@@ -347,6 +371,10 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     setInput('consulta-fecha-nacimiento', '2000-01-15');
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-fecha-nacimiento-guardar"]').click();
+    fixture.detectChanges();
+
+    expect(loyalty.guardarFechaNacimientoConsulta).not.toHaveBeenCalled();
+    fixture.nativeElement.querySelector('[data-testid="consulta-confirmar-guardar"]').click();
     fixture.detectChanges();
 
     expect(loyalty.guardarFechaNacimientoConsulta).toHaveBeenCalledWith('5512345678', 'token-real', '2000-01-15');
@@ -380,6 +408,10 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-foto-preview"]')).toBeTruthy();
 
     fixture.nativeElement.querySelector('[data-testid="consulta-foto-guardar"]').click();
+    fixture.detectChanges();
+
+    expect(loyalty.guardarFotoConsulta).not.toHaveBeenCalled();
+    fixture.nativeElement.querySelector('[data-testid="consulta-confirmar-guardar"]').click();
     fixture.detectChanges();
 
     expect(loyalty.guardarFotoConsulta).toHaveBeenCalledWith('5512345678', 'token-real', archivo);

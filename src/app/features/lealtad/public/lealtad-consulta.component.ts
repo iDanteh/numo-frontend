@@ -41,6 +41,12 @@ const FOTO_ERROR_TIPO = 'La foto debe ser JPG, PNG o WEBP.';
 const FOTO_ERROR_TAMANIO = 'La foto no puede pesar más de 5MB.';
 const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intenta de nuevo.';
 
+// Colapso automático al completar un campo (2026-12-02) — NO inmediato: si colapsara en el mismo
+// tick que aparece "¡Listo, guardamos tu X!", el cliente nunca llegaría a leer ese mensaje (vive
+// dentro del mismo contenedor que se oculta al colapsar). El mismo retraso se usa para los 3
+// campos (correo/fecha de nacimiento/foto).
+const COLAPSO_AUTOMATICO_MS = 1500;
+
 type Paso = 'telefono' | 'codigo';
 
 /**
@@ -117,6 +123,16 @@ export class LealtadConsultaComponent implements OnDestroy {
   // Correo ya registrado (de esta sesión o de una anterior, ver emailContacto en la respuesta del
   // backend) — bloqueado/opaco hasta que el cliente pide "Actualizar" (2026-11-09).
   emailBloqueado = false;
+  // Colapsado/expandido (2026-12-02, pedido explícito del usuario) — SOLO relevante una vez
+  // completo: mientras el campo está pendiente, la caja siempre se ve expandida (no hay nada que
+  // ocultar todavía, ver *ngIf="xBloqueado" del botón de toggle en el template). Si el dato YA
+  // venía guardado al cargar (iniciarConsulta()/consultar()), colapsa de entrada, sin retraso. Si
+  // se acaba de guardar en esta sesión (guardarEmail()), colapsa recién tras COLAPSO_AUTOMATICO_MS
+  // — inmediato ocultaría el "¡Listo, guardamos tu X!" antes de que el cliente llegue a leerlo,
+  // porque vive en el mismo contenedor que se oculta al colapsar. Se vuelve a expandir al pedir
+  // "Actualizar", y el cliente puede igual expandirla manualmente para revisar el valor.
+  emailColapsado = false;
+  private emailColapsoTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // ── Fecha de nacimiento certificada por el cliente (2026-11-23) — mismo patrón que email ──────
   fechaNacimiento = '';
@@ -124,6 +140,8 @@ export class LealtadConsultaComponent implements OnDestroy {
   fechaNacimientoError = '';
   fechaNacimientoGuardado = false;
   fechaNacimientoBloqueada = false;
+  fechaNacimientoColapsado = false;
+  private fechaNacimientoColapsoTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // ── Foto propia del cliente (2026-11-23) — mismo patrón bloqueado/editar que email, con un
   // preview local del archivo elegido ANTES de subirlo (nunca se muestra el fotoUrl/link de Drive
@@ -136,6 +154,17 @@ export class LealtadConsultaComponent implements OnDestroy {
   // true si el cliente ya tenía una foto guardada (tieneFoto en la respuesta del backend) o si
   // recién la subió en esta misma sesión — bloqueado/opaco hasta que pide "Actualizar".
   fotoBloqueada = false;
+  fotoColapsado = false;
+  private fotoColapsoTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  // ── Modal de confirmación antes de guardar (2026-12-02, pedido explícito del usuario) ─────────
+  // No reemplaza la validación de formato de cada campo (sigue pasando ANTES de abrir el modal,
+  // en solicitarConfirmacionX() de abajo) — solo confirma la intención del cliente antes de
+  // disparar la llamada real. No se reusa <app-confirm-modal> de SharedModule a propósito: este
+  // módulo (LealtadPublicModule) está deliberadamente aislado del shell de staff (ver docstring de
+  // la clase), así que el modal se hand-rollea acá mismo, mismo criterio que el resto del CSS
+  // propio de esta pantalla (.pc-*/.rn-*).
+  confirmModal: { campo: 'email' | 'fechaNacimiento' | 'foto' } | null = null;
 
   // Clave única de localStorage — un solo teléfono con sesión activa a la vez (pantalla de un solo
   // uso por dispositivo, no hace falta soportar varios simultáneos).
@@ -197,9 +226,12 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.usosRestantes = res.usosRestantes;
         this.email = res.emailContacto ?? '';
         this.emailBloqueado = !!res.emailContacto;
+        this.emailColapsado = this.emailBloqueado;
         this.fechaNacimiento = res.fechaNacimientoCliente ?? '';
         this.fechaNacimientoBloqueada = !!res.fechaNacimientoCliente;
+        this.fechaNacimientoColapsado = this.fechaNacimientoBloqueada;
         this.fotoBloqueada = !!res.tieneFoto;
+        this.fotoColapsado = this.fotoBloqueada;
         this.animarSaldo(res.saldoPuntos);
         if (this.usosRestantes > 0) {
           this.sesionToken = tokenGuardado;
@@ -312,9 +344,12 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.usosRestantes = res.usosRestantes ?? 0;
         this.email = res.emailContacto ?? '';
         this.emailBloqueado = !!res.emailContacto;
+        this.emailColapsado = this.emailBloqueado;
         this.fechaNacimiento = res.fechaNacimientoCliente ?? '';
         this.fechaNacimientoBloqueada = !!res.fechaNacimientoCliente;
+        this.fechaNacimientoColapsado = this.fechaNacimientoBloqueada;
         this.fotoBloqueada = !!res.tieneFoto;
+        this.fotoColapsado = this.fotoBloqueada;
         this.animarSaldo(res.saldoPuntos);
         if (this.sesionToken && this.usosRestantes > 0) {
           this.guardarSesionLocal(telefono, this.sesionToken);
@@ -337,10 +372,28 @@ export class LealtadConsultaComponent implements OnDestroy {
     });
   }
 
+  /** Valida formato y abre el modal de confirmación (2026-12-02, pedido explícito del usuario) —
+   *  la validación de formato sigue pasando ACÁ, antes de mostrar nada; el modal solo confirma la
+   *  intención, nunca la reemplaza. El guardado real sigue siendo guardarEmail() de siempre,
+   *  disparado por confirmarGuardado() tras el "Sí, guardar" del modal. */
+  solicitarConfirmacionEmail(): void {
+    if (this.emailLoading || !this.sesionToken) return;
+    const email = this.email.trim();
+    this.emailError = '';
+    this.emailGuardado = false;
+
+    if (!EMAIL_RE.test(email)) {
+      this.emailError = EMAIL_ERROR_FORMATO;
+      return;
+    }
+    this.confirmModal = { campo: 'email' };
+  }
+
   /** Deja o actualiza un correo de contacto futuro (2026-11-09) — opcional, el cliente puede
    *  ignorarlo. Requiere la sesión abierta por consultar()/iniciarConsulta(), pero NO la consume
-   *  (no toca usosRestantes). Al guardar con éxito, el campo vuelve a quedar bloqueado/opaco — ver
-   *  actualizarEmail() para desbloquearlo de nuevo. */
+   *  (no toca usosRestantes). Al guardar con éxito, el campo vuelve a quedar bloqueado/opaco y la
+   *  caja se contrae sola (2026-12-02) — ver actualizarEmail() para desbloquearla/expandirla de
+   *  nuevo. Nunca se llama directo desde el template — ver solicitarConfirmacionEmail() arriba. */
   guardarEmail(): void {
     if (this.emailLoading || !this.sesionToken) return;
     const email = this.email.trim();
@@ -359,6 +412,8 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.emailGuardado = true;
         this.email = res.emailContacto;
         this.emailBloqueado = true;
+        if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
+        this.emailColapsoTimeout = setTimeout(() => { this.emailColapsado = true; }, COLAPSO_AUTOMATICO_MS);
       },
       // Acá SÍ se distingue el `code` (no el texto) — formato inválido no es parte del threat
       // model de enumeración (ver EMAIL_ERROR_FORMATO arriba), cualquier otra causa (sesión
@@ -371,15 +426,34 @@ export class LealtadConsultaComponent implements OnDestroy {
   }
 
   /** Desbloquea un correo ya registrado para editarlo (2026-11-09) — el valor actual queda
-   *  precargado en el input, el cliente lo modifica y vuelve a llamar guardarEmail(). */
+   *  precargado en el input, el cliente lo modifica y vuelve a llamar guardarEmail(). Expande la
+   *  caja de nuevo (2026-12-02) — no tendría sentido dejarla contraída mientras se edita. */
   actualizarEmail(): void {
     this.emailBloqueado = false;
+    this.emailColapsado = false;
+    if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
     this.emailError = '';
     this.emailGuardado = false;
   }
 
+  /** Valida formato y abre el modal de confirmación (2026-12-02) — mismo criterio que
+   *  solicitarConfirmacionEmail(): la validación sigue pasando acá, el modal solo confirma. */
+  solicitarConfirmacionFechaNacimiento(): void {
+    if (this.fechaNacimientoLoading || !this.sesionToken) return;
+    const fechaNacimiento = this.fechaNacimiento.trim();
+    this.fechaNacimientoError = '';
+    this.fechaNacimientoGuardado = false;
+
+    if (!fechaNacimiento) {
+      this.fechaNacimientoError = FECHA_NACIMIENTO_ERROR_FORMATO;
+      return;
+    }
+    this.confirmModal = { campo: 'fechaNacimiento' };
+  }
+
   /** Deja o actualiza la fecha de nacimiento que el cliente certifica él mismo (2026-11-23) —
-   *  mismo patrón que guardarEmail(): opcional, requiere la sesión abierta, NO la consume. */
+   *  mismo patrón que guardarEmail(): opcional, requiere la sesión abierta, NO la consume. Nunca
+   *  se llama directo desde el template — ver solicitarConfirmacionFechaNacimiento() arriba. */
   guardarFechaNacimiento(): void {
     if (this.fechaNacimientoLoading || !this.sesionToken) return;
     const fechaNacimiento = this.fechaNacimiento.trim();
@@ -398,6 +472,8 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fechaNacimientoGuardado = true;
         this.fechaNacimiento = res.fechaNacimientoCliente;
         this.fechaNacimientoBloqueada = true;
+        if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
+        this.fechaNacimientoColapsoTimeout = setTimeout(() => { this.fechaNacimientoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
       },
       // Mismo criterio que guardarEmail(): se distingue el `code` de formato/rango inválido (no es
       // parte del threat model de enumeración), cualquier otra causa comparte el mensaje genérico.
@@ -410,9 +486,12 @@ export class LealtadConsultaComponent implements OnDestroy {
   }
 
   /** Desbloquea una fecha de nacimiento ya registrada para editarla (2026-11-23) — el valor actual
-   *  queda precargado, el cliente lo modifica y vuelve a llamar guardarFechaNacimiento(). */
+   *  queda precargado, el cliente lo modifica y vuelve a llamar guardarFechaNacimiento(). Expande
+   *  la caja de nuevo (2026-12-02). */
   actualizarFechaNacimiento(): void {
     this.fechaNacimientoBloqueada = false;
+    this.fechaNacimientoColapsado = false;
+    if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
     this.fechaNacimientoError = '';
     this.fechaNacimientoGuardado = false;
   }
@@ -449,10 +528,19 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.fotoPreviewUrl = URL.createObjectURL(archivo);
   }
 
+  /** Abre el modal de confirmación para la foto ya elegida (2026-12-02) — mismo criterio que
+   *  solicitarConfirmacionEmail(): la foto ya pasó la validación de tipo/tamaño en
+   *  onFotoSeleccionada(), acá solo se confirma la intención de subirla. */
+  solicitarConfirmacionFoto(): void {
+    if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) return;
+    this.confirmModal = { campo: 'foto' };
+  }
+
   /** Sube la foto ya elegida con onFotoSeleccionada() (2026-11-23) — mismo patrón bloqueado/
    *  editar que guardarEmail()/guardarFechaNacimiento(): opcional, requiere la sesión abierta, NO
    *  la consume. Nunca pide un fotoUrl de vuelta (D6-D8, payload mínimo) — el preview local ya
-   *  elegido sigue siendo la única imagen que se muestra, incluso después de guardar con éxito. */
+   *  elegido sigue siendo la única imagen que se muestra, incluso después de guardar con éxito.
+   *  Nunca se llama directo desde el template — ver solicitarConfirmacionFoto() arriba. */
   guardarFoto(): void {
     if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) return;
     this.fotoError = '';
@@ -464,6 +552,8 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fotoLoading = false;
         this.fotoGuardada = true;
         this.fotoBloqueada = true;
+        if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
+        this.fotoColapsoTimeout = setTimeout(() => { this.fotoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
       },
       // Mismo criterio que guardarEmail()/guardarFechaNacimiento(): se distingue el `code` de
       // tipo/tamaño inválido, cualquier otra causa comparte el mensaje genérico.
@@ -476,13 +566,37 @@ export class LealtadConsultaComponent implements OnDestroy {
 
   /** Desbloquea una foto ya registrada para reemplazarla (2026-11-23) — a diferencia de email/
    *  fecha de nacimiento no hay valor previo para precargar (nunca se expone el fotoUrl de Drive
-   *  a este endpoint anónimo, ver tieneFoto): el cliente simplemente elige un archivo nuevo. */
+   *  a este endpoint anónimo, ver tieneFoto): el cliente simplemente elige un archivo nuevo.
+   *  Expande la caja de nuevo (2026-12-02). */
   actualizarFoto(): void {
     this.fotoBloqueada = false;
+    this.fotoColapsado = false;
+    if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
     this.fotoError = '';
     this.fotoGuardada = false;
     this.fotoArchivo = null;
     this.limpiarPreviewFoto();
+  }
+
+  /** Toggle manual de colapsar/expandir (2026-12-02) — solo visible en el template una vez el
+   *  campo ya está completo (ver *ngIf="xBloqueado" del botón). */
+  toggleEmailColapsado(): void { this.emailColapsado = !this.emailColapsado; }
+  toggleFechaNacimientoColapsado(): void { this.fechaNacimientoColapsado = !this.fechaNacimientoColapsado; }
+  toggleFotoColapsado(): void { this.fotoColapsado = !this.fotoColapsado; }
+
+  /** Dispara el guardado real tras el "Sí, guardar" del modal (2026-12-02) — delega 100% en
+   *  guardarEmail()/guardarFechaNacimiento()/guardarFoto() de siempre, la validación de formato ya
+   *  pasó en solicitarConfirmacionX() antes de abrir el modal. */
+  confirmarGuardado(): void {
+    const campo = this.confirmModal?.campo;
+    this.confirmModal = null;
+    if (campo === 'email') this.guardarEmail();
+    else if (campo === 'fechaNacimiento') this.guardarFechaNacimiento();
+    else if (campo === 'foto') this.guardarFoto();
+  }
+
+  cancelarConfirmacion(): void {
+    this.confirmModal = null;
   }
 
   private limpiarPreviewFoto(): void {
@@ -547,6 +661,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.saldoAnimado = 0;
     this.cancelarEsperaRegeneracion();
     this.esperaSegundos = 0;
+    this.confirmModal = null;
   }
 
   /** Limpia el estado EN MEMORIA de la sesión/email/fecha de nacimiento/foto (nunca el
@@ -558,15 +673,21 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.emailError = '';
     this.emailGuardado = false;
     this.emailBloqueado = false;
+    this.emailColapsado = false;
+    if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
     this.fechaNacimiento = '';
     this.fechaNacimientoError = '';
     this.fechaNacimientoGuardado = false;
     this.fechaNacimientoBloqueada = false;
+    this.fechaNacimientoColapsado = false;
+    if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
     this.fotoArchivo = null;
     this.limpiarPreviewFoto();
     this.fotoError = '';
     this.fotoGuardada = false;
     this.fotoBloqueada = false;
+    this.fotoColapsado = false;
+    if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
   }
 
   private animarSaldo(valor: number): void {
@@ -601,5 +722,8 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.cancelarAnimacionSaldo();
     this.limpiarPreviewFoto();
     this.cancelarEsperaRegeneracion();
+    if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
+    if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
+    if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
   }
 }
