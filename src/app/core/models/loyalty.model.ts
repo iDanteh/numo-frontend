@@ -741,6 +741,16 @@ export interface LoyaltyConsultaPublicaResult {
    *  endpoint anónimo, solo un booleano para bloquear el campo. `undefined` en la respuesta
    *  legada de consultaPublica (NIP). */
   tieneFoto?: boolean;
+  /** Posición del nivel dentro del catálogo ACTIVO de Kore (2026-12-02, pedido explícito del
+   *  usuario), ordenado por `porcentaje` ascendente — 1-based, 1 = el de menor porcentaje. Ver
+   *  tierRank en lealtad-consulta.component.ts: reemplaza comparar `nivel` a texto plano
+   *  (`=== 'Oro'`/`'Plata'`), que se rompía en silencio apenas Kore renombraba o agregaba un nivel
+   *  (Kore es dueño del catálogo). `undefined` cuando el nivel no existe entre los activos (tarjeta
+   *  con un nivel desactivado/huérfano) — nunca a medias con uno de los dos campos presente. */
+  nivelRango?: number;
+  /** Cantidad de niveles activos en el catálogo — junto con nivelRango, define cuántas estrellas
+   *  (de las 3 que muestra la UI hoy) corresponden: ver tierRank. */
+  nivelTotal?: number;
 }
 
 // ── Código de verificación para la consulta pública (POST
@@ -779,6 +789,10 @@ export interface LoyaltyVerConsultaSesionResult {
   fechaNacimientoCliente: string | null;
   /** true si el cliente ya tiene una foto guardada (2026-11-23) — nunca el link de Drive acá. */
   tieneFoto: boolean;
+  /** Ver LoyaltyConsultaPublicaResult — mismo criterio, opcional acá también (el nivel puede no
+   *  existir entre los activos). */
+  nivelRango?: number;
+  nivelTotal?: number;
 }
 
 /** POST /api/loyalty/public/consulta/email — sin flujo de verificación del correo, solo

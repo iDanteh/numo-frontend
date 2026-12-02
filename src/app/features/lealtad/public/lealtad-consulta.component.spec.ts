@@ -896,6 +896,42 @@ describe('LealtadConsultaComponent (lógica directa)', () => {
       expect(comp.fotoPreviewUrl).toBeNull();
     });
   });
+
+  // 2026-12-02 (pedido explícito del usuario) — YA NO compara `nivel` a texto plano, se deriva de
+  // nivelRango/nivelTotal (posición dentro del catálogo ACTIVO de Kore, ver docstring del getter).
+  describe('tierRank', () => {
+    it('sin resultado: 0 estrellas', () => {
+      expect(comp.tierRank).toBe(0);
+    });
+
+    it('catálogo histórico de 3 niveles: rango 1/2/3 da exactamente 1/2/3 estrellas (compatible con el hardcode viejo)', () => {
+      comp.result = { ...RESULT, nivelRango: 1, nivelTotal: 3 };
+      expect(comp.tierRank).toBe(1);
+      comp.result = { ...RESULT, nivelRango: 2, nivelTotal: 3 };
+      expect(comp.tierRank).toBe(2);
+      comp.result = { ...RESULT, nivelRango: 3, nivelTotal: 3 };
+      expect(comp.tierRank).toBe(3);
+    });
+
+    it('catálogo con 5 niveles: reparte proporcional, nunca más de 3 ni menos de 1', () => {
+      comp.result = { ...RESULT, nivelRango: 1, nivelTotal: 5 };
+      expect(comp.tierRank).toBe(1);
+      comp.result = { ...RESULT, nivelRango: 3, nivelTotal: 5 };
+      expect(comp.tierRank).toBe(2);
+      comp.result = { ...RESULT, nivelRango: 5, nivelTotal: 5 };
+      expect(comp.tierRank).toBe(3);
+    });
+
+    it('catálogo de un solo nivel activo: el único rango posible da 3 estrellas (el máximo del catálogo)', () => {
+      comp.result = { ...RESULT, nivelRango: 1, nivelTotal: 1 };
+      expect(comp.tierRank).toBe(3);
+    });
+
+    it('sin nivelRango/nivelTotal (backend no pudo calcular el rango, ej. nivel huérfano/desactivado): 1 estrella, nunca 0', () => {
+      comp.result = { ...RESULT };
+      expect(comp.tierRank).toBe(1);
+    });
+  });
 });
 
 describe('LealtadConsultaComponent — conteo ascendente del saldo (camino animado)', () => {

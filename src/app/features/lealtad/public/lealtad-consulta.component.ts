@@ -179,15 +179,21 @@ export class LealtadConsultaComponent implements OnDestroy {
 
   constructor(private loyalty: LoyaltyService) {}
 
-  // Rating visual de 3 estrellas (mockup de diseño) — se deriva del propio
-  // `nivel` ya devuelto por el endpoint público, sin pedir ni exponer datos
-  // adicionales (umbrales de puntos por nivel son config de negocio, no se
-  // exponen a este endpoint anónimo).
+  // Rating visual de 3 estrellas (mockup de diseño) — 2026-12-02 (pedido explícito del usuario):
+  // YA NO compara `nivel` a texto plano (`=== 'Oro'`/`'Plata'`). Kore es dueño del catálogo de
+  // niveles (ver LoyaltyKoreNivel/listarNivelesKore en el backend) y puede renombrar o agregar
+  // niveles cuando quiera — ese hardcode se rompía en silencio apenas pasara. Ahora se deriva de
+  // `nivelRango`/`nivelTotal` (posición del nivel dentro del catálogo ACTIVO, calculada
+  // server-side en loyalty-recovery.service.js#_rangoNivelParaRespuesta, ordenado por `porcentaje`
+  // ascendente — ver loyalty-config.service.js#obtenerRangoNivel). Escala proporcionalmente a las
+  // 3 estrellas fijas de la UI: con el catálogo histórico de 3 niveles (Bronce/Plata/Oro) da
+  // exactamente 1/2/3, igual que antes; con más o menos niveles reparte proporcional. Fallback a 1
+  // estrella (nunca 0, sigue siendo un nivel válido) si el backend no pudo calcular el rango.
   get tierRank(): number {
     if (!this.result) return 0;
-    if (this.result.nivel === 'Oro') return 3;
-    if (this.result.nivel === 'Plata') return 2;
-    return 1;
+    const { nivelRango, nivelTotal } = this.result;
+    if (!nivelRango || !nivelTotal) return 1;
+    return Math.min(3, Math.max(1, Math.ceil((nivelRango / nivelTotal) * 3)));
   }
 
   // ── Píldora de progreso de perfil (2026-12-02, pedido explícito del usuario) ─────────────────
