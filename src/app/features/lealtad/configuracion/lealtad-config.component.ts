@@ -217,6 +217,9 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   nivelesKoreSyncing = false;
   nivelesKoreSyncMensaje = '';
   nivelesKoreSavingId: number | null = null;
+  // Colapsable (2026-12-02, pedido explícito del usuario) — mismo criterio que Conceptos/Formas
+  // de pago de Kore: arranca colapsada, el botón de sync solo se muestra expandida.
+  nivelesKoreColapsada = true;
 
   // ── Límite mensual de consultas con código (2026-11-09) ──
   // Blindaje adicional sobre la consulta pública: mismo criterio de UI exacto que Congelamiento
@@ -356,6 +359,14 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   sucursalGuardadoId: number | null = null;
   sucursalGuardadoCampo: 'participa' | 'canje' | null = null;
   private sucursalGuardadoTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  // Flash de confirmación genérico para las tarjetas de config simples (un valor/formulario +
+  // botón "Guardar") — 2026-12-02, pedido explícito del usuario: "el mensaje de confirmación al
+  // actualizar alguna configuración... actualmente no se muestra". Mismo criterio de timing
+  // (1200ms) que sucursalGuardadoId arriba, pero genérico por clave en vez de id+campo (acá no
+  // hay una lista, solo 1 valor por tarjeta) — ver mostrarGuardadoConfig()/guardadoConfigClave.
+  guardadoConfigClave: string | null = null;
+  private guardadoConfigTimeout: ReturnType<typeof setTimeout> | null = null;
   // Colapsar/expandir la tarjeta (2026-11-20, pedido explícito del usuario): la tabla de
   // sucursales puede crecer mucho y empujaba otras tarjetas configurables fuera de la vista —
   // colapsada por default, mismo criterio en las otras 5 tarjetas con tabla de esta pantalla.
@@ -444,6 +455,18 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     if (this.sucursalGuardadoTimeout) clearTimeout(this.sucursalGuardadoTimeout);
+    if (this.guardadoConfigTimeout) clearTimeout(this.guardadoConfigTimeout);
+  }
+
+  /** Flash de confirmación genérico — ver guardadoConfigClave arriba. `clave` identifica la
+   *  tarjeta en el template (ej. "consultaCodigoMaxMes"), no tiene relación con la clave real de
+   *  GlobalConfig. */
+  private mostrarGuardadoConfig(clave: string): void {
+    this.guardadoConfigClave = clave;
+    if (this.guardadoConfigTimeout) clearTimeout(this.guardadoConfigTimeout);
+    this.guardadoConfigTimeout = setTimeout(() => {
+      this.guardadoConfigClave = null;
+    }, 1200);
   }
 
   // ── Niveles Kore (2026-11-06) ────────────────────────────────────────────
@@ -521,7 +544,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.consultaCodigoMaxMesError = '';
     this.consultaCodigoMaxMesSaving = true;
     this.loyalty.guardarConsultaCodigoMaxMes(valor).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ max }) => { this.consultaCodigoMaxMes = max; this.consultaCodigoMaxMesSaving = false; },
+      next: ({ max }) => {
+        this.consultaCodigoMaxMes = max; this.consultaCodigoMaxMesSaving = false;
+        this.mostrarGuardadoConfig('consultaCodigoMaxMes');
+      },
       error: (err) => {
         this.consultaCodigoMaxMesSaving = false;
         this.consultaCodigoMaxMesError = err?.error?.error || 'No se pudo guardar la configuración de límite mensual.';
@@ -555,7 +581,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.sesionConsultaUsosMaxError = '';
     this.sesionConsultaUsosMaxSaving = true;
     this.loyalty.guardarSesionConsultaUsosMax(valor as number).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ max }) => { this.sesionConsultaUsosMax = max; this.sesionConsultaUsosMaxSaving = false; },
+      next: ({ max }) => {
+        this.sesionConsultaUsosMax = max; this.sesionConsultaUsosMaxSaving = false;
+        this.mostrarGuardadoConfig('sesionConsultaUsosMax');
+      },
       error: (err) => {
         this.sesionConsultaUsosMaxSaving = false;
         this.sesionConsultaUsosMaxError = err?.error?.error || 'No se pudo guardar el límite de consultas sin código.';
@@ -606,6 +635,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
         this.backoffPaso5Seg = c.paso5Seg;
         this.backoffResetHoras = c.resetHoras;
         this.backoffRegeneracionSaving = false;
+        this.mostrarGuardadoConfig('backoffRegeneracion');
       },
       error: (err) => {
         this.backoffRegeneracionSaving = false;
@@ -639,7 +669,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.canjeCodigoVigenciaError = '';
     this.canjeCodigoVigenciaSaving = true;
     this.loyalty.guardarCanjeCodigoVigenciaMin(valor).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ minutos }) => { this.canjeCodigoVigenciaMin = minutos; this.canjeCodigoVigenciaSaving = false; },
+      next: ({ minutos }) => {
+        this.canjeCodigoVigenciaMin = minutos; this.canjeCodigoVigenciaSaving = false;
+        this.mostrarGuardadoConfig('canjeCodigoVigencia');
+      },
       error: (err) => {
         this.canjeCodigoVigenciaSaving = false;
         this.canjeCodigoVigenciaError = err?.error?.error || 'No se pudo guardar la vigencia del código de canje.';
@@ -707,7 +740,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.otpEnvioModoError = '';
     this.otpEnvioModoSaving = true;
     this.loyalty.guardarOtpEnvioModo(modo).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ modo: m }) => { this.otpEnvioModo = m; this.otpEnvioModoSaving = false; },
+      next: ({ modo: m }) => {
+        this.otpEnvioModo = m; this.otpEnvioModoSaving = false;
+        this.mostrarGuardadoConfig('otpEnvioModo');
+      },
       error: (err) => {
         this.otpEnvioModoSaving = false;
         this.otpEnvioModoError = err?.error?.error || 'No se pudo guardar el modo de envío de código.';
@@ -737,7 +773,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.otpEnvioProveedorError = '';
     this.otpEnvioProveedorSaving = true;
     this.loyalty.guardarOtpEnvioProveedor(proveedor).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ proveedor: p }) => { this.otpEnvioProveedor = p; this.otpEnvioProveedorSaving = false; },
+      next: ({ proveedor: p }) => {
+        this.otpEnvioProveedor = p; this.otpEnvioProveedorSaving = false;
+        this.mostrarGuardadoConfig('otpEnvioProveedor');
+      },
       error: (err) => {
         this.otpEnvioProveedorSaving = false;
         this.otpEnvioProveedorError = err?.error?.error || 'No se pudo guardar el proveedor de envío de código.';
@@ -805,6 +844,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
         this.otpWhatsappAppSecretConfigurado = c.appSecret !== null;
         this.otpWhatsappWebhookVerifyTokenConfigurado = c.webhookVerifyToken !== null;
         this.otpWhatsappSaving = false;
+        this.mostrarGuardadoConfig('otpWhatsapp');
       },
       error: (err) => {
         this.otpWhatsappSaving = false;
@@ -874,7 +914,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.fotoFolderIdError = '';
     this.fotoFolderIdSaving = true;
     this.loyalty.guardarFotoFolderId(this.fotoFolderId.trim()).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ folderId }) => { this.fotoFolderId = folderId; this.fotoFolderIdSaving = false; },
+      next: ({ folderId }) => {
+        this.fotoFolderId = folderId; this.fotoFolderIdSaving = false;
+        this.mostrarGuardadoConfig('fotoFolderId');
+      },
       error: (err) => {
         this.fotoFolderIdSaving = false;
         this.fotoFolderIdError = err?.error?.error || 'No se pudo guardar la configuración de Drive.';
@@ -1123,6 +1166,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
           this.conceptosKoreError = err?.error?.error || 'No se pudo actualizar el concepto.';
         },
       });
+  }
+
+  toggleNivelesKore(): void {
+    this.nivelesKoreColapsada = !this.nivelesKoreColapsada;
   }
 
   toggleConceptosKore(): void {

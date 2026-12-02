@@ -34,13 +34,13 @@
         <!-- Backoff incremental al regenerar el código (2026-12-02) — cuenta regresiva en vivo,
              el botón de abajo queda deshabilitado hasta llegar a 0. -->
         <p *ngIf="esperaSegundos > 0" class="pc-error" data-testid="consulta-espera">
-          {{ mensajeSolicitud }} Podés volver a intentar en {{ formatearEspera(esperaSegundos) }}.
+          {{ mensajeSolicitud }} Puedes volver a intentar en {{ formatearEspera(esperaSegundos) }}.
         </p>
         <p *ngIf="error" class="pc-error">{{ error }}</p>
 
         <button type="button" class="pc-btn-primary" data-testid="consulta-solicitar"
                 [disabled]="loading || esperaSegundos > 0" (click)="iniciarConsulta()">
-          {{ loading ? 'Consultando…' : (esperaSegundos > 0 ? 'Esperá ' + formatearEspera(esperaSegundos) : 'Enviar código de verificación') }}
+          {{ loading ? 'Consultando…' : (esperaSegundos > 0 ? 'Espera ' + formatearEspera(esperaSegundos) : 'Enviar código de verificación') }}
         </button>
       </ng-container>
 
