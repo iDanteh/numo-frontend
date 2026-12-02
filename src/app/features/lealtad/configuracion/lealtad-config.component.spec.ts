@@ -155,6 +155,10 @@ describe('LealtadConfigComponent — template real (TestBed)', () => {
 
   it('niveles-kore-sync: clicking "Sincronizar con Kore" calls sincronizarNivelesKore and reloads the list', () => {
     fixture.detectChanges();
+    // Colapsable (2026-12-02) — el botón de sync solo se renderiza expandida, mismo criterio que
+    // Conceptos/Formas de pago de Kore.
+    fixture.componentInstance.nivelesKoreColapsada = false;
+    fixture.detectChanges();
     loyalty.sincronizarNivelesKore.and.returnValue(of({ nuevos: 1, actualizados: 1, desactivados: 0 }));
     const btn: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="niveles-kore-sync"]');
     btn.click();

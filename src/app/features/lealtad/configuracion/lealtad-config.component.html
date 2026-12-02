@@ -13,17 +13,36 @@
   <section class="lc-section lc-section--wide">
     <div class="lc-section-head">
       <div>
-        <h3 class="lc-section-title">Niveles de Kore</h3>
+        <h3 class="lc-section-title">
+          Niveles de Kore
+          <span class="lc-collapse-count" *ngIf="nivelesKore.length">({{ nivelesKore.length }})</span>
+        </h3>
         <p class="lc-section-desc">
           Kore gestiona el catálogo completo de niveles, incluyendo el % de acumulación — Numo solo puede
           marcar cuál es el nivel inicial de una tarjeta nueva.
         </p>
       </div>
-      <button type="button" class="cfg-btn cfg-btn--secondary" data-testid="niveles-kore-sync"
-              [disabled]="nivelesKoreSyncing" (click)="sincronizarNivelesKore()">
-        {{ nivelesKoreSyncing ? 'Sincronizando…' : 'Sincronizar con Kore' }}
-      </button>
+      <div class="lc-section-actions">
+        <button type="button" class="cfg-btn cfg-btn--secondary" data-testid="niveles-kore-sync"
+                *ngIf="!nivelesKoreColapsada"
+                [disabled]="nivelesKoreSyncing" (click)="sincronizarNivelesKore()">
+          {{ nivelesKoreSyncing ? 'Sincronizando…' : 'Sincronizar con Kore' }}
+        </button>
+        <button type="button" class="lc-collapse-btn" data-testid="niveles-kore-colapsar"
+                (click)="toggleNivelesKore()" [attr.aria-expanded]="!nivelesKoreColapsada"
+                aria-controls="lc-niveles-kore-panel"
+                [attr.aria-label]="(nivelesKoreColapsada ? 'Expandir' : 'Colapsar') + ' Niveles de Kore'"
+                [attr.title]="nivelesKoreColapsada ? 'Expandir' : 'Colapsar'">
+          <svg class="lc-collapse-chevron" [class.lc-collapse-chevron--collapsed]="nivelesKoreColapsada"
+               width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M5 8l5 5 5-5"/>
+          </svg>
+        </button>
+      </div>
     </div>
+
+    <div class="lc-collapse-body" id="lc-niveles-kore-panel" [class.lc-collapse-body--open]="!nivelesKoreColapsada" [inert]="nivelesKoreColapsada">
+    <div class="lc-collapse-inner">
 
     <p *ngIf="nivelesKoreSyncMensaje" class="lc-sync-ok">{{ nivelesKoreSyncMensaje }}</p>
     <p *ngIf="nivelesKoreError" class="lc-error">{{ nivelesKoreError }}</p>
@@ -52,9 +71,12 @@
             <span class="tl-badge" *ngIf="n.esInicial" data-testid="nivel-inicial-badge">Nivel inicial</span>
           </td>
         </tr>
-        <tr *ngIf="!nivelesKore.length"><td colspan="4" class="tl-empty">Sin niveles todavía — sincronizá con Kore.</td></tr>
+        <tr *ngIf="!nivelesKore.length"><td colspan="4" class="tl-empty">Sin niveles todavía — sincroniza con Kore.</td></tr>
       </tbody>
     </table>
+
+    </div>
+    </div>
   </section>
 
   <!-- ══ Límite mensual de consultas con código ═══════════════════════════ -->
@@ -91,6 +113,7 @@
             [disabled]="consultaCodigoMaxMesSaving || consultaCodigoMaxMesLoading" (click)="guardarConsultaCodigoMaxMes()">
       {{ consultaCodigoMaxMesSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'consultaCodigoMaxMes'">✓ Guardado</span>
   </section>
 
   <!-- ══ Límite de consultas SIN código (2026-11-20) ═══════════════════════ -->
@@ -127,6 +150,7 @@
             [disabled]="sesionConsultaUsosMaxSaving || sesionConsultaUsosMaxLoading" (click)="guardarSesionConsultaUsosMax()">
       {{ sesionConsultaUsosMaxSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'sesionConsultaUsosMax'">✓ Guardado</span>
   </section>
 
   <!-- ══ Backoff de regeneración del código OTP (2026-12-02) ═══════════════════════
@@ -204,6 +228,7 @@
             [disabled]="backoffRegeneracionSaving || backoffRegeneracionLoading" (click)="guardarBackoffRegeneracion()">
       {{ backoffRegeneracionSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'backoffRegeneracion'">✓ Guardado</span>
   </section>
 
   <!-- ══ Vigencia del código de autorización de canje con Kore (2026-11-13) ═══════ -->
@@ -239,6 +264,7 @@
             [disabled]="canjeCodigoVigenciaSaving || canjeCodigoVigenciaLoading" (click)="guardarCanjeCodigoVigencia()">
       {{ canjeCodigoVigenciaSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'canjeCodigoVigencia'">✓ Guardado</span>
   </section>
 
   <!-- ══ Permitir saldo negativo en canje de puntos (venta), 2026-11-20, PROVISIONAL ═══ -->
@@ -312,6 +338,7 @@
             [disabled]="otpEnvioModoSaving || otpEnvioModoLoading" (click)="guardarOtpEnvioModo()">
       {{ otpEnvioModoSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'otpEnvioModo'">✓ Guardado</span>
   </section>
 
   <!-- ══ OTP envío: proveedor (2026-11-23) ══════════════════════════════ -->
@@ -345,6 +372,7 @@
             [disabled]="otpEnvioProveedorSaving || otpEnvioProveedorLoading" (click)="guardarOtpEnvioProveedor()">
       {{ otpEnvioProveedorSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'otpEnvioProveedor'">✓ Guardado</span>
   </section>
 
   <!-- ══ OTP envío: credenciales de WhatsApp (2026-11-23) ═══════════════════
@@ -459,6 +487,7 @@
             [disabled]="otpWhatsappSaving || otpWhatsappLoading" (click)="guardarOtpWhatsapp()">
       {{ otpWhatsappSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'otpWhatsapp'">✓ Guardado</span>
 
     </div>
     </div>
@@ -532,6 +561,7 @@
             [disabled]="fotoFolderIdSaving || fotoFolderIdLoading" (click)="guardarFotoFolderId()">
       {{ fotoFolderIdSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'fotoFolderId'">✓ Guardado</span>
   </section>
 
   <!-- ══ Motivos de ajuste / Catálogo de bonificaciones (split 2026-11-03) ═══════
