@@ -127,10 +127,32 @@
           </div>
         </div>
 
+        <!-- Píldora de progreso de perfil (2026-12-02, pedido explícito del usuario) — incentivo
+             visual puro, sin recompensa de puntos. Cambia a estado "completo" cuando los 3 campos
+             opcionales de abajo ya están guardados, nunca se oculta (la idea es reforzar el logro,
+             no hacer desaparecer un elemento conocido de la pantalla). -->
+        <div class="pc-progreso" data-testid="consulta-progreso">
+          <div class="pc-progreso-bar">
+            <div class="pc-progreso-fill"
+                 [class.pc-progreso-fill--completo]="perfilCamposCompletos === perfilCamposTotal"
+                 [style.width.%]="(perfilCamposCompletos / perfilCamposTotal) * 100"></div>
+          </div>
+          <p class="pc-progreso-label">
+            {{ perfilCamposCompletos === perfilCamposTotal
+                ? '¡Tu perfil está completo!'
+                : 'Tu perfil: ' + perfilCamposCompletos + '/' + perfilCamposTotal + ' completo' }}
+          </p>
+        </div>
+
         <!-- Email de contacto futuro (2026-11-09) — opcional, el cliente puede ignorarlo. Una vez
              registrado, el campo queda bloqueado/opaco (:disabled) hasta que pide "Actualizar". -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-email">Déjanos un correo para avisarte a futuro (opcional)</label>
+          <label class="pc-label" for="pc-email">
+            Déjanos un correo para avisarte a futuro (opcional)
+            <span class="pc-campo-badge" [class.pc-campo-badge--ok]="emailBloqueado">
+              {{ emailBloqueado ? '✓ Completo' : 'Pendiente' }}
+            </span>
+          </label>
           <!-- [attr.disabled], no [disabled]: NgModel (Angular 19) declara "disabled" como alias de
                su propio input interno isDisabled (ver forms.mjs, NgModel.inputs) — un [disabled]
                plano acá queda interceptado por esa máquina de forms y termina sin aplicarse de
@@ -156,7 +178,12 @@
         <!-- Fecha de nacimiento certificada por el cliente (2026-11-23) — mismo patrón de bloqueo/
              edición que el correo de arriba. -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-fecha-nacimiento">Tu fecha de nacimiento (opcional)</label>
+          <label class="pc-label" for="pc-fecha-nacimiento">
+            Tu fecha de nacimiento (opcional)
+            <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fechaNacimientoBloqueada">
+              {{ fechaNacimientoBloqueada ? '✓ Completo' : 'Pendiente' }}
+            </span>
+          </label>
           <input id="pc-fecha-nacimiento" class="pc-input" type="date"
                  data-testid="consulta-fecha-nacimiento"
                  [(ngModel)]="fechaNacimiento"
@@ -177,7 +204,12 @@
         <!-- Foto propia del cliente (2026-11-23) — mismo patrón de bloqueo/edición, con preview
              local del archivo elegido antes de subirlo. -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-foto">Tu foto (opcional)</label>
+          <label class="pc-label" for="pc-foto">
+            Tu foto (opcional)
+            <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fotoBloqueada">
+              {{ fotoBloqueada ? '✓ Completo' : 'Pendiente' }}
+            </span>
+          </label>
 
           <div *ngIf="fotoPreviewUrl" class="pc-foto-preview">
             <img [src]="fotoPreviewUrl" alt="Preview de la foto elegida" data-testid="consulta-foto-preview">

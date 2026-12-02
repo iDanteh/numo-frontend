@@ -161,6 +161,16 @@ export class LealtadConsultaComponent implements OnDestroy {
     return 1;
   }
 
+  // ── Píldora de progreso de perfil (2026-12-02, pedido explícito del usuario) ─────────────────
+  // Puramente de UI, incentivo visual sin recompensa de puntos — se deriva de los mismos 3 flags
+  // *Bloqueado/*Bloqueada que ya existían (reflejan si el dato llegó YA guardado del backend o se
+  // acaba de guardar en esta sesión), sin pedir ni exponer ningún campo nuevo.
+  readonly perfilCamposTotal = 3;
+
+  get perfilCamposCompletos(): number {
+    return [this.emailBloqueado, this.fechaNacimientoBloqueada, this.fotoBloqueada].filter(Boolean).length;
+  }
+
   /** Handler del botón de envío en paso 'telefono' (2026-11-09, reemplaza la llamada directa a
    *  solicitarCodigo()). Si hay una sesión guardada en localStorage para ESTE MISMO teléfono,
    *  prueba `verConsultaSesion()` primero — éxito salta directo al saldo sin pasar por el paso de
