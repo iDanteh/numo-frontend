@@ -24,8 +24,20 @@
 
     <div class="pc-body">
 
+      <!-- Tarjeta inactiva (2026-12-02, pedido explícito del usuario) — corta el flujo normal con
+           un bloque propio en vez del <p class="pc-error"> genérico de los pasos de abajo, y
+           reutiliza la variante solo-cara de la mascota de transición Numo→Lealtad
+           (MaestroBetoCara.png, recorte de MaestroBetoGrande.png). -->
+      <div class="pc-inactiva" *ngIf="!result && tarjetaInactiva" data-testid="consulta-inactiva">
+        <img src="MaestroBetoCara.png" alt="" class="pc-inactiva-img">
+        <p class="pc-inactiva-msg">{{ error }}</p>
+        <button type="button" class="pc-btn-ghost" data-testid="consulta-inactiva-volver" (click)="nuevaConsulta()">
+          Volver
+        </button>
+      </div>
+
       <!-- Paso 1: pedir el código -->
-      <ng-container *ngIf="!result && paso === 'telefono'">
+      <ng-container *ngIf="!result && !tarjetaInactiva && paso === 'telefono'">
         <label class="pc-label" for="pc-telefono">Ingresa tu celular a 10 dígitos</label>
         <input id="pc-telefono" class="pc-input" type="tel" maxlength="10" inputmode="numeric"
                data-testid="consulta-telefono"
@@ -45,7 +57,7 @@
       </ng-container>
 
       <!-- Paso 2: confirmar el código -->
-      <ng-container *ngIf="!result && paso === 'codigo'">
+      <ng-container *ngIf="!result && !tarjetaInactiva && paso === 'codigo'">
         <p class="rn-info">{{ mensajeSolicitud }}</p>
 
         <div class="rn-sim-banner" *ngIf="codigoDev" data-testid="consulta-codigo-dev">
@@ -118,7 +130,7 @@
         <!-- Email de contacto futuro (2026-11-09) — opcional, el cliente puede ignorarlo. Una vez
              registrado, el campo queda bloqueado/opaco (:disabled) hasta que pide "Actualizar". -->
         <div class="pc-email-box">
-          <label class="pc-label" for="pc-email">Dejanos un correo para avisarte a futuro (opcional)</label>
+          <label class="pc-label" for="pc-email">Déjanos un correo para avisarte a futuro (opcional)</label>
           <!-- [attr.disabled], no [disabled]: NgModel (Angular 19) declara "disabled" como alias de
                su propio input interno isDisabled (ver forms.mjs, NgModel.inputs) — un [disabled]
                plano acá queda interceptado por esa máquina de forms y termina sin aplicarse de
