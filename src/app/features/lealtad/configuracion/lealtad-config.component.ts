@@ -5,7 +5,7 @@ import {
   LoyaltyService, LoyaltyAdjustmentReason, LoyaltySucursal,
   LoyaltyActualizarSucursalPayload,
   LoyaltyPromotion, LoyaltyKoreConcepto, LoyaltyKoreFormaPago, LoyaltyKoreNivel,
-  LoyaltyGuardarOtpWhatsappPayload,
+  LoyaltyGuardarOtpWhatsappPayload, LoyaltyBackoffRegeneracionConfig,
 } from '../../../core/services/loyalty.service';
 import { SocketService } from '../../../core/services/socket.service';
 import { ConfigAuditLog } from '../../../core/models/config.model';
@@ -236,6 +236,19 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   sesionConsultaUsosMaxSaving = false;
   sesionConsultaUsosMaxError = '';
 
+  // ── Backoff de regeneración del código OTP (2026-12-02, pedido explícito del usuario) ──
+  // Los 5 campos viajan siempre juntos (sin secretos, sin patch parcial — a diferencia de
+  // OtpWhatsapp). Defaults = los mismos valores que vivían hardcodeados antes de hacerse
+  // configurable (ver loyalty-config.service.js), para que la grilla nunca arranque en null.
+  backoffPaso2Seg: number | null = null;
+  backoffPaso3Seg: number | null = null;
+  backoffPaso4Seg: number | null = null;
+  backoffPaso5Seg: number | null = null;
+  backoffResetHoras: number | null = null;
+  backoffRegeneracionLoading = false;
+  backoffRegeneracionSaving = false;
+  backoffRegeneracionError = '';
+
   // ── Vigencia del código de autorización de canje con Kore (2026-11-13) ──
   // Mismo criterio de UI que Congelamiento/Límite de consultas arriba, pero acá 0/vacío NO es
   // válido (siempre hace falta una vigencia real) — ver _validarCanjeCodigoVigenciaMin en el
@@ -391,6 +404,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.cargarConsultaCodigoMaxMes();
     this.cargarSesionConsultaUsosMax();
+    this.cargarBackoffRegeneracion();
     this.cargarCanjeCodigoVigencia();
     this.cargarPermitirSaldoNegativoCanje();
     this.cargarOtpEnvioModo();
@@ -545,6 +559,57 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.sesionConsultaUsosMaxSaving = false;
         this.sesionConsultaUsosMaxError = err?.error?.error || 'No se pudo guardar el límite de consultas sin código.';
+      },
+    });
+  }
+
+  // ── Backoff de regeneración del código OTP (2026-12-02) ───────────────────
+
+  private cargarBackoffRegeneracion(): void {
+    this.backoffRegeneracionLoading = true;
+    this.loyalty.obtenerBackoffRegeneracionConfig().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (c) => {
+        this.backoffPaso2Seg = c.paso2Seg;
+        this.backoffPaso3Seg = c.paso3Seg;
+        this.backoffPaso4Seg = c.paso4Seg;
+        this.backoffPaso5Seg = c.paso5Seg;
+        this.backoffResetHoras = c.resetHoras;
+        this.backoffRegeneracionLoading = false;
+      },
+      error: (err) => {
+        this.backoffRegeneracionLoading = false;
+        this.backoffRegeneracionError = err?.error?.error || 'No se pudo cargar el backoff de regeneración del código.';
+      },
+    });
+  }
+
+  /** Mismo criterio de validación que _validarBackoffEntero en el backend — entero >= 0 en los 5
+   *  campos, sin validación cruzada entre pasos (ej. que paso3 >= paso2). */
+  guardarBackoffRegeneracion(): void {
+    if (this.backoffRegeneracionSaving) return;
+    const valores = {
+      paso2Seg: this.backoffPaso2Seg, paso3Seg: this.backoffPaso3Seg, paso4Seg: this.backoffPaso4Seg,
+      paso5Seg: this.backoffPaso5Seg, resetHoras: this.backoffResetHoras,
+    };
+    const invalido = Object.values(valores).some((v) => !Number.isInteger(v) || (v as number) < 0);
+    if (invalido) {
+      this.backoffRegeneracionError = 'Los 5 campos deben ser números enteros mayores o iguales a 0.';
+      return;
+    }
+    this.backoffRegeneracionError = '';
+    this.backoffRegeneracionSaving = true;
+    this.loyalty.guardarBackoffRegeneracionConfig(valores as LoyaltyBackoffRegeneracionConfig).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (c) => {
+        this.backoffPaso2Seg = c.paso2Seg;
+        this.backoffPaso3Seg = c.paso3Seg;
+        this.backoffPaso4Seg = c.paso4Seg;
+        this.backoffPaso5Seg = c.paso5Seg;
+        this.backoffResetHoras = c.resetHoras;
+        this.backoffRegeneracionSaving = false;
+      },
+      error: (err) => {
+        this.backoffRegeneracionSaving = false;
+        this.backoffRegeneracionError = err?.error?.error || 'No se pudo guardar el backoff de regeneración del código.';
       },
     });
   }
