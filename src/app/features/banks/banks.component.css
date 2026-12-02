@@ -23,6 +23,10 @@
   --bk-tone-warn-bg:      #fef3dd;
   --bk-tone-critical:     #c22525;
   --bk-tone-critical-bg:  #fce9e9;
+  /* 2026-12-02: estatus 'nuevo' (Conciliación Bancaria fase 1) necesita su propio tono —
+     antes caía al mismo amarillo que 'no_identificado'/'reclasificado' (ver statusClass()). */
+  --bk-tone-info:         #1d4ed8;
+  --bk-tone-info-bg:      #dbeafe;
 }
 
 /* ── Página ─────────────────────────────────────────────────────────────────── */
@@ -536,7 +540,7 @@
 /* 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): sin tono de severidad propio
    (no es bueno/malo/alerta, solo "todavía sin clasificar") — reusa la escala de grises
    ya existente en vez de inventar un 4to tono de color. */
-.gsr-status--nuevo           { background: var(--bk-gray-100);          color: var(--bk-gray-700); }
+.gsr-status--nuevo           { background: var(--bk-tone-info-bg);     color: var(--bk-tone-info); }
 .global-search-empty {
   padding: 1rem .75rem; text-align: center; font-size: .8rem; color: var(--bk-gray-400);
 }
@@ -1123,6 +1127,7 @@
 .st-done       { background: #dcfce7; color: #15803d; }
 .st-other      { background: #f1f5f9; color: #475569; }
 .st-reclasify  { background: #fef3c7; color: #b45309; }
+.st-nuevo      { background: var(--bk-tone-info-bg); color: var(--bk-tone-info); }
 
 /* Toast: Número de autorización */
 .auth-toast {

@@ -1805,6 +1805,7 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusClass(s: BankStatus | string): string {
     const m: Record<string, string> = {
+      nuevo:           'st-nuevo',
       no_identificado: 'st-pending',
       identificado:    'st-done',
       otros:           'st-other',
