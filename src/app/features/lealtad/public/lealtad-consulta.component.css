@@ -100,6 +100,26 @@
 
 .pc-body { padding: 1.75rem; box-sizing: border-box; }
 
+/* ── Tarjeta inactiva (2026-12-02) ─────────────────────────────────── */
+
+.pc-inactiva {
+  text-align: center;
+  padding: .5rem 0 .25rem;
+}
+.pc-inactiva-img {
+  width: 140px;
+  height: auto;
+  margin: 0 auto .75rem;
+  display: block;
+  filter: drop-shadow(0 8px 16px rgba(13, 42, 92, .12));
+}
+.pc-inactiva-msg {
+  font-size: .85rem;
+  color: #334155;
+  line-height: 1.5;
+  margin: 0;
+}
+
 .pc-label {
   display: block;
   font-size: .75rem;

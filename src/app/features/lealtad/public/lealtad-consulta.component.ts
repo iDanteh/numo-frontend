@@ -12,7 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // inválido. Nunca distinguir la causa. Tarjeta inactiva es la ÚNICA
 // excepción (2026-12-02, ver TARJETA_INACTIVA_ERROR abajo y la docstring de
 // TarjetaInactivaError en loyalty-recovery.service.js).
-const GENERIC_ERROR = 'El código no es válido o expiró. Solicitá uno nuevo.';
+const GENERIC_ERROR = 'El código no es válido o expiró. Solicita uno nuevo.';
 
 // Distinto de GENERIC_ERROR a propósito (2026-12-02, pedido explícito del usuario) — se distingue
 // por `code` (LOYALTY_TARJETA_INACTIVA), nunca mostrando el texto que manda el backend (misma
@@ -23,14 +23,14 @@ const TARJETA_INACTIVA_ERROR = 'Tu tarjeta está inactiva. Acude a tu sucursal m
 // enumeración/fuerza bruta (no revela nada sobre teléfono/sesión), es validación de formulario
 // común. Nunca se muestra el texto que manda el backend (misma convención que el resto de esta
 // pantalla): branch por `code`, mensaje propio en los dos casos.
-const EMAIL_ERROR_FORMATO = 'Ingresá un correo electrónico válido.';
-const EMAIL_ERROR_GENERICO = 'No pudimos guardar tu correo. Intentá de nuevo.';
+const EMAIL_ERROR_FORMATO = 'Ingresa un correo electrónico válido.';
+const EMAIL_ERROR_GENERICO = 'No pudimos guardar tu correo. Intenta de nuevo.';
 
 // Fecha de nacimiento (2026-11-23) — mismo criterio que email: validación de formato en el
 // cliente solo para evitar un viaje de red vacío, el backend es la fuente de verdad real (fecha
 // real, no futura, no > ~120 años, ver FECHA_NACIMIENTO_RE en loyalty-recovery.service.js).
-const FECHA_NACIMIENTO_ERROR_FORMATO = 'Ingresá tu fecha de nacimiento.';
-const FECHA_NACIMIENTO_ERROR_GENERICO = 'No pudimos guardar tu fecha de nacimiento. Intentá de nuevo.';
+const FECHA_NACIMIENTO_ERROR_FORMATO = 'Ingresa tu fecha de nacimiento.';
+const FECHA_NACIMIENTO_ERROR_GENERICO = 'No pudimos guardar tu fecha de nacimiento. Intenta de nuevo.';
 
 // Foto propia del cliente (2026-11-23) — mismo filtro de tipo/tamaño que el backend
 // (uploadFotoClientePublico en loyalty-public.routes.js), repetido acá a propósito para evitar
@@ -39,7 +39,7 @@ const FOTO_MIME_RE = /^image\/(jpeg|png|webp)$/;
 const FOTO_MAX_BYTES = 5 * 1024 * 1024;
 const FOTO_ERROR_TIPO = 'La foto debe ser JPG, PNG o WEBP.';
 const FOTO_ERROR_TAMANIO = 'La foto no puede pesar más de 5MB.';
-const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intentá de nuevo.';
+const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intenta de nuevo.';
 
 type Paso = 'telefono' | 'codigo';
 
@@ -86,6 +86,9 @@ export class LealtadConsultaComponent implements OnDestroy {
   codigo = '';
   loading = false;
   error = '';
+  // true cuando `error` es TARJETA_INACTIVA_ERROR (2026-12-02) — el template usa esto, no el
+  // texto, para decidir si muestra el bloque con la mascota en vez del paso normal.
+  tarjetaInactiva = false;
   result: LoyaltyConsultaPublicaResult | null = null;
 
   mensajeSolicitud = '';
@@ -175,6 +178,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     }
 
     this.error = '';
+    this.tarjetaInactiva = false;
     this.loading = true;
     this.loyalty.verConsultaSesion(telefono, tokenGuardado).subscribe({
       next: (res) => {
@@ -204,6 +208,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.borrarSesionLocal();
         if (err?.error?.code === 'LOYALTY_TARJETA_INACTIVA') {
           this.error = TARJETA_INACTIVA_ERROR;
+          this.tarjetaInactiva = true;
           return;
         }
         this.solicitarCodigo();
@@ -243,9 +248,10 @@ export class LealtadConsultaComponent implements OnDestroy {
     if (this.loading) return;
     const telefono = this.telefono.trim();
     this.error = '';
+    this.tarjetaInactiva = false;
 
     if (!TELEFONO_RE.test(telefono)) {
-      this.error = 'Ingresá un celular válido de 10 dígitos.';
+      this.error = 'Ingresa un celular válido de 10 dígitos.';
       return;
     }
 
@@ -268,7 +274,7 @@ export class LealtadConsultaComponent implements OnDestroy {
       // (anti-enumeración) — un error acá es de verdad infraestructura/red.
       error: () => {
         this.loading = false;
-        this.error = 'No pudimos procesar tu solicitud. Intentá de nuevo en unos minutos.';
+        this.error = 'No pudimos procesar tu solicitud. Intenta de nuevo en unos minutos.';
       },
     });
   }
@@ -277,6 +283,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     if (this.loading) return;
     const codigo = this.codigo.trim();
     this.error = '';
+    this.tarjetaInactiva = false;
 
     if (!CODIGO_RE.test(codigo)) {
       this.error = GENERIC_ERROR;
@@ -313,7 +320,9 @@ export class LealtadConsultaComponent implements OnDestroy {
       // `code`, nunca mostrando el texto que manda el backend.
       error: (err: { error?: { code?: string } }) => {
         this.loading = false;
-        this.error = err?.error?.code === 'LOYALTY_TARJETA_INACTIVA' ? TARJETA_INACTIVA_ERROR : GENERIC_ERROR;
+        const esInactiva = err?.error?.code === 'LOYALTY_TARJETA_INACTIVA';
+        this.error = esInactiva ? TARJETA_INACTIVA_ERROR : GENERIC_ERROR;
+        this.tarjetaInactiva = esInactiva;
       },
     });
   }
@@ -477,6 +486,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.paso = 'telefono';
     this.codigo = '';
     this.error = '';
+    this.tarjetaInactiva = false;
     this.mensajeSolicitud = '';
     this.codigoDev = null;
   }
@@ -519,6 +529,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.codigo = '';
     this.result = null;
     this.error = '';
+    this.tarjetaInactiva = false;
     this.mensajeSolicitud = '';
     this.codigoDev = null;
     this.resetSesionYEmail();
