@@ -417,6 +417,15 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       && !((r.clave === 'pagoGastos' || r.clave === 'pagoViaticos') && f.totales?.[r.clave] == null));
   }
 
+  /**
+   * Renglones visibles en la primera hoja (2026-12-02, pedido del usuario): sin los "Menos:" ni
+   * los informativos. Solo es vista: `totalEntregar` (backend) los sigue restando y el anexo los
+   * sigue usando (`gruposAnexo` → `renglonesDe`).
+   */
+  renglonesFicha(f: FichaVista): RenglonFicha[] {
+    return this.renglonesDe(f).filter(r => !r.resta);
+  }
+
   /** Informativos (no suman); el retiro de efectivo solo en fichas donde ya no resta (2026-11-26). */
   informativosDe(f: FichaVista): RenglonFicha[] {
     return f.retiroEfectivoInformativo
