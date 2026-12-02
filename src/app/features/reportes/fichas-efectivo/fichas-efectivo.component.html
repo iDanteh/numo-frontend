@@ -170,20 +170,17 @@
       <table class="fe-ficha__tabla fe-ficha__tabla--efectivo">
         <thead><tr><th>Concepto</th><th class="num">Importe</th></tr></thead>
         <tbody>
-          <tr *ngFor="let r of renglonesDe(f)">
+          <!-- 2026-12-02 (pedido del usuario): en la primera hoja ya no se muestran los "Menos:"
+               (devoluciones, gastos, viáticos, retiro, faltante) ni los informativos. Solo se ocultan:
+               el total a entregar los sigue restando igual (viene calculado del backend). -->
+          <tr *ngFor="let r of renglonesFicha(f)">
             <td>{{ r.etiqueta }}</td>
-            <td class="num">{{ r.resta && f.totales[r.clave] ? '-' : '' }}{{ (f.totales[r.clave] ?? 0) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ (f.totales[r.clave] ?? 0) | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
           <tr class="fe-ficha__total">
             <td>TOTAL EFECTIVO A ENTREGAR</td>
             <td class="num">{{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
-          <ng-container *ngFor="let r of informativosDe(f)">
-            <tr *ngIf="f.totales[r.clave] != null" class="fe-informativo">
-              <td>{{ r.etiqueta }}</td>
-              <td class="num">{{ f.totales[r.clave] | currency:'MXN':'symbol-narrow' }}</td>
-            </tr>
-          </ng-container>
         </tbody>
       </table>
 
@@ -296,12 +293,13 @@
 
       <ng-container *ngIf="f.cortes.length > 1">
       <div class="fe-ficha__sub">Desglose por día</div>
+      <!-- 2026-12-02 (pedido del usuario): sin columnas de devoluciones, retiro y faltante; el total a entregar los sigue restando. -->
       <table class="fe-ficha__tabla fe-ficha__tabla--desglose">
         <thead>
           <tr>
             <th>Día</th>
             <th class="num">Facturado</th><th class="num">{{ esFichaNueva(f) ? 'Consig. facturada' : 'Consignación' }}</th><th class="num">Cobranza</th><th class="num">Abonos</th><th class="num">Miscelánea</th><th class="num">Otras suc.</th>
-            <th class="num">Devoluciones</th><th class="num">Retiro</th><th class="num">Faltante</th><th class="num">Total a entregar</th>
+            <th class="num">Total a entregar</th>
           </tr>
         </thead>
         <tbody>
@@ -313,16 +311,13 @@
             <td class="num">{{ x.abonosEfectivo | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num">{{ x.miscelaneaEfectivo | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num">{{ (x.cobroOtraSucursal ?? 0) | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ x.devoluciones ? '-' : '' }}{{ x.devoluciones | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ x.retiroEfectivo ? '-' : '' }}{{ (x.retiroEfectivo ?? 0) | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ x.faltante ? '-' : '' }}{{ x.faltante | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num font-semibold">{{ x.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
         </tbody>
       </table>
       </ng-container>
       <div *ngIf="!f.cortes.length" class="fe-aviso">No hubo efectivo en la caja en esas fechas (o Kore no respondió, ver avisos).</div>
-      <div class="fe-ficha__pie">Efectivo cobrado en la caja de la sucursal en cada día (corte de caja de Kore), menos devoluciones en efectivo, retiros de efectivo y faltante del cierre. El depósito en efectivo y el saldo a favor son de referencia y no suman.{{ esFichaNueva(f) ? ' El efectivo de consignación sin factura no suma; va al final del anexo.' : '' }}{{ puedeAnexo ? ' El detalle de cada venta va en el anexo.' : '' }} {{ f.folio ? 'Guardada' : 'Generada' }} el {{ f.generadoEn | date:'dd/MM/yy HH:mm' }}.</div>
+      <div class="fe-ficha__pie">Efectivo cobrado en la caja de la sucursal en cada día (corte de caja de Kore).{{ esFichaNueva(f) ? ' El efectivo de consignación sin factura no suma; va al final del anexo.' : '' }}{{ puedeAnexo ? ' El detalle de cada venta va en el anexo.' : '' }} {{ f.folio ? 'Guardada' : 'Generada' }} el {{ f.generadoEn | date:'dd/MM/yy HH:mm' }}.</div>
 
       <div class="fe-ficha__firmas">
         <div class="fe-firma"><div class="fe-firma__linea"></div>Firma quien entrega</div>
