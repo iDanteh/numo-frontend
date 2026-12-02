@@ -17,7 +17,7 @@ const GENERIC_ERROR = 'El código no es válido o expiró. Solicita uno nuevo.';
 // Distinto de GENERIC_ERROR a propósito (2026-12-02, pedido explícito del usuario) — se distingue
 // por `code` (LOYALTY_TARJETA_INACTIVA), nunca mostrando el texto que manda el backend (misma
 // convención que el resto de esta pantalla para errores que SÍ se distinguen, ver EMAIL_ERROR_*).
-const TARJETA_INACTIVA_ERROR = 'Tu tarjeta está inactiva. Acude a tu sucursal más cercana.';
+const TARJETA_INACTIVA_ERROR = 'Tu tarjeta está inactiva, por eso no podemos mostrarte tu saldo de puntos en este momento. Acude a tu sucursal más cercana para reactivarla y seguir acumulando.';
 
 // El error de formato de email SÍ se distingue (2026-11-09) — no es parte del threat model de
 // enumeración/fuerza bruta (no revela nada sobre teléfono/sesión), es validación de formulario
