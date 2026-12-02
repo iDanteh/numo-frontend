@@ -214,10 +214,6 @@
 }
 .banks-table-row:last-child { border-bottom: none; }
 .banks-table-row:hover { background: var(--bk-gray-50); }
-/* Cuando el banco tiene chips de categoría debajo, la línea divisoria pasa a esa fila
-   para que ambas se lean como un solo bloque en vez de dos filas separadas. */
-.banks-table-row--grouped { border-bottom: none; }
-.banks-table-row:hover + .banks-table-row-categorias td { background: var(--bk-gray-50); }
 .banks-table td {
   padding: .95rem 1.1rem; font-size: .85rem; color: var(--bk-gray-700);
   vertical-align: middle;
@@ -623,111 +619,6 @@
 .dist-legend-item--done      { color: #0e9c6f; }
 .dist-legend-item--conciliar { color: #6a72e0; }
 .dist-legend-item--otros     { color: #64748b; }
-
-/* ── Chips de categoría por banco, debajo de cada fila de la tabla ────────────── */
-.banks-table-row-categorias { cursor: default; }
-.banks-table-row-categorias:hover td { background: var(--bk-gray-50); }
-.banks-table-row-categorias td {
-  padding: 0 1.1rem .7rem;
-  border-bottom: 1px solid var(--bk-gray-100);
-  transition: background .12s;
-  position: relative; /* ancla el popover, que se posiciona vía JS con coords de viewport */
-}
-/* Barra de acento con el mismo color que el pill del banco (fila de arriba): ancla
-   visualmente los chips a "su" banco en vez de leerse como una fila suelta. */
-.cat-chips-row {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-width: 0;
-  border-left: 2px solid;
-  padding-left: .65rem;
-  margin-left: .05rem;
-}
-/* Nunca salta de línea: lo que no entra queda oculto por overflow + un degradado suave,
-   en vez de romper el layout de la fila con un wrap. */
-.cat-chips-scroll {
-  display: flex;
-  align-items: center;
-  gap: .4rem;
-  flex-wrap: nowrap;
-  overflow: hidden;
-  min-width: 0;
-}
-.cat-chips-scroll--fade {
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-}
-
-/* Chip: fondo teñido por categoría, sin contorno duro — la sombra suave + la elevación
-   al hover dan la sensación de "tarjeta" en vez del outline recio de la versión anterior. */
-.cat-chip-sm {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  flex-shrink: 0;
-  font-family: 'DM Mono', monospace;
-  font-size: .68rem;
-  padding: .3rem .7rem;
-  border-radius: 999px;
-  border: none;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
-  white-space: nowrap;
-  transition: opacity .12s, transform .12s, box-shadow .12s;
-}
-.cat-chip-sm::before {
-  content: '';
-  width: 6px; height: 6px; border-radius: 50%;
-  background: currentColor;
-  flex-shrink: 0;
-}
-.cat-chip-sm:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(15, 23, 42, .14);
-}
-.cat-chip-sm--dim { opacity: .4; }
-.cat-chip-sm--dim:hover { transform: none; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
-.cat-chip-name { font-weight: 700; letter-spacing: .01em; }
-.cat-chip-meta { opacity: .72; font-weight: 500; }
-
-.cat-chip-more {
-  display: inline-flex;
-  align-items: center;
-  gap: .3rem;
-  flex-shrink: 0;
-  font-family: 'Outfit', sans-serif;
-  font-size: .68rem;
-  font-weight: 700;
-  padding: .22rem .6rem;
-  border-radius: 999px;
-  border: 1px dashed var(--bk-gray-300);
-  background: #fff;
-  color: var(--bk-gray-500);
-  cursor: pointer;
-  transition: background .12s, border-color .12s, color .12s;
-}
-.cat-chip-more:hover,
-.cat-chip-more.is-active { background: var(--bk-gray-100); border-color: var(--bk-gray-400); color: var(--bk-gray-700); }
-
-/* Panel flotante con todas las categorías — mismo lenguaje visual que .historial-popover */
-.cat-chips-popover {
-  position: fixed; z-index: 1200;
-  background: #fff; border: 1px solid var(--bk-gray-200); border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, .14);
-  padding: .7rem .8rem;
-  max-width: 420px;
-}
-.cat-chips-popover-title {
-  font-family: 'Outfit', sans-serif;
-  font-size: .65rem; font-weight: 700; color: var(--bk-gray-500);
-  text-transform: uppercase; letter-spacing: .06em;
-  margin-bottom: .55rem; padding-bottom: .35rem;
-  border-bottom: 1px solid var(--bk-gray-100);
-}
-.cat-chips-popover-body {
-  display: flex; flex-wrap: wrap; gap: .4rem;
-  max-height: 260px; overflow-y: auto;
-}
 
 /* ── Estado vacío tras aplicar filtros (distinto del "sin movimientos importados") ── */
 .cards-filter-empty {
