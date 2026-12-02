@@ -686,4 +686,16 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
       expect(component.showNetpayPanel).toBe(false);
     });
   });
+
+  describe('statusClass() — tono propio para \'nuevo\' (Conciliación Bancaria fase 1)', () => {
+    // 2026-12-02: 'nuevo' caía al fallback 'st-pending', el MISMO tono que 'no_identificado'
+    // — el usuario pidió un color propio para no confundirlos en el pill de la tabla/dashboard.
+    it('nuevo → st-nuevo, distinto de no_identificado y reclasificado', () => {
+      expect(component.statusClass('nuevo')).toBe('st-nuevo');
+      expect(component.statusClass('no_identificado')).toBe('st-pending');
+      expect(component.statusClass('reclasificado')).toBe('st-reclasify');
+      expect(component.statusClass('nuevo')).not.toBe(component.statusClass('no_identificado'));
+      expect(component.statusClass('nuevo')).not.toBe(component.statusClass('reclasificado'));
+    });
+  });
 });

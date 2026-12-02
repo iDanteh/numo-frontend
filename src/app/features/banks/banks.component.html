@@ -1803,7 +1803,7 @@
   <ng-container *ngIf="view === 'detail'">
 
     <!-- Panel de reglas (fuera del mov-panel para no clippearse con overflow:hidden) -->
-    <app-rules-panel *ngIf="showRulesPanel"
+    <app-rules-panel *ngIf="showRulesPanel && auth.hasPermission('banks:categorizacion')"
       [activeBanco]="activeBanco!"
       (closed)="closeRulesPanel()"
       (rulesApplied)="onRulesApplied()">
@@ -1833,7 +1833,8 @@
           </div>
         </div>
         <div class="mov-topbar-right">
-          <button class="btn-rules" (click)="showRulesPanel ? closeRulesPanel() : openRulesPanel()"
+          <button *ngIf="auth.hasPermission('banks:categorizacion')"
+                  class="btn-rules" (click)="showRulesPanel ? closeRulesPanel() : openRulesPanel()"
                   [class.btn-rules-active]="showRulesPanel">
             <svg width="12" height="12" viewBox="0 0 20 20" fill="none"
                  stroke="currentColor" stroke-width="2.2">
@@ -2060,7 +2061,7 @@
                   (click)="sort('retiro')" [class.th-active]="isActiveSort('retiro')">
                 Retiro <span class="sort-ico">{{ sortIcon('retiro') }}</span>
               </th>
-              <th class="th-cat-wrap">
+              <th class="th-cat-wrap" *ngIf="auth.hasPermission('banks:categorizacion')">
                 <div class="th-concepto-hdr">
                   Categoría
                   <button class="btn-col-filter"
@@ -2243,7 +2244,7 @@
                 <span *ngIf="!m.retiro" class="td-dash">—</span>
               </td>
 
-              <td>
+              <td *ngIf="auth.hasPermission('banks:categorizacion')">
                 <span class="cat-chip"
                       [class.cat-chip-editable]="auth.hasPermission('banks:movement:categoria')"
                       [style.background]="catColor(m.categoria).bg"
