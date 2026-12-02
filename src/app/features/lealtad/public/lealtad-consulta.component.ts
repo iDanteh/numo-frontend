@@ -8,9 +8,16 @@ const CODIGO_RE = /^\d{6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Spec loyalty-public-lookup "Generic Error, No Field Disclosure" — UN SOLO
-// mensaje para teléfono desconocido, código incorrecto/expirado, tarjeta
-// bloqueada o inactiva, o formato inválido. Nunca distinguir la causa.
+// mensaje para teléfono desconocido, código incorrecto/expirado o formato
+// inválido. Nunca distinguir la causa. Tarjeta inactiva es la ÚNICA
+// excepción (2026-12-02, ver TARJETA_INACTIVA_ERROR abajo y la docstring de
+// TarjetaInactivaError en loyalty-recovery.service.js).
 const GENERIC_ERROR = 'El código no es válido o expiró. Solicitá uno nuevo.';
+
+// Distinto de GENERIC_ERROR a propósito (2026-12-02, pedido explícito del usuario) — se distingue
+// por `code` (LOYALTY_TARJETA_INACTIVA), nunca mostrando el texto que manda el backend (misma
+// convención que el resto de esta pantalla para errores que SÍ se distinguen, ver EMAIL_ERROR_*).
+const TARJETA_INACTIVA_ERROR = 'Tu tarjeta está inactiva. Acude a tu sucursal más cercana.';
 
 // El error de formato de email SÍ se distingue (2026-11-09) — no es parte del threat model de
 // enumeración/fuerza bruta (no revela nada sobre teléfono/sesión), es validación de formulario
@@ -84,6 +91,13 @@ export class LealtadConsultaComponent implements OnDestroy {
   mensajeSolicitud = '';
   /** SIMULACIÓN TEMPORAL — ver loyalty-recovery.service.js#solicitarCodigo. */
   codigoDev: string | null = null;
+
+  // ── Backoff incremental al regenerar el código (2026-12-02) ───────────────────────────────────
+  // > 0 mientras el cliente debe esperar antes de poder pedir un código nuevo (ver
+  // esperaSegundos en la respuesta de solicitarCodigoRecuperacion) — el botón de la pantalla
+  // 'telefono' queda deshabilitado con una cuenta regresiva en vivo hasta llegar a 0.
+  esperaSegundos = 0;
+  private esperaIntervalId: ReturnType<typeof setInterval> | null = null;
 
   // ── Sesión de consulta post-código (2026-11-09) ───────────────────────────
   // Token emitido por confirmarCodigoConsulta/verConsultaSesion — null cuando no hay sesión
@@ -181,11 +195,17 @@ export class LealtadConsultaComponent implements OnDestroy {
           this.borrarSesionLocal();
         }
       },
-      // Mismo error genérico que consultar()/verConsultaSesion de siempre — la sesión local ya no
-      // es confiable, se descarta y se cae al camino normal de pedir un código.
-      error: () => {
+      // Tarjeta inactiva (2026-12-02) es la ÚNICA excepción que se distingue acá — mostrarlo
+      // directo evita gastar un código real (SMS/WhatsApp) en un cliente que de todas formas
+      // nunca va a poder ver su saldo. Cualquier otra causa (sesión expirada/agotada/inválida)
+      // sigue cayendo al camino normal de pedir un código nuevo, como siempre.
+      error: (err: { error?: { code?: string } }) => {
         this.loading = false;
         this.borrarSesionLocal();
+        if (err?.error?.code === 'LOYALTY_TARJETA_INACTIVA') {
+          this.error = TARJETA_INACTIVA_ERROR;
+          return;
+        }
         this.solicitarCodigo();
       },
     });
@@ -233,6 +253,13 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.loyalty.solicitarCodigoRecuperacion(telefono).subscribe({
       next: (res) => {
         this.loading = false;
+        // Backoff incremental (2026-12-02): bloqueado → NO se generó ningún código, nos quedamos
+        // en el paso 'telefono' con una cuenta regresiva en vez de avanzar a 'codigo'.
+        if (res.esperaSegundos && res.esperaSegundos > 0) {
+          this.mensajeSolicitud = res.mensaje;
+          this.iniciarEsperaRegeneracion(res.esperaSegundos);
+          return;
+        }
         this.mensajeSolicitud = res.mensaje;
         this.codigoDev = res.codigoDev ?? null;
         this.paso = 'codigo';
@@ -281,10 +308,12 @@ export class LealtadConsultaComponent implements OnDestroy {
       // Nunca propagar err?.error?.error acá (a diferencia del resto de la
       // app, house convention) — el backend siempre manda el mismo mensaje
       // para 422 (D8), pero esta pantalla no distingue NI siquiera un 429 o
-      // un error de red: un solo texto, sin importar la causa.
-      error: () => {
+      // un error de red: un solo texto, sin importar la causa. Tarjeta
+      // inactiva (2026-12-02) es la ÚNICA excepción — se distingue por
+      // `code`, nunca mostrando el texto que manda el backend.
+      error: (err: { error?: { code?: string } }) => {
         this.loading = false;
-        this.error = GENERIC_ERROR;
+        this.error = err?.error?.code === 'LOYALTY_TARJETA_INACTIVA' ? TARJETA_INACTIVA_ERROR : GENERIC_ERROR;
       },
     });
   }
@@ -452,6 +481,34 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.codigoDev = null;
   }
 
+  /** Arranca (o reinicia) la cuenta regresiva del backoff de regeneración (2026-12-02) — un
+   *  `setInterval` de 1s que decrementa `esperaSegundos` hasta 0, momento en el que el botón de
+   *  "Enviar código de verificación" vuelve a habilitarse solo. */
+  private iniciarEsperaRegeneracion(segundos: number): void {
+    this.cancelarEsperaRegeneracion();
+    this.esperaSegundos = segundos;
+    this.esperaIntervalId = setInterval(() => {
+      this.esperaSegundos--;
+      if (this.esperaSegundos <= 0) {
+        this.cancelarEsperaRegeneracion();
+      }
+    }, 1000);
+  }
+
+  private cancelarEsperaRegeneracion(): void {
+    if (this.esperaIntervalId != null) {
+      clearInterval(this.esperaIntervalId);
+      this.esperaIntervalId = null;
+    }
+  }
+
+  /** Formato mm:ss para la cuenta regresiva del template (ej. "0:30", "10:00"). */
+  formatearEspera(segundos: number): string {
+    const m = Math.floor(segundos / 60);
+    const s = segundos % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
   /** "Salir" — resetea el estado VISIBLE del componente (vuelve a paso 'telefono', limpia el
    *  teléfono tipeado, el resultado, etc.). NUNCA borra la sesión guardada en localStorage
    *  (ver resetSesionYEmail) — si la borrara, reingresar el MISMO teléfono nunca podría saltarse
@@ -467,6 +524,8 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.resetSesionYEmail();
     this.cancelarAnimacionSaldo();
     this.saldoAnimado = 0;
+    this.cancelarEsperaRegeneracion();
+    this.esperaSegundos = 0;
   }
 
   /** Limpia el estado EN MEMORIA de la sesión/email/fecha de nacimiento/foto (nunca el
@@ -520,5 +579,6 @@ export class LealtadConsultaComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.cancelarAnimacionSaldo();
     this.limpiarPreviewFoto();
+    this.cancelarEsperaRegeneracion();
   }
 }

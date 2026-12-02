@@ -737,6 +737,11 @@ export interface LoyaltySolicitarCodigoResult {
   /** SIMULACIÓN TEMPORAL — solo presente fuera de producción, mientras no haya
    *  un proveedor de mensajería real conectado (ver loyalty-recovery.service.js). */
   codigoDev?: string;
+  /** Backoff incremental al regenerar el código (2026-12-02) — presente SOLO cuando la solicitud
+   *  quedó bloqueada (no se generó ningún código nuevo). Decisión explícita del usuario: a
+   *  diferencia del resto de este endpoint, este campo SÍ revela que el teléfono existe (ver
+   *  loyalty-recovery.service.js#solicitarCodigo). */
+  esperaSegundos?: number;
 }
 
 // ── Sesión de consulta post-código (2026-11-09) — "ver de nuevo" el saldo sin pedir un código
