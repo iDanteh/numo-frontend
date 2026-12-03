@@ -8,7 +8,8 @@
 
 export type LoyaltyNivel = 'Bronce' | 'Plata' | 'Oro' | 'Azul';
 
-export type LoyaltyMovimientoTipo = 'ACUMULACION' | 'CANJE' | 'AJUSTE' | 'MIGRACION';
+// 'COMISION_EFECTIVO' (2026-12-03) — Pago de comisiones, ver loyalty-ledger.service.js.
+export type LoyaltyMovimientoTipo = 'ACUMULACION' | 'CANJE' | 'AJUSTE' | 'MIGRACION' | 'COMISION_EFECTIVO';
 
 export interface LoyaltyCard {
   // UUID (2026-10-29, pedido explícito del usuario — sin datos reales todavía en ningún
@@ -94,6 +95,13 @@ export interface LoyaltyMovimiento {
   // Total de la venta en Kore (CON impuesto, 2026-10-21) — solo auditoría,
   // nunca se muestra en la UI. El cálculo de puntos usa montoVenta (subtotal).
   montoVentaTotal?: number | null;
+  // Monto en pesos del movimiento cuando no es puntos (2026-12-03) — solo COMISION_EFECTIVO; null
+  // en el resto de los tipos. Ver LoyaltyPointsLedger.js.
+  montoAsociado?: number | null;
+  /** Folio propio y dedicado (2026-12-03) — solo COMISION_EFECTIVO, secuencia
+   *  `pago_comisiones_folio_seq` arrancando en 1; null en el resto de los tipos. Se muestra
+   *  zero-padded a 4 dígitos ("0001"...) en el comprobante y en el export de Reportes. */
+  folioComprobante?: number | null;
   porcentajeAplicado: number | null;
   nivelAplicado: LoyaltyNivel | null;
   promocionNombre?: string | null;
@@ -297,6 +305,9 @@ export interface LoyaltyLedgerExportRow {
    *  LoyaltyPointsLedger.js#montoVenta). NO usar montoVentaTotal acá: esa columna es "solo
    *  auditoría, nunca se muestra en la UI" según su propio comentario en el modelo. */
   montoVenta?: number | null;
+  /** Folio propio y dedicado de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO, ver
+   *  el mismo campo en LoyaltyMovimiento. */
+  folioComprobante?: number | null;
 }
 
 export interface LoyaltyLedgerExportResult {
@@ -358,6 +369,61 @@ export interface LoyaltyMovimientoResult {
   // acumulaciones sin promoción (comportamiento idéntico a hoy).
   movimientoPromocion?: LoyaltyMovimiento | null;
   saldoPuntos: number;
+}
+
+// ── Pago de comisiones (2026-12-03, pedido explícito del usuario, loyalty:comisiones) ──────────
+// 2% bonificación de puntos + 8% comisión en efectivo sobre el subtotal de una venta real en
+// Kore, buscada por Serie-Folio independiente de la tarjeta (el cajero ya conoce ambos datos).
+
+export interface LoyaltyComisionesPreview {
+  /** Serie-Folio normalizado (ej. "A0-260605320"), tal cual lo guarda referenciaExterna. */
+  serieFolio: string;
+  /** Antes de impuesto — misma base que usa ACUMULACION, nunca `total`. */
+  subtotal: number;
+  total: number | null;
+  /** 2% del subtotal — se acreditará como puntos a la tarjeta. */
+  bonificacionPuntos: number;
+  /** 8% del subtotal — se entrega en efectivo al cliente, nunca toca el saldo de puntos. */
+  efectivo: number;
+  /** Nombre de la sucursal resuelta por la serie (ej. "TYC HIDALGO") — mismo mecanismo que
+   *  ACUMULACION, nunca elegido a mano. Alimenta "GASTO CON CARGO A" del comprobante impreso. */
+  centroCostoNombre: string;
+}
+
+export interface LoyaltyPagoComisionesPayload {
+  serieFolio: string;
+  /** Obligatoria (mínimo 5 caracteres) — único rastro de auditoría del pago en efectivo, que no
+   *  tiene ningún otro mecanismo de conciliación en el sistema todavía. */
+  justificacionEfectivo: string;
+  /** Input manual (2026-12-03) — todavía no hay vendedor/agente asociado a un cliente en el
+   *  sistema; se imprime tal cual en el comprobante. */
+  agente?: string | null;
+  /** "Recibe" (2026-12-03, pedido explícito del usuario) — el modal lo precarga (nombre de
+   *  tarjeta o default configurado) pero es editable; se guarda tal cual se confirmó (snapshot,
+   *  ver LoyaltyPointsLedger.js). "Elaboró"/"Autoriza" YA NO viajan acá — el backend los resuelve
+   *  100% desde Configuración de Tuberos, nunca se aceptan del cliente. */
+  recibe?: string | null;
+}
+
+export interface LoyaltyPagoComisionesResult {
+  /** Null si el 2% redondeó a $0 (venta demasiado pequeña) — mismo criterio que ACUMULACION. */
+  movimientoPuntos: LoyaltyMovimiento | null;
+  movimientoEfectivo: LoyaltyMovimiento;
+  saldoPuntos: number;
+}
+
+/** Datos configurables del comprobante PDF (2026-12-03, pedido explícito del usuario) — vía
+ *  GlobalConfig sección 'lealtad' (ver loyalty-config.service.js). Siempre strings, nunca null:
+ *  '' significa "nunca configurado todavía" (D11 — nunca se inventa un default). `elabora`/
+ *  `autoriza` ya NO son overridables por operación (viven solo acá, resueltos server-side). */
+export interface LoyaltyComprobanteComisionesConfig {
+  rfc: string;
+  telefono: string;
+  fax: string;
+  correo: string;
+  recibeDefault: string;
+  elabora: string;
+  autoriza: string;
 }
 
 // ── PR7: Config UI (tier %, reasons CRUD, sucursal flags) ───────────────────

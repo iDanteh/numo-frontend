@@ -20,6 +20,9 @@ const TIPO_LABELS: Record<string, string> = {
   CANJE: 'Canje',
   AJUSTE: 'Ajuste',
   MIGRACION: 'Migración',
+  // Pago de comisiones (2026-12-03) — el leg de puntos (2%) sigue siendo AJUSTE (ver reason
+  // 'comision_puntos'); esta fila es la del 8% en efectivo, que no toca el saldo.
+  COMISION_EFECTIVO: 'Comisión en efectivo',
 };
 
 // Historial de cambios de catálogo (2026-11-06) — labels legibles para `accion`/campos de

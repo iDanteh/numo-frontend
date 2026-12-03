@@ -8,6 +8,8 @@ import {
   LoyaltyCrearTarjetaPayload, LoyaltyCrearTarjetaResult, LoyaltyEditarTarjetaPayload,
   LoyaltyCambiarNipResult, LoyaltyMovimientoListResult, LoyaltyTierHistoryEntry, LoyaltyCardAuditLog,
   LoyaltyAcumulacionPayload, LoyaltyCanjePayload, LoyaltyAjustePayload, LoyaltyMovimientoResult,
+  LoyaltyComisionesPreview, LoyaltyPagoComisionesPayload, LoyaltyPagoComisionesResult,
+  LoyaltyComprobanteComisionesConfig,
   LoyaltyPorcentajes, LoyaltyAdjustmentReason, LoyaltyAdjustmentReasonCategoria, LoyaltySucursal,
   LoyaltyGuardarPorcentajesPayload, LoyaltyConsultaCodigoMaxMesConfig,
   LoyaltySesionConsultaUsosMaxConfig, LoyaltyBackoffRegeneracionConfig,
@@ -147,6 +149,53 @@ export class LoyaltyService {
 
   registrarAjuste(id: string, payload: LoyaltyAjustePayload): Observable<LoyaltyMovimientoResult> {
     return this.api.post<LoyaltyMovimientoResult>(`/loyalty/cards/${id}/ajustes`, payload);
+  }
+
+  // ── Pago de comisiones (2026-12-03, loyalty:comisiones) ───────────────────
+  // Preview de solo lectura (no escribe nada) — divergencia deliberada del criterio de
+  // ACUMULACION/CANJE (que no muestran el monto antes de confirmar, ver movimiento-modal): esta
+  // pantalla sí necesita mostrar subtotal/total/montos ANTES de que el cajero confirme. El `id`
+  // de la tarjeta no afecta el cálculo (depende solo del Serie-Folio) pero viaja en la URL para
+  // que el permiso/idempotencia se validen en el mismo contexto que el POST de abajo.
+  previewComisiones(cardId: string, serieFolio: string): Observable<LoyaltyComisionesPreview> {
+    return this.api.get<LoyaltyComisionesPreview>(`/loyalty/cards/${cardId}/comisiones/preview`, { serieFolio });
+  }
+
+  registrarPagoComisiones(cardId: string, payload: LoyaltyPagoComisionesPayload): Observable<LoyaltyPagoComisionesResult> {
+    return this.api.post<LoyaltyPagoComisionesResult>(`/loyalty/cards/${cardId}/comisiones`, payload);
+  }
+
+  // Comprobante PDF (2026-12-03) — mismo criterio que obtenerFoto: api.downloadBlob → Blob →
+  // URL.createObjectURL en el componente. El de preview NUNCA escribe nada (ver
+  // generarComprobantePreview en el backend) — se abre en pestaña nueva, no se fuerza descarga, a
+  // propósito distinto del oficial (ver pago-comisiones-modal.component.ts#confirmar): así nunca se
+  // acumulan archivos descargados de operaciones que el cajero todavía no confirmó.
+  previewComprobantePago(
+    cardId: string, serieFolio: string,
+    agente: string | null, recibe: string | null,
+  ): Observable<Blob> {
+    return this.api.downloadBlob(`/loyalty/cards/${cardId}/comisiones/preview/comprobante`, {
+      serieFolio, agente, recibe,
+    });
+  }
+
+  /** `movimientoId` = id de la fila COMISION_EFECTIVO ya persistida (folio oficial, ver
+   *  registrarPagoComisiones) — nunca recalcula nada, arma el PDF desde esa fila. */
+  descargarComprobantePago(cardId: string, movimientoId: number): Observable<Blob> {
+    return this.api.downloadBlob(`/loyalty/cards/${cardId}/comisiones/${movimientoId}/comprobante`);
+  }
+
+  /** Config del comprobante de Pago de comisiones (2026-12-03) — RFC/teléfono/fax/correo, el
+   *  default de "Recibe" y los nombres de "Elaboró"/"Autoriza" (única fuente de verdad, ya no
+   *  overridables por operación). Mismo criterio que obtenerFotoFolderId/guardarFotoFolderId. */
+  obtenerComprobanteComisionesConfig(): Observable<LoyaltyComprobanteComisionesConfig> {
+    return this.api.get<LoyaltyComprobanteComisionesConfig>('/loyalty/config/comprobante-comisiones');
+  }
+
+  guardarComprobanteComisionesConfig(
+    valores: Partial<LoyaltyComprobanteComisionesConfig>,
+  ): Observable<LoyaltyComprobanteComisionesConfig> {
+    return this.api.put<LoyaltyComprobanteComisionesConfig>('/loyalty/config/comprobante-comisiones', valores);
   }
 
   // Lectura de la config vigente — la edición (PUT /config/porcentajes, loyalty:config)

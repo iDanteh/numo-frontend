@@ -1,0 +1,109 @@
+<app-modal title="Pago de comisiones" size="md" (close)="closed.emit()">
+
+  <!-- Paso 1: tarjeta/nombre — independiente del Serie-Folio, el cajero ya conoce ambos datos. -->
+  <div class="form-field">
+    <label class="form-label">Tarjeta o nombre del cliente</label>
+    <div class="pc-search" *ngIf="!selectedCard">
+      <input class="form-input" type="text" [(ngModel)]="cardSearch" placeholder="Teléfono o nombre…"
+             [disabled]="saving" (ngModelChange)="onCardSearchChange()" (focus)="onCardSearchFocus($event)">
+      <div class="pc-results" *ngIf="cardResultsPos && (cardSearching || cardResults.length)"
+           [style.top.px]="cardResultsPos.top" [style.left.px]="cardResultsPos.left"
+           [style.width.px]="cardResultsPos.width">
+        <div class="pc-result-loading" *ngIf="cardSearching">Buscando…</div>
+        <button type="button" class="pc-result" *ngFor="let c of cardResults" (click)="elegirCard(c)">
+          <strong>{{ c.nombre }}</strong>
+          <span>{{ c.telefono }} · {{ c.nivel }} · {{ c.saldoPuntos | number: '1.2-2' }} pts</span>
+        </button>
+      </div>
+    </div>
+    <div class="pc-selected" *ngIf="selectedCard">
+      <div>
+        <strong>{{ selectedCard.nombre }}</strong>
+        <span class="pc-selected-sub">{{ selectedCard.telefono }} · {{ selectedCard.nivel }}</span>
+      </div>
+      <button type="button" class="btn-ghost" [disabled]="saving" (click)="cambiarCard()">Cambiar</button>
+    </div>
+  </div>
+
+  <!-- Paso 2: Serie-Folio + preview — solo habilitado con tarjeta ya elegida. -->
+  <ng-container *ngIf="selectedCard">
+    <div class="form-field">
+      <label class="form-label">Serie-Folio de la venta</label>
+      <div class="pc-folio-row">
+        <input class="form-input" type="text" [(ngModel)]="serieFolio" [disabled]="previewing || saving"
+               placeholder="ej. A0-260605320" (keyup.enter)="consultar()">
+        <button type="button" class="btn btn-primary" [disabled]="previewing || saving" (click)="consultar()">
+          <div *ngIf="previewing" class="spinner spinner-sm"></div>
+          {{ previewing ? 'Consultando…' : 'Consultar' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="pc-preview" *ngIf="preview">
+      <div class="pc-preview-row">
+        <span>Subtotal (antes de impuesto)</span>
+        <strong>{{ preview.subtotal | currency: 'MXN' }}</strong>
+      </div>
+      <div class="pc-preview-row" *ngIf="preview.total != null">
+        <span>Total de la venta</span>
+        <strong>{{ preview.total | currency: 'MXN' }}</strong>
+      </div>
+      <div class="pc-preview-row pc-preview-row--bono">
+        <span>Bonificación a la tarjeta (2%)</span>
+        <strong>{{ preview.bonificacionPuntos | number: '1.2-2' }} pts</strong>
+      </div>
+      <div class="pc-preview-row pc-preview-row--efectivo">
+        <span>Efectivo a entregar al cliente (8%)</span>
+        <strong>{{ preview.efectivo | currency: 'MXN' }}</strong>
+      </div>
+    </div>
+
+    <!-- Agente (2026-12-03): input manual por ahora, el usuario confirmó explícitamente que todavía
+         no hay vendedor/agente asociado a un cliente en el sistema — se imprime tal cual en el
+         comprobante. Obligatorio para generar vista previa/confirmar (documento oficial). -->
+    <div class="form-field" *ngIf="preview">
+      <label class="form-label">Agente</label>
+      <input class="form-input" type="text" [(ngModel)]="agente" [disabled]="saving"
+             placeholder="Nombre del agente…">
+    </div>
+
+    <!-- "Recibe" (2026-12-03): precargado con el default configurado (Configuración de Tuberos →
+         Comprobante de Pago de comisiones), editable por operación. "Elaboró"/"Autoriza" YA NO se
+         capturan acá — viven únicamente en Configuración de Tuberos (resueltos server-side). -->
+    <div class="form-field" *ngIf="preview">
+      <label class="form-label">Recibe</label>
+      <input class="form-input" type="text" [(ngModel)]="recibe" [disabled]="saving"
+             placeholder="Nombre de quien recibe…">
+    </div>
+
+    <!-- Justificación: obligatoria SOLO para el leg de efectivo (el 2% es una bonificación normal,
+         no necesita texto propio) — único rastro de auditoría de un pago en efectivo que hoy no
+         tiene ningún otro mecanismo de conciliación en el sistema. -->
+    <div class="form-field" *ngIf="preview">
+      <label class="form-label">Justificación del pago en efectivo</label>
+      <textarea class="form-input" rows="3" [(ngModel)]="justificacionEfectivo" [disabled]="saving"
+                placeholder="Explica el motivo del pago en efectivo (mínimo 5 caracteres)…"></textarea>
+    </div>
+
+    <!-- Vista previa del comprobante (solo lectura, nunca escribe nada — ver verComprobante()):
+         se abre en pestaña nueva. Al confirmar el pago se descarga automáticamente el oficial. -->
+    <div class="form-field" *ngIf="preview">
+      <button type="button" class="btn-ghost"
+              [disabled]="previewingComprobante || saving || !agente.trim()"
+              (click)="verComprobante()">
+        <div *ngIf="previewingComprobante" class="spinner spinner-sm"></div>
+        {{ previewingComprobante ? 'Generando…' : 'Vista previa del comprobante' }}
+      </button>
+    </div>
+  </ng-container>
+
+  <p *ngIf="error" class="form-error">{{ error }}</p>
+
+  <div modal-footer>
+    <button type="button" class="btn-ghost" [disabled]="saving" (click)="closed.emit()">Cancelar</button>
+    <button type="button" class="btn btn-primary" [disabled]="saving || !preview" (click)="confirmar()">
+      <div *ngIf="saving" class="spinner spinner-sm"></div>
+      {{ saving ? 'Guardando…' : 'Confirmar pago' }}
+    </button>
+  </div>
+</app-modal>

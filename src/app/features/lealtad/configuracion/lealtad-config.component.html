@@ -564,6 +564,68 @@
     <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'fotoFolderId'">✓ Guardado</span>
   </section>
 
+  <section class="lc-section">
+    <div class="lc-section-head">
+      <div>
+        <h3 class="lc-section-title">Comprobante de Pago de comisiones</h3>
+        <p class="lc-section-desc">
+          RFC, teléfono, fax y correo que se imprimen en el encabezado del comprobante PDF, más el
+          nombre por default de quién recibe, elabora y autoriza (cada operación puede editarlos antes
+          de confirmar el pago — esto solo precarga el valor inicial).
+        </p>
+      </div>
+    </div>
+
+    <p *ngIf="comprobanteComisionesLoading" class="lc-loading">Cargando…</p>
+
+    <ng-container *ngIf="!comprobanteComisionesLoading">
+      <div class="lc-field">
+        <label class="cfg-form-label">RFC</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.rfc"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Teléfono</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.telefono"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Fax</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.fax"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Correo</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.correo"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Recibe (default)</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.recibeDefault"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar — usa el nombre de la tarjeta">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Elaboró</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.elabora"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Autoriza</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.autoriza"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+    </ng-container>
+
+    <p *ngIf="comprobanteComisionesError" class="lc-error">{{ comprobanteComisionesError }}</p>
+
+    <button type="button" class="cfg-btn cfg-btn--primary"
+            [disabled]="comprobanteComisionesSaving || comprobanteComisionesLoading"
+            (click)="guardarComprobanteComisiones()">
+      {{ comprobanteComisionesSaving ? 'Guardando…' : 'Guardar' }}
+    </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'comprobanteComisiones'">✓ Guardado</span>
+  </section>
+
   <!-- ══ Motivos de ajuste / Catálogo de bonificaciones (split 2026-11-03) ═══════
        Mismo catálogo físico (loyalty_adjustment_reasons), separado en dos secciones por
        `categoria` — cada una fija la suya al crear (el usuario nunca la elige en el formulario).
