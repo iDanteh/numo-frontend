@@ -13,6 +13,9 @@
         </svg>
         Reportes
       </button>
+      <button *ngIf="canComisiones()" type="button" class="btn-ghost" (click)="abrirPagoComisionesModal()">
+        Pago de comisiones
+      </button>
       <button *ngIf="canCrear()" type="button" class="btn btn-primary" (click)="abrirCreateModal()">
         + Nueva tarjeta
       </button>
@@ -133,6 +136,12 @@
     (created)="onTarjetaCreada($event)"
     (closed)="cerrarCreateModal()">
   </app-tarjeta-create-modal>
+
+  <app-pago-comisiones-modal
+    *ngIf="showPagoComisionesModal"
+    (registered)="onPagoComisionesRegistrado($event)"
+    (closed)="cerrarPagoComisionesModal()">
+  </app-pago-comisiones-modal>
 
   <div *ngIf="showReportesPanel" class="report-sidebar-backdrop" (click)="showReportesPanel = false"></div>
   <app-lealtad-reportes-panel

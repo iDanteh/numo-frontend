@@ -6,6 +6,7 @@ import {
   LoyaltyActualizarSucursalPayload,
   LoyaltyPromotion, LoyaltyKoreConcepto, LoyaltyKoreFormaPago, LoyaltyKoreNivel,
   LoyaltyGuardarOtpWhatsappPayload, LoyaltyBackoffRegeneracionConfig,
+  LoyaltyComprobanteComisionesConfig,
 } from '../../../core/services/loyalty.service';
 import { SocketService } from '../../../core/services/socket.service';
 import { ConfigAuditLog } from '../../../core/models/config.model';
@@ -329,6 +330,19 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   fotoFolderIdSaving = false;
   fotoFolderIdError = '';
 
+  // ── Comprobante de Pago de comisiones (2026-12-03, pedido explícito del usuario) ──────────────
+  // RFC/teléfono/fax/correo de la empresa + defaults de los 3 firmantes impresos en el PDF (ver
+  // pago-comisiones-modal.component.ts). Caché de GlobalConfig por-proceso (ver
+  // global-config.service.js): en este ambiente clusterizado (CLUSTER_WORKERS), un cambio guardado
+  // acá puede tardar en reflejarse en otros workers hasta que reinicien — deuda ya conocida y
+  // aceptada en el resto de Configuraciones Globales, no se resuelve en esta pantalla.
+  comprobanteComisiones: LoyaltyComprobanteComisionesConfig = {
+    rfc: '', telefono: '', fax: '', correo: '', recibeDefault: '', elabora: '', autoriza: '',
+  };
+  comprobanteComisionesLoading = false;
+  comprobanteComisionesSaving = false;
+  comprobanteComisionesError = '';
+
   // ── Catálogo de motivos (split 2026-11-03, pedido explícito del usuario) ──
   // Dos secciones separadas sobre el mismo catálogo físico — ver ReasonCatalogoSeccion arriba.
   readonly motivosAjuste: ReasonCatalogoSeccion;
@@ -423,6 +437,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.cargarOtpWhatsapp();
     this.cargarEspecialidades();
     this.cargarFotoFolderId();
+    this.cargarComprobanteComisiones();
     this.motivosAjuste.cargar();
     this.catalogoBonificaciones.cargar();
     this.cargarSucursales();
@@ -921,6 +936,44 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.fotoFolderIdSaving = false;
         this.fotoFolderIdError = err?.error?.error || 'No se pudo guardar la configuración de Drive.';
+      },
+    });
+  }
+
+  // ── Comprobante de Pago de comisiones ────────────────────────────────────
+
+  private cargarComprobanteComisiones(): void {
+    this.comprobanteComisionesLoading = true;
+    this.loyalty.obtenerComprobanteComisionesConfig().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => { this.comprobanteComisiones = cfg; this.comprobanteComisionesLoading = false; },
+      error: (err) => {
+        this.comprobanteComisionesLoading = false;
+        this.comprobanteComisionesError = err?.error?.error || 'No se pudo cargar la configuración del comprobante.';
+      },
+    });
+  }
+
+  guardarComprobanteComisiones(): void {
+    if (this.comprobanteComisionesSaving) return;
+    this.comprobanteComisionesError = '';
+    this.comprobanteComisionesSaving = true;
+    const valores: LoyaltyComprobanteComisionesConfig = {
+      rfc:             this.comprobanteComisiones.rfc.trim(),
+      telefono:        this.comprobanteComisiones.telefono.trim(),
+      fax:             this.comprobanteComisiones.fax.trim(),
+      correo:          this.comprobanteComisiones.correo.trim(),
+      recibeDefault:   this.comprobanteComisiones.recibeDefault.trim(),
+      elabora:         this.comprobanteComisiones.elabora.trim(),
+      autoriza:        this.comprobanteComisiones.autoriza.trim(),
+    };
+    this.loyalty.guardarComprobanteComisionesConfig(valores).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => {
+        this.comprobanteComisiones = cfg; this.comprobanteComisionesSaving = false;
+        this.mostrarGuardadoConfig('comprobanteComisiones');
+      },
+      error: (err) => {
+        this.comprobanteComisionesSaving = false;
+        this.comprobanteComisionesError = err?.error?.error || 'No se pudo guardar la configuración del comprobante.';
       },
     });
   }

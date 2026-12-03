@@ -4,7 +4,7 @@ import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
 import {
   LoyaltyService, LoyaltyCard, LoyaltyKoreNivel, LoyaltyCrearTarjetaResult,
-  LoyaltyCardSortColumn, LoyaltySortDir, LoyaltyCardOrigen,
+  LoyaltyCardSortColumn, LoyaltySortDir, LoyaltyCardOrigen, LoyaltyPagoComisionesResult,
 } from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SocketService } from '../../../core/services/socket.service';
@@ -52,6 +52,9 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
   readonly limit = 20;
 
   showCreateModal = false;
+  // "Pago de comisiones" (2026-12-03, loyalty:comisiones) — botón propio en esta lista, no
+  // por-fila: el cajero ya trae tarjeta Y Serie-Folio, el modal busca ambos por separado.
+  showPagoComisionesModal = false;
 
   // Panel de Reportes (2026-10-29) — sidebar propio (app-lealtad-reportes-panel), mismo patrón
   // showReportPanel/report-sidebar-backdrop que banks.component.ts.
@@ -92,6 +95,10 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
 
   canCrear(): boolean {
     return this.auth.hasPermission('loyalty:tarjetas:crear');
+  }
+
+  canComisiones(): boolean {
+    return this.auth.hasPermission('loyalty:comisiones');
   }
 
   // Mismo literal que el actor sintético de loyalty-kore-cliente.service.js (backend) — única
@@ -232,6 +239,19 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
 
   onTarjetaCreada(result: LoyaltyCrearTarjetaResult): void {
     this.showCreateModal = false;
+    this.cargar();
+  }
+
+  abrirPagoComisionesModal(): void {
+    this.showPagoComisionesModal = true;
+  }
+
+  cerrarPagoComisionesModal(): void {
+    this.showPagoComisionesModal = false;
+  }
+
+  onPagoComisionesRegistrado(result: LoyaltyPagoComisionesResult): void {
+    this.showPagoComisionesModal = false;
     this.cargar();
   }
 }
