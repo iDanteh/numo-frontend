@@ -421,7 +421,6 @@ export interface LoyaltyComprobanteComisionesConfig {
   telefono: string;
   fax: string;
   correo: string;
-  recibeDefault: string;
   elabora: string;
   autoriza: string;
 }

@@ -331,13 +331,15 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   fotoFolderIdError = '';
 
   // ── Comprobante de Pago de comisiones (2026-12-03, pedido explícito del usuario) ──────────────
-  // RFC/teléfono/fax/correo de la empresa + defaults de los 3 firmantes impresos en el PDF (ver
-  // pago-comisiones-modal.component.ts). Caché de GlobalConfig por-proceso (ver
+  // RFC/teléfono/fax/correo de la empresa + nombres de Elaboró/Autoriza impresos en el PDF (ver
+  // pago-comisiones-modal.component.ts). NO hay "Recibe" acá (2026-12-04, pedido explícito del
+  // usuario: lo sacamos — ese campo no tiene sentido como default de empresa, el modal lo bloquea
+  // siempre al nombre real del cliente). Caché de GlobalConfig por-proceso (ver
   // global-config.service.js): en este ambiente clusterizado (CLUSTER_WORKERS), un cambio guardado
   // acá puede tardar en reflejarse en otros workers hasta que reinicien — deuda ya conocida y
   // aceptada en el resto de Configuraciones Globales, no se resuelve en esta pantalla.
   comprobanteComisiones: LoyaltyComprobanteComisionesConfig = {
-    rfc: '', telefono: '', fax: '', correo: '', recibeDefault: '', elabora: '', autoriza: '',
+    rfc: '', telefono: '', fax: '', correo: '', elabora: '', autoriza: '',
   };
   comprobanteComisionesLoading = false;
   comprobanteComisionesSaving = false;
@@ -962,7 +964,6 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
       telefono:        this.comprobanteComisiones.telefono.trim(),
       fax:             this.comprobanteComisiones.fax.trim(),
       correo:          this.comprobanteComisiones.correo.trim(),
-      recibeDefault:   this.comprobanteComisiones.recibeDefault.trim(),
       elabora:         this.comprobanteComisiones.elabora.trim(),
       autoriza:        this.comprobanteComisiones.autoriza.trim(),
     };
