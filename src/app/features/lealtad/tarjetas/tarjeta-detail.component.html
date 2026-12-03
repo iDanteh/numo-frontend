@@ -132,6 +132,7 @@
       </div>
 
       <p *ngIf="errorExportarMovimientos" class="form-error">{{ errorExportarMovimientos }}</p>
+      <p *ngIf="errorReimprimirComprobante" class="form-error">{{ errorReimprimirComprobante }}</p>
     </div>
 
     <div class="td-right">
@@ -215,6 +216,22 @@
                             <div><dt>Motivo</dt><dd>{{ nombreReason(m.reasonId) }}</dd></div>
                             <div *ngIf="m.reason"><dt>Categoría</dt><dd>{{ m.reason.categoria === 'bonificacion' ? 'Bonificación' : 'Ajuste' }}</dd></div>
                             <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
+                          </ng-container>
+                          <!-- Pago de comisiones, leg de efectivo (2026-12-04) — reimprimir reusa el
+                               mismo endpoint del comprobante OFICIAL (lee la fila ya persistida, no
+                               recalcula nada), así que es seguro repetirlo cuantas veces haga falta
+                               si la descarga automática del momento de confirmar falló. -->
+                          <ng-container *ngIf="m.tipo === 'COMISION_EFECTIVO'">
+                            <div><dt>Folio</dt><dd>{{ m.folioComprobante != null ? (m.folioComprobante | number: '4.0-0') : '—' }}</dd></div>
+                            <div><dt>Efectivo entregado</dt><dd>{{ m.montoAsociado | currency: 'MXN' }}</dd></div>
+                            <div *ngIf="m.agente"><dt>Agente</dt><dd>{{ m.agente }}</dd></div>
+                            <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
+                            <div class="td-mov-detalle-wide" *ngIf="canComisiones()">
+                              <button type="button" class="btn-ghost" [disabled]="reimprimiendoComprobanteId === m.id"
+                                      (click)="reimprimirComprobante(m); $event.stopPropagation()">
+                                {{ reimprimiendoComprobanteId === m.id ? 'Generando…' : 'Reimprimir comprobante' }}
+                              </button>
+                            </div>
                           </ng-container>
                           <div><dt>Origen</dt><dd>{{ m.origen }}</dd></div>
                           <div><dt>Registrado por</dt><dd>{{ m.usuarioNombre || '—' }}</dd></div>
