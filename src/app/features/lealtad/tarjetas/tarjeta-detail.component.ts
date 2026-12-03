@@ -498,6 +498,38 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   // endpoint propio: es la misma fuente de datos, solo sin cortar por página).
   private static readonly EXPORT_MOV_LIMIT = 10000;
 
+  // Reimpresión de comprobante de "Pago de comisiones" (2026-12-04, pedido explícito del usuario:
+  // la descarga automática al confirmar puede fallar — red, bloqueo del navegador, lo que sea — y
+  // hasta ahora no había forma de recuperar el PDF sin volver a tocar la base de datos, porque la
+  // operación YA está aplicada (folio real ya emitido). Reusa el mismo endpoint/servicio que el
+  // confirmar() del modal (GET .../comisiones/:movimientoId/comprobante) — no recalcula nada, lee
+  // la fila COMISION_EFECTIVO ya persistida, así que es seguro reimprimir cuantas veces haga falta.
+  reimprimiendoComprobanteId: number | null = null;
+  errorReimprimirComprobante = '';
+
+  canComisiones(): boolean { return this.auth.hasPermission('loyalty:comisiones'); }
+
+  reimprimirComprobante(m: LoyaltyMovimiento): void {
+    if (this.reimprimiendoComprobanteId != null) return;
+    this.errorReimprimirComprobante = '';
+    this.reimprimiendoComprobanteId = m.id;
+    this.loyalty.descargarComprobantePago(this.id, m.id).subscribe({
+      next: (blob) => {
+        this.reimprimiendoComprobanteId = null;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pago-comision-${m.id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err) => {
+        this.reimprimiendoComprobanteId = null;
+        this.errorReimprimirComprobante = err?.error?.error || 'No se pudo generar el comprobante.';
+      },
+    });
+  }
+
   exportarMovimientosExcel(): void {
     if (!this.card || this.exportandoMovimientos) return;
     this.exportandoMovimientos = true;

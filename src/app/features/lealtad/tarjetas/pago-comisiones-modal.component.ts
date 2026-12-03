@@ -202,24 +202,13 @@ export class PagoComisionesModalComponent implements OnDestroy {
     }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (result) => {
         this.saving = false;
-        // Descarga automática del comprobante OFICIAL (folio real = id de movimientoEfectivo, ver
-        // registrarPagoComisiones en el backend) — solo acá, nunca antes de confirmar: es la razón
-        // completa de separar preview/oficial (evitar tickets huérfanos de operaciones sin cerrar).
-        this.loyalty.descargarComprobantePago(cardId, result.movimientoEfectivo.id)
-          .pipe(takeUntil(this.destroy$)).subscribe({
-            next: (blob) => {
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `pago-comision-${result.movimientoEfectivo.id}.pdf`;
-              a.click();
-              URL.revokeObjectURL(url);
-            },
-            // El pago YA quedó registrado (es lo que importa) — si la descarga del comprobante
-            // falla (red, etc.), no revertimos ni bloqueamos el cierre del modal; el comprobante
-            // sigue disponible después desde el historial de movimientos de la tarjeta.
-            error: () => {},
-          });
+        // La descarga del comprobante oficial se dispara desde el PADRE (tarjetas-list), no acá
+        // (2026-12-04, bug real encontrado: este modal se destruye sincrónicamente apenas el padre
+        // recibe `registered` — *ngIf="showPagoComisionesModal" pasa a false en la misma pila de
+        // llamadas — y `takeUntil(this.destroy$)` cancelaba la descarga ANTES de que la respuesta
+        // llegara, el 100% de las veces, no de forma intermitente. El pago ya quedó registrado de
+        // cualquier forma; si la descarga llegara a fallar ahora, queda el botón "Reimprimir
+        // comprobante" en el historial de movimientos de la tarjeta, ver tarjeta-detail.component).
         this.registered.emit(result);
       },
       error: (err) => {
