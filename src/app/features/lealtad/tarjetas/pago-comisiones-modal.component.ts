@@ -54,13 +54,11 @@ export class PagoComisionesModalComponent implements OnDestroy {
   // Input manual (2026-12-03, el usuario confirmó explícitamente: por ahora no hay vendedor/agente
   // asociado a un cliente en el sistema) — se imprime tal cual en el comprobante.
   agente = '';
-  // "Recibe" (2026-12-03, pedido explícito del usuario) — precargado con el default configurado
-  // (Configuración de Tuberos) o, si no hay default, con el nombre de la tarjeta; editable, y se
-  // guarda tal cual se confirmó (snapshot, ver registrarPagoComisiones en el backend).
-  // "Elaboró"/"Autoriza" YA NO viven acá — el backend los resuelve 100% desde Configuración de
-  // Tuberos al confirmar/previsualizar, el modal ni siquiera los manda.
+  // "Recibe" (2026-12-04, BLOQUEADO a pedido del usuario) — siempre el nombre de la tarjeta
+  // elegida (ver elegirCard()), nunca editable; se sigue guardando tal cual al confirmar (snapshot,
+  // ver registrarPagoComisiones en el backend). "Elaboró"/"Autoriza" tampoco viven acá — el backend
+  // los resuelve 100% desde Configuración de Tuberos al confirmar/previsualizar.
   recibe = '';
-  private recibeDefault = '';
   justificacionEfectivo = '';
   saving = false;
 
@@ -91,13 +89,6 @@ export class PagoComisionesModalComponent implements OnDestroy {
       error: () => { this.cardResults = []; this.cardSearching = false; },
     });
 
-    // Default de "Recibe" (2026-12-03) — se carga una sola vez al abrir el modal; si falla (ej.
-    // nunca se configuró), el campo simplemente queda vacío/con el fallback a card.nombre en
-    // elegirCard() — nunca bloquea la apertura del modal.
-    this.loyalty.obtenerComprobanteComisionesConfig().pipe(takeUntil(this.destroy$)).subscribe({
-      next: (cfg) => { this.recibeDefault = cfg.recibeDefault; },
-      error: () => {},
-    });
   }
 
   ngOnDestroy(): void {
@@ -122,9 +113,11 @@ export class PagoComisionesModalComponent implements OnDestroy {
     this.selectedCard = card;
     this.cardResults = [];
     this.cardSearch = `${card.nombre} — ${card.telefono}`;
-    // `recibe`: default configurado si existe, si no el nombre de la tarjeta (comportamiento
-    // histórico antes de que este campo fuera editable) — ver docstring arriba.
-    this.recibe = this.recibeDefault || card.nombre;
+    // `recibe` (2026-12-04, BLOQUEADO a pedido del usuario): siempre el nombre real de la tarjeta
+    // elegida — "quien recibe" es el cliente de esta operación puntual, nunca un default genérico
+    // de configuración (eso sí tiene sentido para "Elaboró"/"Autoriza", que son roles fijos de la
+    // empresa, pero no para este campo). El input queda `disabled` en el template.
+    this.recibe = card.nombre;
   }
 
   cambiarCard(): void {

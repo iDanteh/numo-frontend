@@ -58,22 +58,25 @@
       </div>
     </div>
 
-    <!-- Agente (2026-12-03): input manual por ahora, el usuario confirmó explícitamente que todavía
-         no hay vendedor/agente asociado a un cliente en el sistema — se imprime tal cual en el
-         comprobante. Obligatorio para generar vista previa/confirmar (documento oficial). -->
-    <div class="form-field" *ngIf="preview">
-      <label class="form-label">Agente</label>
-      <input class="form-input" type="text" [(ngModel)]="agente" [disabled]="saving"
-             placeholder="Nombre del agente…">
-    </div>
-
-    <!-- "Recibe" (2026-12-03): precargado con el default configurado (Configuración de Tuberos →
-         Comprobante de Pago de comisiones), editable por operación. "Elaboró"/"Autoriza" YA NO se
-         capturan acá — viven únicamente en Configuración de Tuberos (resueltos server-side). -->
-    <div class="form-field" *ngIf="preview">
-      <label class="form-label">Recibe</label>
-      <input class="form-input" type="text" [(ngModel)]="recibe" [disabled]="saving"
-             placeholder="Nombre de quien recibe…">
+    <!-- Agente/Recibe (2026-12-04, mismo nivel horizontal a pedido del usuario):
+         - Agente: input manual, el usuario confirmó explícitamente que todavía no hay
+           vendedor/agente asociado a un cliente en el sistema — se imprime tal cual en el
+           comprobante. Obligatorio para generar vista previa/confirmar (documento oficial).
+         - Recibe: BLOQUEADO (a pedido del usuario) — siempre el nombre real de la tarjeta elegida,
+           nunca editable ni pisado por ningún default de configuración (ver elegirCard() en el
+           componente: antes podía venir de `recibeDefault`, lo cual no tenía sentido para este
+           campo — "quien recibe" es el cliente de la operación, no un nombre genérico de empresa).
+           "Elaboró"/"Autoriza" siguen sin vivir acá — solo en Configuración de Tuberos. -->
+    <div class="form-grid-2" *ngIf="preview">
+      <div class="form-field">
+        <label class="form-label">Agente</label>
+        <input class="form-input" type="text" [(ngModel)]="agente" [disabled]="saving"
+               placeholder="Nombre del agente…">
+      </div>
+      <div class="form-field">
+        <label class="form-label">Recibe</label>
+        <input class="form-input" type="text" [(ngModel)]="recibe" disabled>
+      </div>
     </div>
 
     <!-- Justificación: obligatoria SOLO para el leg de efectivo (el 2% es una bonificación normal,
