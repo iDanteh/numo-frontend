@@ -102,6 +102,10 @@ export interface LoyaltyMovimiento {
    *  `pago_comisiones_folio_seq` arrancando en 1; null en el resto de los tipos. Se muestra
    *  zero-padded a 4 dígitos ("0001"...) en el comprobante y en el export de Reportes. */
   folioComprobante?: number | null;
+  /** Puntos de la fila hermana ":COMISION_PUNTOS" (2026-12-04) — solo COMISION_EFECTIVO, resuelto
+   *  por el backend en listarMovimientos (nunca persistido en esta fila); 0 si el 2% redondeó a
+   *  $0 y se omitió al confirmar. Ver loyalty-ledger.service.js#_resolverPuntosComisionPorLote. */
+  puntosComisionAbonados?: number;
   /** Firmantes del comprobante de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO,
    *  snapshot al confirmar (ver LoyaltyPointsLedger.js); null en el resto de los tipos. */
   agente?: string | null;
