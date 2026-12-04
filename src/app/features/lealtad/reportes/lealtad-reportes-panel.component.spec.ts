@@ -107,16 +107,19 @@ describe('LealtadReportesPanelComponent', () => {
   });
 
   describe('Chips — Movimientos', () => {
-    it('toggleMovTipo(): quita/agrega un tipo del multi-select (default: los 4 seleccionados)', () => {
-      expect(comp.movTipos).toEqual(['ACUMULACION', 'CANJE', 'AJUSTE', 'MIGRACION']);
+    // 5 tipos por default (2026-12-03: COMISION_EFECTIVO se sumó a MOV_TIPOS, ver
+    // lealtad-reportes-panel.component.ts) = sin filtro real (exportarExcel() no manda `tipo`
+    // cuando están los 5 seleccionados, ver describe('exportarExcel() — Movimientos')).
+    it('toggleMovTipo(): quita/agrega un tipo del multi-select (default: los 5 seleccionados)', () => {
+      expect(comp.movTipos).toEqual(['ACUMULACION', 'CANJE', 'AJUSTE', 'MIGRACION', 'COMISION_EFECTIVO']);
       comp.toggleMovTipo('CANJE');
-      expect(comp.movTipos).toEqual(['ACUMULACION', 'AJUSTE', 'MIGRACION']);
+      expect(comp.movTipos).toEqual(['ACUMULACION', 'AJUSTE', 'MIGRACION', 'COMISION_EFECTIVO']);
       comp.toggleMovTipo('CANJE');
       expect(comp.movTipos).toContain('CANJE');
     });
 
     it('showMotivo: true solo cuando AJUSTE está entre los tipos seleccionados', () => {
-      expect(comp.showMotivo).toBe(true); // default: los 4 tipos
+      expect(comp.showMotivo).toBe(true); // default: los 5 tipos
       comp.toggleMovTipo('AJUSTE');
       expect(comp.showMotivo).toBe(false);
       comp.toggleMovTipo('AJUSTE');
@@ -191,7 +194,7 @@ describe('LealtadReportesPanelComponent', () => {
     it('arma los filtros reales y llama a exportarMovimientos()', () => {
       comp.movFechaInicio = '2026-01-01';
       comp.movFechaFin = '2026-01-31';
-      comp.toggleMovTipo('CANJE'); // deja ACUMULACION, AJUSTE, MIGRACION
+      comp.toggleMovTipo('CANJE'); // deja ACUMULACION, AJUSTE, MIGRACION, COMISION_EFECTIVO
       comp.selectMovNivel('Plata');
       comp.selectMovOrigen('kore');
       comp.movReasonId = 1;
@@ -205,7 +208,7 @@ describe('LealtadReportesPanelComponent', () => {
       expect(loyalty.exportarMovimientos).toHaveBeenCalledWith({
         fechaInicio: '2026-01-01',
         fechaFin: '2026-01-31',
-        tipo: 'ACUMULACION,AJUSTE,MIGRACION',
+        tipo: 'ACUMULACION,AJUSTE,MIGRACION,COMISION_EFECTIVO',
         nivelAplicado: 'Plata',
         origen: 'kore',
         reasonId: 1,

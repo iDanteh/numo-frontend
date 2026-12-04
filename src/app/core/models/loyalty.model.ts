@@ -318,6 +318,10 @@ export interface LoyaltyLedgerExportRow {
   /** Folio propio y dedicado de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO, ver
    *  el mismo campo en LoyaltyMovimiento. */
   folioComprobante?: number | null;
+  /** Puntos de la fila hermana ":COMISION_PUNTOS" (2026-12-04) — solo COMISION_EFECTIVO, mismo
+   *  campo/criterio que LoyaltyMovimiento#puntosComisionAbonados, resuelto acá por
+   *  listarMovimientosGlobal (ver _resolverPuntosComisionGlobalPorLote en el backend). */
+  puntosComisionAbonados?: number;
 }
 
 export interface LoyaltyLedgerExportResult {
