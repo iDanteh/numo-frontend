@@ -213,7 +213,11 @@
                             <div><dt>Sucursal</dt><dd>{{ nombreSucursal(m.centroCostoId) }}</dd></div>
                           </ng-container>
                           <ng-container *ngIf="m.tipo === 'AJUSTE'">
-                            <div><dt>Motivo</dt><dd>{{ nombreReason(m.reasonId) }}</dd></div>
+                            <!-- Sin reasonId (2026-12-04, reportado por el usuario): las reversiones/retiros
+                                 automáticos (Kore) nunca tienen un motivo de catálogo — se omite la fila
+                                 "Motivo" en vez de mostrar un "—" confuso, la "Justificación" de abajo ya
+                                 trae la explicación real (serieFolio, idAbono, tipoRetiro, etc). -->
+                            <div *ngIf="m.reasonId != null"><dt>Motivo</dt><dd>{{ nombreReason(m.reasonId) }}</dd></div>
                             <div *ngIf="m.reason"><dt>Categoría</dt><dd>{{ m.reason.categoria === 'bonificacion' ? 'Bonificación' : 'Ajuste' }}</dd></div>
                             <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
                           </ng-container>
@@ -223,6 +227,11 @@
                                si la descarga automática del momento de confirmar falló. -->
                           <ng-container *ngIf="m.tipo === 'COMISION_EFECTIVO'">
                             <div><dt>Folio</dt><dd>{{ m.folioComprobante != null ? (m.folioComprobante | number: '4.0-0') : '—' }}</dd></div>
+                            <!-- Puntos del 2% (2026-12-04, reportado por el usuario): viven en la fila
+                                 hermana ":COMISION_PUNTOS", nunca en esta — el backend ya la resuelve en
+                                 listarMovimientos (loyalty-ledger.service.js#_resolverPuntosComisionPorLote)
+                                 y la adjunta acá para no obligar a buscarla aparte en el historial. -->
+                            <div><dt>Puntos abonados (2%)</dt><dd>{{ m.puntosComisionAbonados | number: '1.2-2' }}</dd></div>
                             <div><dt>Efectivo entregado</dt><dd>{{ m.montoAsociado | currency: 'MXN' }}</dd></div>
                             <div *ngIf="m.agente"><dt>Agente</dt><dd>{{ m.agente }}</dd></div>
                             <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
