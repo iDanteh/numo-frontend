@@ -48,6 +48,8 @@ const CAMPO_LABELS: Record<string, string> = {
   tarjetaLegada: 'Tarjeta legada',
   koreClienteId: 'Cliente Kore',
   koreMonedero: 'Monedero Kore',
+  vendedorId: 'Vendedor (id)',
+  vendedorNombre: 'Vendedor',
   emailContacto: 'Correo de contacto',
   folioComprobante: 'Folio comprobante',
   numeroReimpresion: 'Número de reimpresión',

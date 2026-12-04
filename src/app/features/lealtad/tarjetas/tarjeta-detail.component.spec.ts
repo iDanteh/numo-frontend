@@ -681,6 +681,13 @@ describe('TarjetaDetailComponent (lógica directa)', () => {
     expect(comp.campoLabel('numeroReimpresion')).toBe('Número de reimpresión');
   });
 
+  // Vendedor (2026-12-04, pedido explícito del usuario) — el historial de auditoría usa el diff
+  // genérico de webhook_kore_actualizacion, así que estas claves crudas empiezan a aparecer ahí.
+  it('campoLabel(): mapean vendedorId/vendedorNombre', () => {
+    expect(comp.campoLabel('vendedorId')).toBe('Vendedor (id)');
+    expect(comp.campoLabel('vendedorNombre')).toBe('Vendedor');
+  });
+
   // Mismo zero-padding a 4 dígitos que el resto de la UI del comprobante (historial de
   // movimientos, Excel) — folioComprobante llega como número crudo desde el backend.
   it('valorCambioFormateado(): folioComprobante se muestra zero-padded a 4 dígitos', () => {
