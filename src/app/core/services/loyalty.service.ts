@@ -180,9 +180,18 @@ export class LoyaltyService {
   }
 
   /** `movimientoId` = id de la fila COMISION_EFECTIVO ya persistida (folio oficial, ver
-   *  registrarPagoComisiones) — nunca recalcula nada, arma el PDF desde esa fila. */
+   *  registrarPagoComisiones) — nunca recalcula nada, arma el PDF desde esa fila. Usado SOLO por
+   *  la descarga automática al confirmar el pago (nunca deja auditoría — ver reimprimirComprobantePago). */
   descargarComprobantePago(cardId: string, movimientoId: number): Observable<Blob> {
     return this.api.downloadBlob(`/loyalty/cards/${cardId}/comisiones/${movimientoId}/comprobante`);
+  }
+
+  /** Reimpresión MANUAL del comprobante (2026-12-04, botón "Reimprimir comprobante" del historial)
+   *  — ruta propia, distinta de la de arriba: esta SÍ deja auditoría (quién/cuándo + contador,
+   *  visible solo en "Historial de cambios"), por eso POST y no GET. Mismo PDF, mismo endpoint de
+   *  solo lectura de la fila ya persistida por debajo. */
+  reimprimirComprobantePago(cardId: string, movimientoId: number): Observable<Blob> {
+    return this.api.downloadBlobPost(`/loyalty/cards/${cardId}/comisiones/${movimientoId}/comprobante/reimprimir`, {});
   }
 
   /** Config del comprobante de Pago de comisiones (2026-12-03) — RFC/teléfono/fax/correo, el

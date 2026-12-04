@@ -236,9 +236,21 @@
                             <div *ngIf="m.agente"><dt>Agente</dt><dd>{{ m.agente }}</dd></div>
                             <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
                             <div class="td-mov-detalle-wide" *ngIf="canComisiones()">
-                              <button type="button" class="btn-ghost" [disabled]="reimprimiendoComprobanteId === m.id"
-                                      (click)="reimprimirComprobante(m); $event.stopPropagation()">
-                                {{ reimprimiendoComprobanteId === m.id ? 'Generando…' : 'Reimprimir comprobante' }}
+                              <!-- Ícono, sin leyenda (2026-12-04, pedido explícito del usuario) — mismo
+                                   criterio que los botones icon-only de lealtad-config.component.html
+                                   (.lc-history-btn): aria-label + title cargan el texto accesible/tooltip,
+                                   el conteo de reimpresiones y quién las hizo viven SOLO en "Historial de
+                                   cambios" (auditoría), nunca acá. -->
+                              <button type="button" class="btn-ghost td-reimprimir-btn" [disabled]="reimprimiendoComprobanteId === m.id"
+                                      (click)="reimprimirComprobante(m); $event.stopPropagation()"
+                                      [attr.aria-label]="reimprimiendoComprobanteId === m.id ? 'Generando comprobante…' : 'Reimprimir comprobante'"
+                                      [attr.title]="reimprimiendoComprobanteId === m.id ? 'Generando…' : 'Reimprimir comprobante'">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <path d="M6 9V2h12v7"/>
+                                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                                  <rect x="6" y="14" width="12" height="8"/>
+                                </svg>
                               </button>
                             </div>
                           </ng-container>
