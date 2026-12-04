@@ -36,6 +36,9 @@ const ACCION_LABELS: Record<string, string> = {
   // Historial de email de contacto (2026-11-09) — el propio cliente lo deja/actualiza desde la
   // consulta pública (ver guardarEmailConsulta en loyalty-recovery.service.js), nunca staff.
   actualizacion_email_publico: 'Actualización de correo (consulta pública)',
+  // Reimpresión de comprobante de Pago de comisiones (2026-12-04, pedido explícito del usuario) —
+  // visible SOLO acá (nunca en el historial de movimientos), ver registrarReimpresionComprobante.
+  reimpresion_comprobante: 'Reimpresión de comprobante',
 };
 
 const CAMPO_LABELS: Record<string, string> = {
@@ -46,6 +49,8 @@ const CAMPO_LABELS: Record<string, string> = {
   koreClienteId: 'Cliente Kore',
   koreMonedero: 'Monedero Kore',
   emailContacto: 'Correo de contacto',
+  folioComprobante: 'Folio comprobante',
+  numeroReimpresion: 'Número de reimpresión',
 };
 
 /**
@@ -484,6 +489,9 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   valorCambioFormateado(campo: string, valor: unknown): string {
     if (campo === 'activa') return valor ? 'Activa' : 'Inactiva';
     if (valor === null || valor === undefined || valor === '') return '—';
+    // Mismo zero-padding a 4 dígitos que el resto de la UI del comprobante (historial de
+    // movimientos, Excel) — ver MOV_TIPO_LABELS/folioComprobante en lealtad-reportes-panel.
+    if (campo === 'folioComprobante') return String(valor).padStart(4, '0');
     return String(valor);
   }
 
@@ -501,9 +509,11 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   // Reimpresión de comprobante de "Pago de comisiones" (2026-12-04, pedido explícito del usuario:
   // la descarga automática al confirmar puede fallar — red, bloqueo del navegador, lo que sea — y
   // hasta ahora no había forma de recuperar el PDF sin volver a tocar la base de datos, porque la
-  // operación YA está aplicada (folio real ya emitido). Reusa el mismo endpoint/servicio que el
-  // confirmar() del modal (GET .../comisiones/:movimientoId/comprobante) — no recalcula nada, lee
-  // la fila COMISION_EFECTIVO ya persistida, así que es seguro reimprimir cuantas veces haga falta.
+  // operación YA está aplicada (folio real ya emitido). `reimprimirComprobantePago` (ruta PROPIA,
+  // distinta de la que usa la descarga automática) no recalcula nada, lee la fila COMISION_EFECTIVO
+  // ya persistida — seguro repetir cuantas veces haga falta — pero además deja auditoría de
+  // quién/cuándo + contador (2026-12-04, pedido explícito del usuario), visible solo en "Historial
+  // de cambios": ver loyalty-card-audit.service.js#registrarReimpresionComprobante.
   reimprimiendoComprobanteId: number | null = null;
   errorReimprimirComprobante = '';
 
@@ -513,7 +523,7 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
     if (this.reimprimiendoComprobanteId != null) return;
     this.errorReimprimirComprobante = '';
     this.reimprimiendoComprobanteId = m.id;
-    this.loyalty.descargarComprobantePago(this.id, m.id).subscribe({
+    this.loyalty.reimprimirComprobantePago(this.id, m.id).subscribe({
       next: (blob) => {
         this.reimprimiendoComprobanteId = null;
         const url = URL.createObjectURL(blob);
