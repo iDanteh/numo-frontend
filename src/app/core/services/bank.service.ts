@@ -25,7 +25,7 @@ import {
   SesionCajaResult, CobroBanco, CobroConcepto, AplicarCobroPayload, AplicarCobroResult,
   AplicarCobroPayloadMulti, ErpSaldoFavor, UpdateMovementDto, BankRule,
   RefacturacionesCycResult, MostradorCycResult, PagosCycResult, ErpCxC, DuplicatesResult,
-  KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, CfdiBusquedaResult,
+  KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, ErpFolioFiscalUltimaCorridaResumen, CfdiBusquedaResult,
   ErpReversion, FormasPagoCxcResult, ErpCxcAbonoPreview,
   BankIndicadoresIdentificacion,
   BankUsuariosConIdentificaciones,
@@ -773,6 +773,16 @@ export class BankService {
 
   getSyncErpKoreJobs(): Observable<ErpSyncJobSummary[]> {
     return this.api.get('/erp/sync-erp-kore/jobs');
+  }
+
+  // Resumen de la ÚLTIMA corrida de "Recuperar folio fiscal" — documento único persistido
+  // (ErpFolioFiscalUltimaCorrida), no un job vivo en SYNC_JOBS. Ver bank.model.ts.
+  getUltimaCorridaFolioFiscal(): Observable<ErpFolioFiscalUltimaCorridaResumen> {
+    return this.api.get('/erp/sync-erp-kore/folio-fiscal/ultima-corrida');
+  }
+
+  downloadUltimaCorridaFolioFiscalReport(): Observable<Blob> {
+    return this.api.downloadBlob('/erp/sync-erp-kore/folio-fiscal/ultima-corrida/report');
   }
 
   revertSyncErpKore(jobId: string): Observable<{
