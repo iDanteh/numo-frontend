@@ -8,7 +8,7 @@ import {
   MostradorCycResult, NoMatcheadoMostrador, RazonNoMatchMostrador,
   PagosCycResult, NoMatcheadoPagos, RazonNoMatchPagos,
   FormasPagoCxcResult, SinResolverFormaPagoCxc, RazonSinResolverFormaPagoCxc,
-  ErpSyncJobSummary, ErpReversion, ErpMovimientoAfectadoReversion,
+  ErpSyncJobSummary, ErpFolioFiscalUltimaCorridaResumen, ErpReversion, ErpMovimientoAfectadoReversion,
   ResultadoTraspasosInternos,
 } from '../../../../core/services/bank.service';
 import {
@@ -190,6 +190,17 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
   mostrarHistorialSync  = false;
   cargandoHistorialSync = false;
   syncHistory: ErpSyncJobSummary[] = [];
+
+  // ── Última corrida de "Recuperar folio fiscal" (2026-12-07) ─────────────────
+  // Pedido explícito del usuario: solo la ÚLTIMA corrida (sin historial, ver
+  // ErpFolioFiscalUltimaCorrida.model.js), con el conteo de pendientes EN VIVO (no el
+  // congelado de esa corrida) + descarga de Excel. Independiente del panel de
+  // Sync ERP-Kore/Recalcular saldo ERP de arriba — este NO depende de SYNC_JOBS/TTL.
+  mostrarUltimaCorridaFolioFiscal  = false;
+  cargandoUltimaCorridaFolioFiscal = false;
+  ultimaCorridaFolioFiscal: ErpFolioFiscalUltimaCorridaResumen | null = null;
+  ultimaCorridaFolioFiscalError: string | null = null;
+  descargandoReporteFolioFiscal    = false;
 
   // ── Rescatar folioFiscal atrapado (modo masivo) ─────────────────────────────
   // Acción síncrona puntual (NO es un job en background): sin progreso/pausa/stop/historial
@@ -1102,6 +1113,49 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
         this.cargandoHistorialSync = false;
       },
       error: () => { this.cargandoHistorialSync = false; },
+    });
+  }
+
+  // ── Última corrida de "Recuperar folio fiscal" ───────────────────────────────
+
+  toggleUltimaCorridaFolioFiscal(): void {
+    this.mostrarUltimaCorridaFolioFiscal = !this.mostrarUltimaCorridaFolioFiscal;
+    if (this.mostrarUltimaCorridaFolioFiscal) this.cargarUltimaCorridaFolioFiscal();
+  }
+
+  cargarUltimaCorridaFolioFiscal(): void {
+    this.cargandoUltimaCorridaFolioFiscal = true;
+    this.ultimaCorridaFolioFiscalError    = null;
+    this.bankService.getUltimaCorridaFolioFiscal().subscribe({
+      next: (resumen) => {
+        this.ultimaCorridaFolioFiscal       = resumen;
+        this.cargandoUltimaCorridaFolioFiscal = false;
+      },
+      error: (err) => {
+        this.ultimaCorridaFolioFiscalError    = err?.error?.error || 'No se pudo consultar la última corrida.';
+        this.cargandoUltimaCorridaFolioFiscal = false;
+      },
+    });
+  }
+
+  descargarReporteFolioFiscal(): void {
+    if (this.descargandoReporteFolioFiscal) return;
+    this.descargandoReporteFolioFiscal = true;
+    this.bankService.downloadUltimaCorridaFolioFiscalReport().subscribe({
+      next: (blob) => {
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        const date = new Date().toISOString().slice(0, 10);
+        a.href     = url;
+        a.download = `recuperar-folio-fiscal-${date}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.descargandoReporteFolioFiscal = false;
+      },
+      error: (err) => {
+        this.ultimaCorridaFolioFiscalError  = err?.error?.error || 'El reporte todavía no está disponible.';
+        this.descargandoReporteFolioFiscal  = false;
+      },
     });
   }
 

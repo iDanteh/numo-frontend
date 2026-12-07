@@ -1003,6 +1003,23 @@ export interface ErpSyncJobSummary {
   hasReport: boolean;
 }
 
+// Resumen de la ÚLTIMA corrida de "Recuperar folio fiscal" (2026-12-07) — a diferencia de
+// ErpSyncJobSummary/ErpSyncJobResult (jobs vivos en SYNC_JOBS, TTL de 2h), esto viene del
+// documento único de ErpFolioFiscalUltimaCorrida en Mongo: sigue disponible aunque hayan
+// pasado días. `pendientesEnVivo` es un conteo fresco al momento del GET (no lo que decía
+// la corrida esa mañana) — pedido explícito del usuario, ver erp.routes.js.
+export interface ErpFolioFiscalUltimaCorridaResumen {
+  horaInicio:       string | null; // ISO
+  horaFin:          string | null; // ISO
+  status:           'done' | 'stopped' | 'error' | null; // null = nunca corrió en este ambiente
+  error:            string | null;
+  total:            number;
+  actualizados:     number;
+  errores:          number;
+  pendientesEnVivo: number;
+  hasReporte:       boolean;
+}
+
 // ── Traspasos internos entre cuentas propias (BBVA) ──────────────────────────────
 // Motor que encuentra pares de movimientos "traspaso interno" entre cuentas propias del
 // usuario: depósito en BBVA con una categoría configurable ↔ retiro real en el banco

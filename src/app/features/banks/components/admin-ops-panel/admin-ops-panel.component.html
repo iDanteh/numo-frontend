@@ -205,6 +205,19 @@
         {{ mostrarHistorialSync ? 'Ocultar historial' : 'Historial ERP-Kore' }}
       </button>
 
+      <!-- Última corrida de "Recuperar folio fiscal" (2026-12-07) — solo lectura: muestra
+           la corrida diaria automática (erpSyncCron.js, 7am) sin depender de SYNC_JOBS/TTL
+           (ver ErpFolioFiscalUltimaCorrida.model.js). No dispara ninguna corrida nueva. -->
+      <button class="admin-menu-item"
+              (click)="toggleUltimaCorridaFolioFiscal(); adminDropdownOpen=false"
+              title="Resumen de la última corrida (manual o automática) del cron diario que recupera folioFiscal de CxC vinculadas — hora, recuperados/errores de esa corrida y el total de CxC pendientes de timbrar EN VIVO.">
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M4 10a6 6 0 0 1 10.5-4M16 10a6 6 0 0 1-10.5 4"/>
+          <path d="M14 3v3h-3M6 17v-3h3"/>
+        </svg>
+        {{ mostrarUltimaCorridaFolioFiscal ? 'Ocultar folio fiscal' : 'Última corrida: folio fiscal' }}
+      </button>
+
       <!-- Revertir ERP -->
       <button class="admin-menu-item admin-menu-item--warn"
               (click)="runRevertMatchErp(); adminDropdownOpen=false"
@@ -798,6 +811,55 @@
           {{ revirtiendoJobId === job.jobId ? 'Revirtiendo…' : 'Revertir' }}
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Última corrida de "Recuperar folio fiscal" — solo lectura, conteo de pendientes
+       siempre EN VIVO (no el congelado de la corrida, pedido explícito del usuario). -->
+  <div *ngIf="mostrarUltimaCorridaFolioFiscal" class="erp-history-panel">
+    <div class="erp-history-header">
+      <strong>Recuperar folio fiscal — última corrida</strong>
+      <button class="erp-result-close" (click)="mostrarUltimaCorridaFolioFiscal = false" title="Cerrar">×</button>
+    </div>
+
+    <div *ngIf="cargandoUltimaCorridaFolioFiscal" class="erp-history-empty">Cargando…</div>
+
+    <ng-container *ngIf="!cargandoUltimaCorridaFolioFiscal && ultimaCorridaFolioFiscal as uc">
+      <div *ngIf="!uc.status" class="erp-history-empty">
+        El cron todavía no corrió en este ambiente (corre diario a las 7:00 AM).
+      </div>
+
+      <div *ngIf="uc.status" class="erp-history-row">
+        <div class="erp-history-info">
+          <span class="erp-history-fecha-row">
+            <span class="erp-history-fecha">{{ uc.horaInicio | date:'dd/MM/yyyy HH:mm' }}</span>
+          </span>
+          <span class="erp-history-estado" [ngSwitch]="uc.status">
+            <ng-container *ngSwitchCase="'done'">
+              {{ uc.total }} mov.: {{ uc.actualizados }} recuperados, {{ uc.errores }} errores
+            </ng-container>
+            <ng-container *ngSwitchCase="'stopped'">
+              detenida — {{ uc.actualizados }} recuperados, {{ uc.errores }} errores
+            </ng-container>
+            <ng-container *ngSwitchCase="'error'">{{ uc.error }}</ng-container>
+          </span>
+          <span class="erp-history-estado">
+            <strong>{{ uc.pendientesEnVivo }}</strong> CxC pendientes de timbrar ahora mismo
+          </span>
+        </div>
+        <div class="erp-history-actions">
+          <button class="erp-result-btn" [disabled]="!uc.hasReporte || descargandoReporteFolioFiscal"
+                  (click)="descargarReporteFolioFiscal()"
+                  [title]="uc.hasReporte ? 'Descargar reporte de esta corrida' : 'Esta corrida no generó reporte (0 movimientos procesados)'">
+            {{ descargandoReporteFolioFiscal ? 'Generando…' : 'Reporte' }}
+          </button>
+        </div>
+      </div>
+    </ng-container>
+
+    <div *ngIf="ultimaCorridaFolioFiscalError" class="erp-result-panel erp-result-panel--error">
+      <span>{{ ultimaCorridaFolioFiscalError }}</span>
+      <button class="erp-result-close" (click)="ultimaCorridaFolioFiscalError = null" title="Cerrar">×</button>
     </div>
   </div>
 
