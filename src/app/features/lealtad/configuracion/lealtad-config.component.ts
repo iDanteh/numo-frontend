@@ -28,6 +28,76 @@ const EMPTY_HISTORY_MODAL: LcHistoryModalState = {
   show: false, titulo: '', loading: false, error: '', logs: [],
 };
 
+/**
+ * Rediseño en categorías + buscador (2026-12-07, pedido explícito del usuario: la grilla plana
+ * de ~18 tarjetas creció demasiado para escanear a simple vista). Primera versión usaba un
+ * acordeón por categoría — el usuario la rechazó (acordeón + colores) y pidió en su lugar un
+ * filtro de pills (2026-12-07, segunda iteración): una categoría seleccionada a la vez, sin
+ * expandir/colapsar nada. `LcCategoria` es solo metadata del pill (id/título) — el contenido real
+ * de cada tarjeta sigue siendo el markup `.lc-section` de siempre, sin tocar, solo reagrupado
+ * visualmente vía CSS Grid `order` (ver cardOrder()/categoriaOrder() abajo).
+ * `LcCardMeta` es metadata de búsqueda PARALELA a ese markup (título/descripción tal como se ven
+ * en pantalla, copiados a mano) — no hay una sola fuente de verdad en el HTML porque cada tarjeta
+ * tiene contenido completamente distinto (inputs, tablas, chips), no son datos homogéneos que se
+ * puedan *ngFor. Si se edita el título/descripción visible de una tarjeta, hay que actualizar acá
+ * también (test `lealtad-config.component.spec.ts` cubre que esto no se desalinee).
+ */
+interface LcCategoria { id: string; titulo: string; }
+interface LcCardMeta { id: string; categoriaId: string; titulo: string; descripcion: string; }
+
+const LC_CATEGORIAS: LcCategoria[] = [
+  { id: 'otp',          titulo: 'Verificación por código (OTP)' },
+  { id: 'whatsapp',     titulo: 'WhatsApp' },
+  { id: 'canje',        titulo: 'Canje y puntos' },
+  { id: 'kore',         titulo: 'Niveles y catálogos de Kore' },
+  { id: 'ajustes',      titulo: 'Ajustes y promociones' },
+  { id: 'comprobantes', titulo: 'Comprobantes y fotos' },
+];
+
+const LC_CARDS: LcCardMeta[] = [
+  { id: 'consulta-codigo-max-mes', categoriaId: 'otp', titulo: 'Límite de consultas con código',
+    descripcion: 'Cuántas veces por mes puede un cliente pedir y confirmar un código nuevo en la consulta pública de puntos.' },
+  { id: 'sesion-consulta-usos-max', categoriaId: 'otp', titulo: 'Límite de consultas sin código',
+    descripcion: 'Cuántas vistas extra puede hacer un cliente dentro de la misma sesión abierta por un código ya confirmado, sin pedir uno nuevo.' },
+  { id: 'backoff-regeneracion', categoriaId: 'otp', titulo: 'Espera al regenerar el código (consulta pública)',
+    descripcion: 'Cuánto debe esperar un cliente antes de poder pedir un código nuevo, según cuántas veces lo haya regenerado seguidas.' },
+  { id: 'otp-envio-modo', categoriaId: 'otp', titulo: 'Modo de envío de código',
+    descripcion: 'Simulado sigue devolviendo el código en la respuesta sin mandar WhatsApp real. Real usa el proveedor configurado.' },
+  { id: 'otp-envio-proveedor', categoriaId: 'otp', titulo: 'Proveedor de envío de código',
+    descripcion: 'Hoy solo whatsapp tiene credenciales reales configurables.' },
+  { id: 'otp-whatsapp', categoriaId: 'whatsapp', titulo: 'Credenciales de WhatsApp',
+    descripcion: 'Usadas para mandar el código OTP real: Phone Number ID, WABA ID, Token, App Secret, plantilla, webhook.' },
+  { id: 'canje-codigo-vigencia', categoriaId: 'canje', titulo: 'Vigencia del código de canje',
+    descripcion: 'Minutos que dura vigente el código de un solo uso para autorizar un canje de puntos como forma de pago en Kore.' },
+  { id: 'permitir-saldo-negativo-canje', categoriaId: 'canje', titulo: 'Permitir saldo negativo en canje de puntos (venta)',
+    descripcion: 'Si se activa, un cobro puede aplicar más puntos de los que tiene el cliente, dejando su saldo en negativo.' },
+  { id: 'niveles-kore', categoriaId: 'kore', titulo: 'Niveles de Kore',
+    descripcion: 'Kore gestiona el catálogo completo de niveles, incluyendo el % de acumulación.' },
+  { id: 'participacion-sucursal', categoriaId: 'kore', titulo: 'Participación por sucursal',
+    descripcion: 'Una sucursal puede dejar de acumular puntos y seguir permitiendo canjes, o viceversa.' },
+  { id: 'conceptos-kore', categoriaId: 'kore', titulo: 'Conceptos de Kore (tipos de venta)',
+    descripcion: 'Si cada tipo de venta acumula puntos es una decisión propia de Numo.' },
+  { id: 'formas-pago-kore', categoriaId: 'kore', titulo: 'Formas de pago de Kore',
+    descripcion: 'Acumula puntos y Es Puntos son decisiones propias de Numo sobre cada forma de pago.' },
+  { id: 'motivos-ajuste', categoriaId: 'ajustes', titulo: 'Motivos de ajuste',
+    descripcion: 'Un motivo desactivado deja de ofrecerse para nuevos ajustes de puntos.' },
+  { id: 'catalogo-bonificaciones', categoriaId: 'ajustes', titulo: 'Catálogo de bonificaciones',
+    descripcion: 'Bonos y regalos de puntos que se pueden aplicar como ajuste.' },
+  { id: 'promociones', categoriaId: 'ajustes', titulo: 'Promociones',
+    descripcion: 'Durante su periodo vigente, el % de bono se suma automáticamente al % de la categoría al acumular.' },
+  { id: 'especialidades', categoriaId: 'ajustes', titulo: 'Especialidades',
+    descripcion: 'Catálogo de referencia para altas futuras de clientes.' },
+  { id: 'foto-clientes', categoriaId: 'comprobantes', titulo: 'Foto de clientes',
+    descripcion: 'Carpeta de Google Drive donde se guardan las fotos de cliente.' },
+  { id: 'comprobante-comisiones', categoriaId: 'comprobantes', titulo: 'Comprobante de Pago de comisiones',
+    descripcion: 'RFC, teléfono, fax y correo que se imprimen en el encabezado del comprobante PDF de pago de comisiones.' },
+];
+
+/** Sin tildes/acentos y en minúsculas, para que "codigo" matchee "código" y viceversa. */
+function lcNormalizar(valor: string): string {
+  return valor.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
 /** Entero distinto de 0, o null/vacío para modo manual (rediseño 2026-10-23) — mismo mensaje
  *  que el backend, para feedback instantáneo sin round-trip. Movido a nivel de módulo (2026-11-03,
  *  split de catálogo) — reusado por las dos instancias de ReasonCatalogoSeccion de abajo. */
@@ -420,6 +490,73 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   // Especialidades, Foto de clientes) — mismo criterio que auditModal en config-admin.component.ts,
   // un solo modal a la vez en toda la pantalla.
   historyModal: LcHistoryModalState = { ...EMPTY_HISTORY_MODAL };
+
+  // ── Categorías + buscador local (2026-12-07, pills — segunda iteración) ───────
+  // `categorias`/`cardsMeta` son instancia (no las constantes de módulo directo) por el mismo
+  // motivo que antes: las constantes de módulo son solo la plantilla/default, nunca se mutan.
+  categorias: LcCategoria[] = LC_CATEGORIAS.map(c => ({ ...c }));
+  private readonly cardsMeta: LcCardMeta[] = LC_CARDS;
+  readonly totalTarjetas = LC_CARDS.length;
+  searchQuery = '';
+  /** 'todas' o el id de una LcCategoria — una sola categoría activa a la vez, nunca varias. */
+  categoriaSeleccionada = 'todas';
+
+  isSearching(): boolean {
+    return this.searchQuery.trim().length > 0;
+  }
+
+  limpiarBusqueda(): void {
+    this.searchQuery = '';
+  }
+
+  seleccionarCategoria(id: string): void {
+    this.categoriaSeleccionada = id;
+  }
+
+  private categoriaMatch(categoriaId: string): boolean {
+    return this.categoriaSeleccionada === 'todas' || this.categoriaSeleccionada === categoriaId;
+  }
+
+  /** Visibilidad de UNA tarjeta: debe pertenecer a la categoría seleccionada (o estar en "Todas"),
+   *  y si además hay una búsqueda activa, matchear el texto. */
+  cardVisible(id: string): boolean {
+    const meta = this.cardsMeta.find(c => c.id === id);
+    if (!meta) return true;
+    if (!this.categoriaMatch(meta.categoriaId)) return false;
+    if (!this.isSearching()) return true;
+    const q = lcNormalizar(this.searchQuery.trim());
+    return lcNormalizar(meta.titulo).includes(q) || lcNormalizar(meta.descripcion).includes(q);
+  }
+
+  /** Cuántas tarjetas tiene la categoría en total (para el contador de la pill) — independiente
+   *  de la categoría/búsqueda activa actual. */
+  categoriaCount(categoriaId: string): number {
+    return this.cardsMeta.filter(c => c.categoriaId === categoriaId).length;
+  }
+
+  /** Ninguna tarjeta visible con la combinación categoría+búsqueda actual — mensaje de "sin
+   *  resultados" (puede pasar con una pill de categoría + texto de búsqueda que no matchea nada
+   *  en ella, no solo con "Todas"). */
+  sinResultados(): boolean {
+    return !this.cardsMeta.some(c => this.cardVisible(c.id));
+  }
+
+  // ── Orden visual por categoría (2026-12-07) ───────────────────────────────────
+  // Las 18 tarjetas NO están contiguas en el DOM del HTML por categoría (quedaron en el orden
+  // histórico en que se fueron agregando). En vez de reordenar físicamente ~1100 líneas de markup
+  // con bindings/data-testids existentes (riesgo real de transcripción), se usa CSS Grid `order`:
+  // cada tarjeta y cada encabezado de categoría se posiciona visualmente según el índice que ya
+  // tiene en LC_CARDS/LC_CATEGORIAS (declarados arriba en el orden de agrupación final deseado),
+  // sin mover un solo nodo del DOM. Ver lealtad-config.component.css para el resto del mecanismo.
+  cardOrder(id: string): number {
+    const i = this.cardsMeta.findIndex(c => c.id === id);
+    return i === -1 ? 0 : i;
+  }
+
+  categoriaOrder(categoriaId: string): number {
+    const i = this.cardsMeta.findIndex(c => c.categoriaId === categoriaId);
+    return i === -1 ? 0 : i;
+  }
 
   private destroy$ = new Subject<void>();
 
