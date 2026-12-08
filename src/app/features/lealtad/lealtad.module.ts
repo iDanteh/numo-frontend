@@ -30,6 +30,7 @@ import { TarjetasListComponent } from './tarjetas/tarjetas-list.component';
 import { TarjetaDetailComponent } from './tarjetas/tarjeta-detail.component';
 import { TarjetaCreateModalComponent } from './tarjetas/tarjeta-create-modal.component';
 import { MovimientoModalComponent } from './tarjetas/movimiento-modal.component';
+import { PagoComisionesModalComponent } from './tarjetas/pago-comisiones-modal.component';
 import { ImportarClientesComponent } from './importar-clientes/importar-clientes.component';
 import { ClientesPendientesComponent } from './clientes-pendientes/clientes-pendientes.component';
 import { LealtadReportesPanelComponent } from './reportes/lealtad-reportes-panel.component';
@@ -50,6 +51,7 @@ import { AuditoriaLealtadComponent } from './auditoria/auditoria-lealtad.compone
     TarjetaDetailComponent,
     TarjetaCreateModalComponent,
     MovimientoModalComponent,
+    PagoComisionesModalComponent,
     ImportarClientesComponent,
     ClientesPendientesComponent,
     LealtadReportesPanelComponent,

@@ -36,7 +36,6 @@ function buildBankCard(overrides: Partial<BankCard>): BankCard {
     lastImportBy: null,
     lastImportAt: null,
     porStatus: { no_identificado: 0, identificado: 0, otros: 0, reclasificado: 0 },
-    porCategoria: [],
     ...overrides,
   };
 }
@@ -56,18 +55,6 @@ const BBVA: BankCard = buildBankCard({
   ultimaImport: '2026-08-01T10:00:00Z',
   numeroCuenta: '001',
   porStatus: { no_identificado: 40, identificado: 25, otros: 3, reclasificado: 2 },
-  porCategoria: [
-    {
-      categoria: 'Depósito en efectivo', count: 20, monto: 20000,
-      porStatus: { no_identificado: 15, identificado: 4, otros: 1, reclasificado: 0 },
-      saldoPendiente: 15000, saldoIdentificado: 4000, saldoOtrosSolo: 100, saldoReclasificado: 0,
-    },
-    {
-      categoria: 'Transferencia', count: 50, monto: 80000,
-      porStatus: { no_identificado: 25, identificado: 21, otros: 2, reclasificado: 2 },
-      saldoPendiente: 25000, saldoIdentificado: 21000, saldoOtrosSolo: 200, saldoReclasificado: 200,
-    },
-  ],
 });
 
 const SANTANDER: BankCard = buildBankCard({
@@ -85,18 +72,6 @@ const SANTANDER: BankCard = buildBankCard({
   ultimaImport: '2026-07-15T10:00:00Z',
   numeroCuenta: '002',
   porStatus: { no_identificado: 10, identificado: 15, otros: 0, reclasificado: 0 },
-  porCategoria: [
-    {
-      categoria: 'Depósito en efectivo', count: 5, monto: 5000,
-      porStatus: { no_identificado: 2, identificado: 3, otros: 0, reclasificado: 0 },
-      saldoPendiente: 2000, saldoIdentificado: 3000, saldoOtrosSolo: 0, saldoReclasificado: 0,
-    },
-    {
-      categoria: 'Transferencia', count: 20, monto: 25000,
-      porStatus: { no_identificado: 8, identificado: 12, otros: 0, reclasificado: 0 },
-      saldoPendiente: 8000, saldoIdentificado: 12000, saldoOtrosSolo: 0, saldoReclasificado: 0,
-    },
-  ],
 });
 
 describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Chrome real vía Karma)', () => {
@@ -186,31 +161,6 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
     expect(text('.stat-card--done .stat-amount')).toBe('$ 40,000.00');
     // otros: 3 + 0 = 3 (visible porque auth.hasPermission('banks:config') mockeado en true)
     expect(text('.stat-card--total .stat-value')).toBe('3');
-  });
-
-  it('filterCategoria="Depósito en efectivo": los KPI usan EL DESGLOSE DE LA CATEGORÍA, no el banco completo', () => {
-    component.filterCategoria = 'Depósito en efectivo';
-    fixture.detectChanges();
-
-    // no_identificado de la categoría: 15 (BBVA) + 2 (Santander) = 17 — NI el total sin
-    // filtro (50) NI el de la otra categoría "Transferencia" (33) — solo esta categoría.
-    expect(text('.stat-card--pending .stat-value')).toBe('17');
-    expect(text('.stat-card--pending .stat-amount')).toBe('$ 17,000.00');
-    // identificado de la categoría: 4 + 3 = 7 (vs. 40 sin filtro)
-    expect(text('.stat-card--done .stat-value')).toBe('7');
-    expect(text('.stat-card--done .stat-amount')).toBe('$ 7,000.00');
-    // otros de la categoría: 1 + 0 = 1 (vs. 3 sin filtro)
-    expect(text('.stat-card--total .stat-value')).toBe('1');
-  });
-
-  it('volver filterCategoria a vacío repone los totales del banco completo', () => {
-    component.filterCategoria = 'Depósito en efectivo';
-    fixture.detectChanges();
-    expect(text('.stat-card--pending .stat-value')).toBe('17');
-
-    component.filterCategoria = null;
-    fixture.detectChanges();
-    expect(text('.stat-card--pending .stat-value')).toBe('50');
   });
 
   it('filterStatus sin excluir ningún banco (todos tienen ese estatus): la lista y los KPI NO cambian', () => {
@@ -449,7 +399,6 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
   describe('exportEstatusView / openReportPanel — prefill hacia app-report-panel', () => {
     it('mes elegido: fechaInicio/fechaFin cubren exactamente ese mes, arma el prefill desde los filtros activos', () => {
       component.dashboardBanco  = 'BBVA';
-      component.filterCategoria = 'Transferencia';
       component.filterStatus    = 'identificado';
       component.dashboardYear   = 2026;
       component.dashboardMonth  = 3;
@@ -458,7 +407,8 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
 
       expect(component.reportFechaInicio).toBe('2026-03-01');
       expect(component.reportFechaFin).toBe('2026-03-31');
-      expect(component.reportPrefill).toEqual({ banco: 'BBVA', categoria: 'Transferencia', status: 'identificado' });
+      // categoria ya no existe como filtro del dashboard (2026-12-02) — siempre null.
+      expect(component.reportPrefill).toEqual({ banco: 'BBVA', categoria: null, status: 'identificado' });
       expect(component.showReportPanel).toBe(true);
     });
 
@@ -684,6 +634,18 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
       component.volverANetpay();
 
       expect(component.showNetpayPanel).toBe(false);
+    });
+  });
+
+  describe('statusClass() — tono propio para \'nuevo\' (Conciliación Bancaria fase 1)', () => {
+    // 2026-12-02: 'nuevo' caía al fallback 'st-pending', el MISMO tono que 'no_identificado'
+    // — el usuario pidió un color propio para no confundirlos en el pill de la tabla/dashboard.
+    it('nuevo → st-nuevo, distinto de no_identificado y reclasificado', () => {
+      expect(component.statusClass('nuevo')).toBe('st-nuevo');
+      expect(component.statusClass('no_identificado')).toBe('st-pending');
+      expect(component.statusClass('reclasificado')).toBe('st-reclasify');
+      expect(component.statusClass('nuevo')).not.toBe(component.statusClass('no_identificado'));
+      expect(component.statusClass('nuevo')).not.toBe(component.statusClass('reclasificado'));
     });
   });
 });

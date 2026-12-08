@@ -5,7 +5,8 @@ import {
   LoyaltyService, LoyaltyAdjustmentReason, LoyaltySucursal,
   LoyaltyActualizarSucursalPayload,
   LoyaltyPromotion, LoyaltyKoreConcepto, LoyaltyKoreFormaPago, LoyaltyKoreNivel,
-  LoyaltyGuardarOtpWhatsappPayload,
+  LoyaltyGuardarOtpWhatsappPayload, LoyaltyBackoffRegeneracionConfig,
+  LoyaltyComprobanteComisionesConfig,
 } from '../../../core/services/loyalty.service';
 import { SocketService } from '../../../core/services/socket.service';
 import { ConfigAuditLog } from '../../../core/models/config.model';
@@ -26,6 +27,76 @@ interface LcHistoryModalState {
 const EMPTY_HISTORY_MODAL: LcHistoryModalState = {
   show: false, titulo: '', loading: false, error: '', logs: [],
 };
+
+/**
+ * Rediseño en categorías + buscador (2026-12-07, pedido explícito del usuario: la grilla plana
+ * de ~18 tarjetas creció demasiado para escanear a simple vista). Primera versión usaba un
+ * acordeón por categoría — el usuario la rechazó (acordeón + colores) y pidió en su lugar un
+ * filtro de pills (2026-12-07, segunda iteración): una categoría seleccionada a la vez, sin
+ * expandir/colapsar nada. `LcCategoria` es solo metadata del pill (id/título) — el contenido real
+ * de cada tarjeta sigue siendo el markup `.lc-section` de siempre, sin tocar, solo reagrupado
+ * visualmente vía CSS Grid `order` (ver cardOrder()/categoriaOrder() abajo).
+ * `LcCardMeta` es metadata de búsqueda PARALELA a ese markup (título/descripción tal como se ven
+ * en pantalla, copiados a mano) — no hay una sola fuente de verdad en el HTML porque cada tarjeta
+ * tiene contenido completamente distinto (inputs, tablas, chips), no son datos homogéneos que se
+ * puedan *ngFor. Si se edita el título/descripción visible de una tarjeta, hay que actualizar acá
+ * también (test `lealtad-config.component.spec.ts` cubre que esto no se desalinee).
+ */
+interface LcCategoria { id: string; titulo: string; }
+interface LcCardMeta { id: string; categoriaId: string; titulo: string; descripcion: string; }
+
+const LC_CATEGORIAS: LcCategoria[] = [
+  { id: 'otp',          titulo: 'Verificación por código (OTP)' },
+  { id: 'whatsapp',     titulo: 'WhatsApp' },
+  { id: 'canje',        titulo: 'Canje y puntos' },
+  { id: 'kore',         titulo: 'Niveles y catálogos de Kore' },
+  { id: 'ajustes',      titulo: 'Ajustes y promociones' },
+  { id: 'comprobantes', titulo: 'Comprobantes y fotos' },
+];
+
+const LC_CARDS: LcCardMeta[] = [
+  { id: 'consulta-codigo-max-mes', categoriaId: 'otp', titulo: 'Límite de consultas con código',
+    descripcion: 'Cuántas veces por mes puede un cliente pedir y confirmar un código nuevo en la consulta pública de puntos.' },
+  { id: 'sesion-consulta-usos-max', categoriaId: 'otp', titulo: 'Límite de consultas sin código',
+    descripcion: 'Cuántas vistas extra puede hacer un cliente dentro de la misma sesión abierta por un código ya confirmado, sin pedir uno nuevo.' },
+  { id: 'backoff-regeneracion', categoriaId: 'otp', titulo: 'Espera al regenerar el código (consulta pública)',
+    descripcion: 'Cuánto debe esperar un cliente antes de poder pedir un código nuevo, según cuántas veces lo haya regenerado seguidas.' },
+  { id: 'otp-envio-modo', categoriaId: 'otp', titulo: 'Modo de envío de código',
+    descripcion: 'Simulado sigue devolviendo el código en la respuesta sin mandar WhatsApp real. Real usa el proveedor configurado.' },
+  { id: 'otp-envio-proveedor', categoriaId: 'otp', titulo: 'Proveedor de envío de código',
+    descripcion: 'Hoy solo whatsapp tiene credenciales reales configurables.' },
+  { id: 'otp-whatsapp', categoriaId: 'whatsapp', titulo: 'Credenciales de WhatsApp',
+    descripcion: 'Usadas para mandar el código OTP real: Phone Number ID, WABA ID, Token, App Secret, plantilla, webhook.' },
+  { id: 'canje-codigo-vigencia', categoriaId: 'canje', titulo: 'Vigencia del código de canje',
+    descripcion: 'Minutos que dura vigente el código de un solo uso para autorizar un canje de puntos como forma de pago en Kore.' },
+  { id: 'permitir-saldo-negativo-canje', categoriaId: 'canje', titulo: 'Permitir saldo negativo en canje de puntos (venta)',
+    descripcion: 'Si se activa, un cobro puede aplicar más puntos de los que tiene el cliente, dejando su saldo en negativo.' },
+  { id: 'niveles-kore', categoriaId: 'kore', titulo: 'Niveles de Kore',
+    descripcion: 'Kore gestiona el catálogo completo de niveles, incluyendo el % de acumulación.' },
+  { id: 'participacion-sucursal', categoriaId: 'kore', titulo: 'Participación por sucursal',
+    descripcion: 'Una sucursal puede dejar de acumular puntos y seguir permitiendo canjes, o viceversa.' },
+  { id: 'conceptos-kore', categoriaId: 'kore', titulo: 'Conceptos de Kore (tipos de venta)',
+    descripcion: 'Si cada tipo de venta acumula puntos es una decisión propia de Numo.' },
+  { id: 'formas-pago-kore', categoriaId: 'kore', titulo: 'Formas de pago de Kore',
+    descripcion: 'Acumula puntos y Es Puntos son decisiones propias de Numo sobre cada forma de pago.' },
+  { id: 'motivos-ajuste', categoriaId: 'ajustes', titulo: 'Motivos de ajuste',
+    descripcion: 'Un motivo desactivado deja de ofrecerse para nuevos ajustes de puntos.' },
+  { id: 'catalogo-bonificaciones', categoriaId: 'ajustes', titulo: 'Catálogo de bonificaciones',
+    descripcion: 'Bonos y regalos de puntos que se pueden aplicar como ajuste.' },
+  { id: 'promociones', categoriaId: 'ajustes', titulo: 'Promociones',
+    descripcion: 'Durante su periodo vigente, el % de bono se suma automáticamente al % de la categoría al acumular.' },
+  { id: 'especialidades', categoriaId: 'ajustes', titulo: 'Especialidades',
+    descripcion: 'Catálogo de referencia para altas futuras de clientes.' },
+  { id: 'foto-clientes', categoriaId: 'comprobantes', titulo: 'Foto de clientes',
+    descripcion: 'Carpeta de Google Drive donde se guardan las fotos de cliente.' },
+  { id: 'comprobante-comisiones', categoriaId: 'comprobantes', titulo: 'Comprobante de Pago de comisiones',
+    descripcion: 'RFC, teléfono, fax y correo que se imprimen en el encabezado del comprobante PDF de pago de comisiones.' },
+];
+
+/** Sin tildes/acentos y en minúsculas, para que "codigo" matchee "código" y viceversa. */
+function lcNormalizar(valor: string): string {
+  return valor.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
 
 /** Entero distinto de 0, o null/vacío para modo manual (rediseño 2026-10-23) — mismo mensaje
  *  que el backend, para feedback instantáneo sin round-trip. Movido a nivel de módulo (2026-11-03,
@@ -217,6 +288,9 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   nivelesKoreSyncing = false;
   nivelesKoreSyncMensaje = '';
   nivelesKoreSavingId: number | null = null;
+  // Colapsable (2026-12-02, pedido explícito del usuario) — mismo criterio que Conceptos/Formas
+  // de pago de Kore: arranca colapsada, el botón de sync solo se muestra expandida.
+  nivelesKoreColapsada = true;
 
   // ── Límite mensual de consultas con código (2026-11-09) ──
   // Blindaje adicional sobre la consulta pública: mismo criterio de UI exacto que Congelamiento
@@ -235,6 +309,19 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   sesionConsultaUsosMaxLoading = false;
   sesionConsultaUsosMaxSaving = false;
   sesionConsultaUsosMaxError = '';
+
+  // ── Backoff de regeneración del código OTP (2026-12-02, pedido explícito del usuario) ──
+  // Los 5 campos viajan siempre juntos (sin secretos, sin patch parcial — a diferencia de
+  // OtpWhatsapp). Defaults = los mismos valores que vivían hardcodeados antes de hacerse
+  // configurable (ver loyalty-config.service.js), para que la grilla nunca arranque en null.
+  backoffPaso2Seg: number | null = null;
+  backoffPaso3Seg: number | null = null;
+  backoffPaso4Seg: number | null = null;
+  backoffPaso5Seg: number | null = null;
+  backoffResetHoras: number | null = null;
+  backoffRegeneracionLoading = false;
+  backoffRegeneracionSaving = false;
+  backoffRegeneracionError = '';
 
   // ── Vigencia del código de autorización de canje con Kore (2026-11-13) ──
   // Mismo criterio de UI que Congelamiento/Límite de consultas arriba, pero acá 0/vacío NO es
@@ -313,6 +400,21 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   fotoFolderIdSaving = false;
   fotoFolderIdError = '';
 
+  // ── Comprobante de Pago de comisiones (2026-12-03, pedido explícito del usuario) ──────────────
+  // RFC/teléfono/fax/correo de la empresa + nombres de Elaboró/Autoriza impresos en el PDF (ver
+  // pago-comisiones-modal.component.ts). NO hay "Recibe" acá (2026-12-04, pedido explícito del
+  // usuario: lo sacamos — ese campo no tiene sentido como default de empresa, el modal lo bloquea
+  // siempre al nombre real del cliente). Caché de GlobalConfig por-proceso (ver
+  // global-config.service.js): en este ambiente clusterizado (CLUSTER_WORKERS), un cambio guardado
+  // acá puede tardar en reflejarse en otros workers hasta que reinicien — deuda ya conocida y
+  // aceptada en el resto de Configuraciones Globales, no se resuelve en esta pantalla.
+  comprobanteComisiones: LoyaltyComprobanteComisionesConfig = {
+    rfc: '', telefono: '', fax: '', correo: '', elabora: '', autoriza: '',
+  };
+  comprobanteComisionesLoading = false;
+  comprobanteComisionesSaving = false;
+  comprobanteComisionesError = '';
+
   // ── Catálogo de motivos (split 2026-11-03, pedido explícito del usuario) ──
   // Dos secciones separadas sobre el mismo catálogo físico — ver ReasonCatalogoSeccion arriba.
   readonly motivosAjuste: ReasonCatalogoSeccion;
@@ -343,6 +445,14 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   sucursalGuardadoId: number | null = null;
   sucursalGuardadoCampo: 'participa' | 'canje' | null = null;
   private sucursalGuardadoTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  // Flash de confirmación genérico para las tarjetas de config simples (un valor/formulario +
+  // botón "Guardar") — 2026-12-02, pedido explícito del usuario: "el mensaje de confirmación al
+  // actualizar alguna configuración... actualmente no se muestra". Mismo criterio de timing
+  // (1200ms) que sucursalGuardadoId arriba, pero genérico por clave en vez de id+campo (acá no
+  // hay una lista, solo 1 valor por tarjeta) — ver mostrarGuardadoConfig()/guardadoConfigClave.
+  guardadoConfigClave: string | null = null;
+  private guardadoConfigTimeout: ReturnType<typeof setTimeout> | null = null;
   // Colapsar/expandir la tarjeta (2026-11-20, pedido explícito del usuario): la tabla de
   // sucursales puede crecer mucho y empujaba otras tarjetas configurables fuera de la vista —
   // colapsada por default, mismo criterio en las otras 5 tarjetas con tabla de esta pantalla.
@@ -381,6 +491,73 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   // un solo modal a la vez en toda la pantalla.
   historyModal: LcHistoryModalState = { ...EMPTY_HISTORY_MODAL };
 
+  // ── Categorías + buscador local (2026-12-07, pills — segunda iteración) ───────
+  // `categorias`/`cardsMeta` son instancia (no las constantes de módulo directo) por el mismo
+  // motivo que antes: las constantes de módulo son solo la plantilla/default, nunca se mutan.
+  categorias: LcCategoria[] = LC_CATEGORIAS.map(c => ({ ...c }));
+  private readonly cardsMeta: LcCardMeta[] = LC_CARDS;
+  readonly totalTarjetas = LC_CARDS.length;
+  searchQuery = '';
+  /** 'todas' o el id de una LcCategoria — una sola categoría activa a la vez, nunca varias. */
+  categoriaSeleccionada = 'todas';
+
+  isSearching(): boolean {
+    return this.searchQuery.trim().length > 0;
+  }
+
+  limpiarBusqueda(): void {
+    this.searchQuery = '';
+  }
+
+  seleccionarCategoria(id: string): void {
+    this.categoriaSeleccionada = id;
+  }
+
+  private categoriaMatch(categoriaId: string): boolean {
+    return this.categoriaSeleccionada === 'todas' || this.categoriaSeleccionada === categoriaId;
+  }
+
+  /** Visibilidad de UNA tarjeta: debe pertenecer a la categoría seleccionada (o estar en "Todas"),
+   *  y si además hay una búsqueda activa, matchear el texto. */
+  cardVisible(id: string): boolean {
+    const meta = this.cardsMeta.find(c => c.id === id);
+    if (!meta) return true;
+    if (!this.categoriaMatch(meta.categoriaId)) return false;
+    if (!this.isSearching()) return true;
+    const q = lcNormalizar(this.searchQuery.trim());
+    return lcNormalizar(meta.titulo).includes(q) || lcNormalizar(meta.descripcion).includes(q);
+  }
+
+  /** Cuántas tarjetas tiene la categoría en total (para el contador de la pill) — independiente
+   *  de la categoría/búsqueda activa actual. */
+  categoriaCount(categoriaId: string): number {
+    return this.cardsMeta.filter(c => c.categoriaId === categoriaId).length;
+  }
+
+  /** Ninguna tarjeta visible con la combinación categoría+búsqueda actual — mensaje de "sin
+   *  resultados" (puede pasar con una pill de categoría + texto de búsqueda que no matchea nada
+   *  en ella, no solo con "Todas"). */
+  sinResultados(): boolean {
+    return !this.cardsMeta.some(c => this.cardVisible(c.id));
+  }
+
+  // ── Orden visual por categoría (2026-12-07) ───────────────────────────────────
+  // Las 18 tarjetas NO están contiguas en el DOM del HTML por categoría (quedaron en el orden
+  // histórico en que se fueron agregando). En vez de reordenar físicamente ~1100 líneas de markup
+  // con bindings/data-testids existentes (riesgo real de transcripción), se usa CSS Grid `order`:
+  // cada tarjeta y cada encabezado de categoría se posiciona visualmente según el índice que ya
+  // tiene en LC_CARDS/LC_CATEGORIAS (declarados arriba en el orden de agrupación final deseado),
+  // sin mover un solo nodo del DOM. Ver lealtad-config.component.css para el resto del mecanismo.
+  cardOrder(id: string): number {
+    const i = this.cardsMeta.findIndex(c => c.id === id);
+    return i === -1 ? 0 : i;
+  }
+
+  categoriaOrder(categoriaId: string): number {
+    const i = this.cardsMeta.findIndex(c => c.categoriaId === categoriaId);
+    return i === -1 ? 0 : i;
+  }
+
   private destroy$ = new Subject<void>();
 
   constructor(private loyalty: LoyaltyService, private socket: SocketService) {
@@ -391,6 +568,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.cargarConsultaCodigoMaxMes();
     this.cargarSesionConsultaUsosMax();
+    this.cargarBackoffRegeneracion();
     this.cargarCanjeCodigoVigencia();
     this.cargarPermitirSaldoNegativoCanje();
     this.cargarOtpEnvioModo();
@@ -398,6 +576,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.cargarOtpWhatsapp();
     this.cargarEspecialidades();
     this.cargarFotoFolderId();
+    this.cargarComprobanteComisiones();
     this.motivosAjuste.cargar();
     this.catalogoBonificaciones.cargar();
     this.cargarSucursales();
@@ -430,6 +609,18 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     if (this.sucursalGuardadoTimeout) clearTimeout(this.sucursalGuardadoTimeout);
+    if (this.guardadoConfigTimeout) clearTimeout(this.guardadoConfigTimeout);
+  }
+
+  /** Flash de confirmación genérico — ver guardadoConfigClave arriba. `clave` identifica la
+   *  tarjeta en el template (ej. "consultaCodigoMaxMes"), no tiene relación con la clave real de
+   *  GlobalConfig. */
+  private mostrarGuardadoConfig(clave: string): void {
+    this.guardadoConfigClave = clave;
+    if (this.guardadoConfigTimeout) clearTimeout(this.guardadoConfigTimeout);
+    this.guardadoConfigTimeout = setTimeout(() => {
+      this.guardadoConfigClave = null;
+    }, 1200);
   }
 
   // ── Niveles Kore (2026-11-06) ────────────────────────────────────────────
@@ -507,7 +698,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.consultaCodigoMaxMesError = '';
     this.consultaCodigoMaxMesSaving = true;
     this.loyalty.guardarConsultaCodigoMaxMes(valor).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ max }) => { this.consultaCodigoMaxMes = max; this.consultaCodigoMaxMesSaving = false; },
+      next: ({ max }) => {
+        this.consultaCodigoMaxMes = max; this.consultaCodigoMaxMesSaving = false;
+        this.mostrarGuardadoConfig('consultaCodigoMaxMes');
+      },
       error: (err) => {
         this.consultaCodigoMaxMesSaving = false;
         this.consultaCodigoMaxMesError = err?.error?.error || 'No se pudo guardar la configuración de límite mensual.';
@@ -541,10 +735,65 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.sesionConsultaUsosMaxError = '';
     this.sesionConsultaUsosMaxSaving = true;
     this.loyalty.guardarSesionConsultaUsosMax(valor as number).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ max }) => { this.sesionConsultaUsosMax = max; this.sesionConsultaUsosMaxSaving = false; },
+      next: ({ max }) => {
+        this.sesionConsultaUsosMax = max; this.sesionConsultaUsosMaxSaving = false;
+        this.mostrarGuardadoConfig('sesionConsultaUsosMax');
+      },
       error: (err) => {
         this.sesionConsultaUsosMaxSaving = false;
         this.sesionConsultaUsosMaxError = err?.error?.error || 'No se pudo guardar el límite de consultas sin código.';
+      },
+    });
+  }
+
+  // ── Backoff de regeneración del código OTP (2026-12-02) ───────────────────
+
+  private cargarBackoffRegeneracion(): void {
+    this.backoffRegeneracionLoading = true;
+    this.loyalty.obtenerBackoffRegeneracionConfig().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (c) => {
+        this.backoffPaso2Seg = c.paso2Seg;
+        this.backoffPaso3Seg = c.paso3Seg;
+        this.backoffPaso4Seg = c.paso4Seg;
+        this.backoffPaso5Seg = c.paso5Seg;
+        this.backoffResetHoras = c.resetHoras;
+        this.backoffRegeneracionLoading = false;
+      },
+      error: (err) => {
+        this.backoffRegeneracionLoading = false;
+        this.backoffRegeneracionError = err?.error?.error || 'No se pudo cargar el backoff de regeneración del código.';
+      },
+    });
+  }
+
+  /** Mismo criterio de validación que _validarBackoffEntero en el backend — entero >= 0 en los 5
+   *  campos, sin validación cruzada entre pasos (ej. que paso3 >= paso2). */
+  guardarBackoffRegeneracion(): void {
+    if (this.backoffRegeneracionSaving) return;
+    const valores = {
+      paso2Seg: this.backoffPaso2Seg, paso3Seg: this.backoffPaso3Seg, paso4Seg: this.backoffPaso4Seg,
+      paso5Seg: this.backoffPaso5Seg, resetHoras: this.backoffResetHoras,
+    };
+    const invalido = Object.values(valores).some((v) => !Number.isInteger(v) || (v as number) < 0);
+    if (invalido) {
+      this.backoffRegeneracionError = 'Los 5 campos deben ser números enteros mayores o iguales a 0.';
+      return;
+    }
+    this.backoffRegeneracionError = '';
+    this.backoffRegeneracionSaving = true;
+    this.loyalty.guardarBackoffRegeneracionConfig(valores as LoyaltyBackoffRegeneracionConfig).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (c) => {
+        this.backoffPaso2Seg = c.paso2Seg;
+        this.backoffPaso3Seg = c.paso3Seg;
+        this.backoffPaso4Seg = c.paso4Seg;
+        this.backoffPaso5Seg = c.paso5Seg;
+        this.backoffResetHoras = c.resetHoras;
+        this.backoffRegeneracionSaving = false;
+        this.mostrarGuardadoConfig('backoffRegeneracion');
+      },
+      error: (err) => {
+        this.backoffRegeneracionSaving = false;
+        this.backoffRegeneracionError = err?.error?.error || 'No se pudo guardar el backoff de regeneración del código.';
       },
     });
   }
@@ -574,7 +823,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.canjeCodigoVigenciaError = '';
     this.canjeCodigoVigenciaSaving = true;
     this.loyalty.guardarCanjeCodigoVigenciaMin(valor).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ minutos }) => { this.canjeCodigoVigenciaMin = minutos; this.canjeCodigoVigenciaSaving = false; },
+      next: ({ minutos }) => {
+        this.canjeCodigoVigenciaMin = minutos; this.canjeCodigoVigenciaSaving = false;
+        this.mostrarGuardadoConfig('canjeCodigoVigencia');
+      },
       error: (err) => {
         this.canjeCodigoVigenciaSaving = false;
         this.canjeCodigoVigenciaError = err?.error?.error || 'No se pudo guardar la vigencia del código de canje.';
@@ -642,7 +894,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.otpEnvioModoError = '';
     this.otpEnvioModoSaving = true;
     this.loyalty.guardarOtpEnvioModo(modo).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ modo: m }) => { this.otpEnvioModo = m; this.otpEnvioModoSaving = false; },
+      next: ({ modo: m }) => {
+        this.otpEnvioModo = m; this.otpEnvioModoSaving = false;
+        this.mostrarGuardadoConfig('otpEnvioModo');
+      },
       error: (err) => {
         this.otpEnvioModoSaving = false;
         this.otpEnvioModoError = err?.error?.error || 'No se pudo guardar el modo de envío de código.';
@@ -672,7 +927,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.otpEnvioProveedorError = '';
     this.otpEnvioProveedorSaving = true;
     this.loyalty.guardarOtpEnvioProveedor(proveedor).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ proveedor: p }) => { this.otpEnvioProveedor = p; this.otpEnvioProveedorSaving = false; },
+      next: ({ proveedor: p }) => {
+        this.otpEnvioProveedor = p; this.otpEnvioProveedorSaving = false;
+        this.mostrarGuardadoConfig('otpEnvioProveedor');
+      },
       error: (err) => {
         this.otpEnvioProveedorSaving = false;
         this.otpEnvioProveedorError = err?.error?.error || 'No se pudo guardar el proveedor de envío de código.';
@@ -740,6 +998,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
         this.otpWhatsappAppSecretConfigurado = c.appSecret !== null;
         this.otpWhatsappWebhookVerifyTokenConfigurado = c.webhookVerifyToken !== null;
         this.otpWhatsappSaving = false;
+        this.mostrarGuardadoConfig('otpWhatsapp');
       },
       error: (err) => {
         this.otpWhatsappSaving = false;
@@ -809,10 +1068,50 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.fotoFolderIdError = '';
     this.fotoFolderIdSaving = true;
     this.loyalty.guardarFotoFolderId(this.fotoFolderId.trim()).pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ folderId }) => { this.fotoFolderId = folderId; this.fotoFolderIdSaving = false; },
+      next: ({ folderId }) => {
+        this.fotoFolderId = folderId; this.fotoFolderIdSaving = false;
+        this.mostrarGuardadoConfig('fotoFolderId');
+      },
       error: (err) => {
         this.fotoFolderIdSaving = false;
         this.fotoFolderIdError = err?.error?.error || 'No se pudo guardar la configuración de Drive.';
+      },
+    });
+  }
+
+  // ── Comprobante de Pago de comisiones ────────────────────────────────────
+
+  private cargarComprobanteComisiones(): void {
+    this.comprobanteComisionesLoading = true;
+    this.loyalty.obtenerComprobanteComisionesConfig().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => { this.comprobanteComisiones = cfg; this.comprobanteComisionesLoading = false; },
+      error: (err) => {
+        this.comprobanteComisionesLoading = false;
+        this.comprobanteComisionesError = err?.error?.error || 'No se pudo cargar la configuración del comprobante.';
+      },
+    });
+  }
+
+  guardarComprobanteComisiones(): void {
+    if (this.comprobanteComisionesSaving) return;
+    this.comprobanteComisionesError = '';
+    this.comprobanteComisionesSaving = true;
+    const valores: LoyaltyComprobanteComisionesConfig = {
+      rfc:             this.comprobanteComisiones.rfc.trim(),
+      telefono:        this.comprobanteComisiones.telefono.trim(),
+      fax:             this.comprobanteComisiones.fax.trim(),
+      correo:          this.comprobanteComisiones.correo.trim(),
+      elabora:         this.comprobanteComisiones.elabora.trim(),
+      autoriza:        this.comprobanteComisiones.autoriza.trim(),
+    };
+    this.loyalty.guardarComprobanteComisionesConfig(valores).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => {
+        this.comprobanteComisiones = cfg; this.comprobanteComisionesSaving = false;
+        this.mostrarGuardadoConfig('comprobanteComisiones');
+      },
+      error: (err) => {
+        this.comprobanteComisionesSaving = false;
+        this.comprobanteComisionesError = err?.error?.error || 'No se pudo guardar la configuración del comprobante.';
       },
     });
   }
@@ -1058,6 +1357,10 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
           this.conceptosKoreError = err?.error?.error || 'No se pudo actualizar el concepto.';
         },
       });
+  }
+
+  toggleNivelesKore(): void {
+    this.nivelesKoreColapsada = !this.nivelesKoreColapsada;
   }
 
   toggleConceptosKore(): void {

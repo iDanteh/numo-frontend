@@ -20,6 +20,9 @@ const TIPO_LABELS: Record<string, string> = {
   CANJE: 'Canje',
   AJUSTE: 'Ajuste',
   MIGRACION: 'Migración',
+  // Pago de comisiones (2026-12-03) — el leg de puntos (2%) sigue siendo AJUSTE (ver reason
+  // 'comision_puntos'); esta fila es la del 8% en efectivo, que no toca el saldo.
+  COMISION_EFECTIVO: 'Comisión en efectivo',
 };
 
 // Historial de cambios de catálogo (2026-11-06) — labels legibles para `accion`/campos de
@@ -33,6 +36,9 @@ const ACCION_LABELS: Record<string, string> = {
   // Historial de email de contacto (2026-11-09) — el propio cliente lo deja/actualiza desde la
   // consulta pública (ver guardarEmailConsulta en loyalty-recovery.service.js), nunca staff.
   actualizacion_email_publico: 'Actualización de correo (consulta pública)',
+  // Reimpresión de comprobante de Pago de comisiones (2026-12-04, pedido explícito del usuario) —
+  // visible SOLO acá (nunca en el historial de movimientos), ver registrarReimpresionComprobante.
+  reimpresion_comprobante: 'Reimpresión de comprobante',
 };
 
 const CAMPO_LABELS: Record<string, string> = {
@@ -42,7 +48,11 @@ const CAMPO_LABELS: Record<string, string> = {
   tarjetaLegada: 'Tarjeta legada',
   koreClienteId: 'Cliente Kore',
   koreMonedero: 'Monedero Kore',
+  vendedorId: 'Vendedor (id)',
+  vendedorNombre: 'Vendedor',
   emailContacto: 'Correo de contacto',
+  folioComprobante: 'Folio comprobante',
+  numeroReimpresion: 'Número de reimpresión',
 };
 
 /**
@@ -481,6 +491,9 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   valorCambioFormateado(campo: string, valor: unknown): string {
     if (campo === 'activa') return valor ? 'Activa' : 'Inactiva';
     if (valor === null || valor === undefined || valor === '') return '—';
+    // Mismo zero-padding a 4 dígitos que el resto de la UI del comprobante (historial de
+    // movimientos, Excel) — ver MOV_TIPO_LABELS/folioComprobante en lealtad-reportes-panel.
+    if (campo === 'folioComprobante') return String(valor).padStart(4, '0');
     return String(valor);
   }
 
@@ -494,6 +507,40 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   // listarMovimientos() que ya alimenta la tabla de arriba, sin paginar (limit alto en vez de un
   // endpoint propio: es la misma fuente de datos, solo sin cortar por página).
   private static readonly EXPORT_MOV_LIMIT = 10000;
+
+  // Reimpresión de comprobante de "Pago de comisiones" (2026-12-04, pedido explícito del usuario:
+  // la descarga automática al confirmar puede fallar — red, bloqueo del navegador, lo que sea — y
+  // hasta ahora no había forma de recuperar el PDF sin volver a tocar la base de datos, porque la
+  // operación YA está aplicada (folio real ya emitido). `reimprimirComprobantePago` (ruta PROPIA,
+  // distinta de la que usa la descarga automática) no recalcula nada, lee la fila COMISION_EFECTIVO
+  // ya persistida — seguro repetir cuantas veces haga falta — pero además deja auditoría de
+  // quién/cuándo + contador (2026-12-04, pedido explícito del usuario), visible solo en "Historial
+  // de cambios": ver loyalty-card-audit.service.js#registrarReimpresionComprobante.
+  reimprimiendoComprobanteId: number | null = null;
+  errorReimprimirComprobante = '';
+
+  canComisiones(): boolean { return this.auth.hasPermission('loyalty:comisiones'); }
+
+  reimprimirComprobante(m: LoyaltyMovimiento): void {
+    if (this.reimprimiendoComprobanteId != null) return;
+    this.errorReimprimirComprobante = '';
+    this.reimprimiendoComprobanteId = m.id;
+    this.loyalty.reimprimirComprobantePago(this.id, m.id).subscribe({
+      next: (blob) => {
+        this.reimprimiendoComprobanteId = null;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pago-comision-${m.id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err) => {
+        this.reimprimiendoComprobanteId = null;
+        this.errorReimprimirComprobante = err?.error?.error || 'No se pudo generar el comprobante.';
+      },
+    });
+  }
 
   exportarMovimientosExcel(): void {
     if (!this.card || this.exportandoMovimientos) return;

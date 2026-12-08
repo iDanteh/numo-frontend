@@ -390,21 +390,11 @@ export interface BankPorStatus {
   identificado:    number;
   otros:           number;
   reclasificado:   number;
-}
-
-// Desglose de una categoría dentro de un banco — 2026-07-31: además de count/monto (chip de
-// categoría), ahora también trae el mismo desglose por estatus/saldo que el banco completo, para
-// que el dashboard pueda mostrar montos reales cuando se filtra por categoría (ver cardStats()
-// en banks.component.ts) en vez de seguir sumando el banco entero.
-export interface BankPorCategoria {
-  categoria: string;
-  count:     number;
-  monto:     number;
-  porStatus:          BankPorStatus;
-  saldoPendiente:     number;
-  saldoIdentificado:  number;
-  saldoOtrosSolo:     number;
-  saldoReclasificado: number;
+  // Opcional (2026-12-01, Conciliación Bancaria fase 1): el backend todavía NO arma este
+  // bucket en su agregación (pendiente decidir si 'nuevo' debe sumar a los KPIs de
+  // pendientes) — queda undefined hasta que se resuelva esa decisión, el `?? 0` de los
+  // consumidores ya lo contempla.
+  nuevo?:          number;
 }
 
 export interface BankCard {
@@ -429,7 +419,6 @@ export interface BankCard {
   lastImportBy:  string | null;
   lastImportAt:  string | null;
   porStatus:    BankPorStatus;
-  porCategoria: BankPorCategoria[];
 }
 
 export interface BankStatusStats {
@@ -576,6 +565,49 @@ export interface BankAntiguedadDia {
 export interface BankAntiguedadPorDiaMesActual {
   cierreMesAnterior: { periodo: string; rangos: BankAntiguedadRango[]; total: { count: number; saldo: number } };
   dias: BankAntiguedadDia[];
+}
+
+// Mediana/percentil 90 del tiempo de identificación (2026-11-24, en HORAS HÁBILES desde
+// 2026-11-25 — ver bank-indicadores.service.js#getTiempoIdentificacionGlobal). Escenario "código
+// de cliente": sobre TODOS los depósitos con código de cliente detectado HISTÓRICAMENTE del
+// banco (no por mes/día de ningún corte). `null` en medianaHoras/p90Horas cuando `count` es 0
+// (sin depósitos identificados todavía). Mismo shape que `BankTiempoIdentificacionCobranza`
+// (escenario "Cobranza", todos los depósitos sin filtrar por código) — ver ese tipo más abajo.
+export interface BankTiempoIdentificacion {
+  medianaHoras: number | null;
+  p90Horas: number | null;
+  count: number;
+}
+
+// Serie mensual/semanal de tiempo de identificación (2026-11-25, tercera métrica del modal de
+// Mediana/Percentil 90 — ver bank-indicadores.service.js#getTiempoIdentificacionPorPeriodo).
+// `periodo` es 'YYYY-MM' (mensual) o 'YYYY-Www' (semanal, semana ISO).
+export interface BankTiempoIdentificacionPeriodo {
+  periodo: string;
+  medianaHoras: number | null;
+  p90Horas: number | null;
+  count: number;
+}
+
+// Escenario "Cobranza" del mismo modal (2026-11-25, pedido explícito del usuario tras validar con
+// sus usuarios): mediana/p90 en horas hábiles desde `createdAt` (cuándo el depósito entró a Numo)
+// hasta `primeraIdentificacionAt`, sobre TODOS los depósitos identificados — sin filtrar por
+// código de cliente detectado. Reusa el mismo cálculo de horas hábiles que el dashboard de
+// Cobranza (ver bank-indicadores.service.js#getIndicadoresIdentificacion), no una fórmula nueva.
+// Mismo shape que BankTiempoIdentificacion — tipos separados a propósito, para no confundir
+// escenarios en el código del componente (uno es por create/primeraIdentificacionAt+"hoy por
+// defecto", el otro por fecha de depósito+código detectado+histórico completo).
+export interface BankTiempoIdentificacionCobranza {
+  medianaHoras: number | null;
+  p90Horas: number | null;
+  count: number;
+}
+
+export interface BankTiempoIdentificacionCobranzaPeriodo {
+  periodo: string;
+  medianaHoras: number | null;
+  p90Horas: number | null;
+  count: number;
 }
 
 // Historial de descargas de Cortes (2026-11-06, pedido explícito del usuario: un botón único
@@ -969,6 +1001,23 @@ export interface ErpSyncJobSummary {
   result:    ErpSyncJobResult | null;
   error:     string | null;
   hasReport: boolean;
+}
+
+// Resumen de la ÚLTIMA corrida de "Recuperar folio fiscal" (2026-12-07) — a diferencia de
+// ErpSyncJobSummary/ErpSyncJobResult (jobs vivos en SYNC_JOBS, TTL de 2h), esto viene del
+// documento único de ErpFolioFiscalUltimaCorrida en Mongo: sigue disponible aunque hayan
+// pasado días. `pendientesEnVivo` es un conteo fresco al momento del GET (no lo que decía
+// la corrida esa mañana) — pedido explícito del usuario, ver erp.routes.js.
+export interface ErpFolioFiscalUltimaCorridaResumen {
+  horaInicio:       string | null; // ISO
+  horaFin:          string | null; // ISO
+  status:           'done' | 'stopped' | 'error' | null; // null = nunca corrió en este ambiente
+  error:            string | null;
+  total:            number;
+  actualizados:     number;
+  errores:          number;
+  pendientesEnVivo: number;
+  hasReporte:       boolean;
 }
 
 // ── Traspasos internos entre cuentas propias (BBVA) ──────────────────────────────

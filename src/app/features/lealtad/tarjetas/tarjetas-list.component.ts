@@ -4,7 +4,7 @@ import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
 import {
   LoyaltyService, LoyaltyCard, LoyaltyKoreNivel, LoyaltyCrearTarjetaResult,
-  LoyaltyCardSortColumn, LoyaltySortDir, LoyaltyCardOrigen,
+  LoyaltyCardSortColumn, LoyaltySortDir, LoyaltyCardOrigen, LoyaltyPagoComisionesResult,
 } from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SocketService } from '../../../core/services/socket.service';
@@ -52,6 +52,9 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
   readonly limit = 20;
 
   showCreateModal = false;
+  // "Pago de comisiones" (2026-12-03, loyalty:comisiones) — botón propio en esta lista, no
+  // por-fila: el cajero ya trae tarjeta Y Serie-Folio, el modal busca ambos por separado.
+  showPagoComisionesModal = false;
 
   // Panel de Reportes (2026-10-29) — sidebar propio (app-lealtad-reportes-panel), mismo patrón
   // showReportPanel/report-sidebar-backdrop que banks.component.ts.
@@ -92,6 +95,10 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
 
   canCrear(): boolean {
     return this.auth.hasPermission('loyalty:tarjetas:crear');
+  }
+
+  canComisiones(): boolean {
+    return this.auth.hasPermission('loyalty:comisiones');
   }
 
   // Mismo literal que el actor sintético de loyalty-kore-cliente.service.js (backend) — única
@@ -233,5 +240,44 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
   onTarjetaCreada(result: LoyaltyCrearTarjetaResult): void {
     this.showCreateModal = false;
     this.cargar();
+  }
+
+  abrirPagoComisionesModal(): void {
+    this.showPagoComisionesModal = true;
+  }
+
+  cerrarPagoComisionesModal(): void {
+    this.showPagoComisionesModal = false;
+  }
+
+  errorComprobanteComision = '';
+
+  onPagoComisionesRegistrado(result: LoyaltyPagoComisionesResult): void {
+    this.showPagoComisionesModal = false;
+    this.cargar();
+
+    // Descarga del comprobante oficial (2026-12-04, bug real corregido: esto vivía DENTRO del
+    // modal, que se destruye en el mismo tick en que se cierra arriba — `takeUntil` ahí cancelaba
+    // la descarga antes de que llegara la respuesta, siempre, no a veces). Acá el componente no se
+    // destruye al cerrar el modal, así que la descarga llega a buen puerto.
+    const mov = result.movimientoEfectivo;
+    this.errorComprobanteComision = '';
+    this.loyalty.descargarComprobantePago(mov.cardId, mov.id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pago-comision-${mov.id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      // El pago YA quedó registrado (es lo que importa) — si la descarga falla igual (red, etc.),
+      // ahora SÍ se avisa (antes quedaba en silencio) y el comprobante se puede reimprimir después
+      // desde el historial de movimientos de la tarjeta (ver tarjeta-detail.component).
+      error: (err) => {
+        this.errorComprobanteComision = (err?.error?.error || 'No se pudo descargar el comprobante.')
+          + ' Podés reimprimirlo desde el historial de movimientos de la tarjeta.';
+      },
+    });
   }
 }

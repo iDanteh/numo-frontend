@@ -638,6 +638,12 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
           saldoErpAportado: abono.montoAportado,
           abonosSeleccionadosKore: Array.from(abono.seleccionadas),
           aporteFuente:            abono.aporteFuente,
+          // Gap cerrado 2026-12-01 (pedido explícito del usuario): antes la selección manual
+          // nunca armaba desglosePorFormaPago (solo lo hacía el cobro-panel) — con 2+ abonos
+          // de los que alguno no era bancario, esa porción no aparecía en NINGÚN renglón del
+          // dropdown "IDs ERP"/"Otros" en banks.component.html. Mismo criterio ADITIVO que
+          // cobro-panel#_buildCobroSaldosErp: nunca pisa la bitácora ya guardada.
+          desglosePorFormaPago: [...(link.desglosePorFormaPago ?? []), ...this._desglosePorFormaPagoDesdeAbono(abono)],
         };
       }
       return link;
@@ -1357,6 +1363,29 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     }
     st.montoAportado       = total;
     st.montoPagadoBancario = bancario;
+  }
+
+  // Gap cerrado 2026-12-01: construye la bitácora de auditoría por forma de pago para la
+  // selección manual de abonos — mismo dato que ya trae cada `ErpCxcAbonoMovimiento.formasPago`
+  // (viene del preview de Kore, sin pedir nada nuevo), solo aplanado a `DesgloseFormaPago[]`.
+  // `monto` se trata como SIEMPRE positivo (mismo criterio que `_recalcularMontoDesdeSeleccion`
+  // de arriba — Kore reporta el abono en negativo). Filas en 0 se descartan (sin ruido).
+  private _desglosePorFormaPagoDesdeAbono(abono: AbonoPreviewState): DesgloseFormaPago[] {
+    const desglose: DesgloseFormaPago[] = [];
+    for (const m of abono.movimientos) {
+      if (!abono.seleccionadas.has(m.key)) continue;
+      for (const fp of m.formasPago) {
+        const monto = Math.abs(fp.monto ?? 0);
+        if (monto <= 0) continue;
+        desglose.push({
+          formaPagoId:          fp.formaPagoId,
+          formaPagoDescripcion: fp.formaPagoDescripcion,
+          monto,
+          fecha:                m.fecha ?? new Date().toISOString(),
+        });
+      }
+    }
+    return desglose;
   }
 
   // GET /erp/cxc-abonos — ver bank.service.ts#previewCxcAbonos. `serieExterna` es el valor

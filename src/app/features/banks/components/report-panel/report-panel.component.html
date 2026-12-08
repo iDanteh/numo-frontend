@@ -99,6 +99,11 @@
                   (click)="toggleReportStatus('reclasificado')">
             Reclasificado
           </button>
+          <button class="chip"
+                  [class.on]="reportStatuses.includes('nuevo')"
+                  (click)="toggleReportStatus('nuevo')">
+            Nuevo
+          </button>
         </div>
       </div>
 

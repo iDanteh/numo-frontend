@@ -51,6 +51,7 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
     'obtenerFotoFolderId', 'guardarFotoFolderId',
     'obtenerConsultaCodigoMaxMes', 'guardarConsultaCodigoMaxMes',
     'obtenerSesionConsultaUsosMax', 'guardarSesionConsultaUsosMax',
+    'obtenerBackoffRegeneracionConfig', 'guardarBackoffRegeneracionConfig',
     'obtenerCanjeCodigoVigenciaMin', 'guardarCanjeCodigoVigenciaMin',
     'obtenerPermitirSaldoNegativoCanje', 'guardarPermitirSaldoNegativoCanje',
     'obtenerOtpEnvioModo', 'guardarOtpEnvioModo',
@@ -63,12 +64,24 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
     'listarFormasPagoKore', 'sincronizarFormasPagoKore', 'actualizarFormaPagoKore',
     'listarNivelesKore', 'sincronizarNivelesKore', 'actualizarNivelKore',
     'obtenerHistorialConfig',
+    'obtenerComprobanteComisionesConfig', 'guardarComprobanteComisionesConfig',
   ]);
   svc.obtenerHistorialConfig.and.returnValue(of([]));
+  // Comprobante de Pago de comisiones (hallazgo 2026-12-07): este spy nunca incluyó estos 2
+  // métodos pese a que cargarComprobanteComisiones() los llama siempre en ngOnInit — tsc no lo
+  // detecta (mismo gotcha ya documentado: "Verificar Karma real, no solo tsc/build"), y por eso
+  // las 168 pruebas de la suite "template real (TestBed)" ya fallaban ANTES de este rediseño con
+  // "obtenerComprobanteComisionesConfig is not a function". Sin relación con el acordeón/buscador.
+  svc.obtenerComprobanteComisionesConfig.and.returnValue(of({
+    rfc: '', telefono: '', fax: '', correo: '', elabora: '', autoriza: '',
+  }));
   svc.obtenerEspecialidades.and.returnValue(of(['Comercial', 'Industrial']));
   svc.obtenerFotoFolderId.and.returnValue(of({ folderId: '' }));
   svc.obtenerConsultaCodigoMaxMes.and.returnValue(of({ max: null }));
   svc.obtenerSesionConsultaUsosMax.and.returnValue(of({ max: 3 }));
+  svc.obtenerBackoffRegeneracionConfig.and.returnValue(of({
+    paso2Seg: 30, paso3Seg: 120, paso4Seg: 600, paso5Seg: 1800, resetHoras: 24,
+  }));
   svc.obtenerCanjeCodigoVigenciaMin.and.returnValue(of({ minutos: 5 }));
   svc.obtenerPermitirSaldoNegativoCanje.and.returnValue(of({ habilitado: false }));
   svc.obtenerOtpEnvioModo.and.returnValue(of({ modo: 'simulado' }));
@@ -150,6 +163,10 @@ describe('LealtadConfigComponent — template real (TestBed)', () => {
   });
 
   it('niveles-kore-sync: clicking "Sincronizar con Kore" calls sincronizarNivelesKore and reloads the list', () => {
+    fixture.detectChanges();
+    // Colapsable (2026-12-02) — el botón de sync solo se renderiza expandida, mismo criterio que
+    // Conceptos/Formas de pago de Kore.
+    fixture.componentInstance.nivelesKoreColapsada = false;
     fixture.detectChanges();
     loyalty.sincronizarNivelesKore.and.returnValue(of({ nuevos: 1, actualizados: 1, desactivados: 0 }));
     const btn: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="niveles-kore-sync"]');
@@ -972,6 +989,76 @@ describe('LealtadConfigComponent (lógica directa)', () => {
     });
   });
 
+  // Backoff de regeneración del código OTP (2026-12-02, nuevo) — 5 campos simples, SIEMPRE viajan
+  // juntos (sin secretos, sin patch parcial — a diferencia de OtpWhatsapp). Validación: entero >= 0
+  // en los 5, sin cruzar validación entre pasos (mismo criterio que el backend).
+  describe('Backoff de regeneración del código OTP (BACKOFF_REGENERACION_*)', () => {
+    it('ngOnInit(): carga los 5 valores actuales', () => {
+      loyalty.obtenerBackoffRegeneracionConfig.and.returnValue(of({
+        paso2Seg: 30, paso3Seg: 120, paso4Seg: 600, paso5Seg: 1800, resetHoras: 24,
+      }));
+      comp.ngOnInit();
+      expect(comp.backoffPaso2Seg).toBe(30);
+      expect(comp.backoffPaso3Seg).toBe(120);
+      expect(comp.backoffPaso4Seg).toBe(600);
+      expect(comp.backoffPaso5Seg).toBe(1800);
+      expect(comp.backoffResetHoras).toBe(24);
+      expect(comp.backoffRegeneracionLoading).toBe(false);
+    });
+
+    it('ngOnInit(): error al cargar expone un mensaje', () => {
+      loyalty.obtenerBackoffRegeneracionConfig.and.returnValue(throwError(() => ({ error: { error: 'No autorizado' } })));
+      comp.ngOnInit();
+      expect(comp.backoffRegeneracionError).toBe('No autorizado');
+      expect(comp.backoffRegeneracionLoading).toBe(false);
+    });
+
+    it('guardarBackoffRegeneracion(): llama al servicio con los 5 valores capturados y refleja la respuesta', () => {
+      const nuevo = { paso2Seg: 5, paso3Seg: 10, paso4Seg: 15, paso5Seg: 20, resetHoras: 1 };
+      loyalty.guardarBackoffRegeneracionConfig.and.returnValue(of(nuevo));
+      comp.ngOnInit();
+      comp.backoffPaso2Seg = 5; comp.backoffPaso3Seg = 10; comp.backoffPaso4Seg = 15;
+      comp.backoffPaso5Seg = 20; comp.backoffResetHoras = 1;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).toHaveBeenCalledWith(nuevo);
+      expect(comp.backoffPaso2Seg).toBe(5);
+      expect(comp.backoffRegeneracionSaving).toBe(false);
+    });
+
+    it('guardarBackoffRegeneracion(): acepta 0 en cualquier campo (desactiva ese paso puntual)', () => {
+      const nuevo = { paso2Seg: 0, paso3Seg: 120, paso4Seg: 600, paso5Seg: 1800, resetHoras: 24 };
+      loyalty.guardarBackoffRegeneracionConfig.and.returnValue(of(nuevo));
+      comp.ngOnInit();
+      comp.backoffPaso2Seg = 0;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).toHaveBeenCalledWith(nuevo);
+    });
+
+    it('guardarBackoffRegeneracion(): rechaza un valor no entero sin llamar al servicio', () => {
+      comp.ngOnInit();
+      comp.backoffPaso3Seg = 1.5;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).not.toHaveBeenCalled();
+      expect(comp.backoffRegeneracionError).toContain('enteros mayores o iguales a 0');
+    });
+
+    it('guardarBackoffRegeneracion(): rechaza un valor negativo sin llamar al servicio', () => {
+      comp.ngOnInit();
+      comp.backoffResetHoras = -1;
+      comp.guardarBackoffRegeneracion();
+      expect(loyalty.guardarBackoffRegeneracionConfig).not.toHaveBeenCalled();
+      expect(comp.backoffRegeneracionError).toContain('enteros mayores o iguales a 0');
+    });
+
+    it('guardarBackoffRegeneracion(): surfaces the backend error message on failure', () => {
+      loyalty.guardarBackoffRegeneracionConfig.and.returnValue(throwError(() => ({ error: { error: 'No autorizado' } })));
+      comp.ngOnInit();
+      comp.guardarBackoffRegeneracion();
+      expect(comp.backoffRegeneracionError).toBe('No autorizado');
+      expect(comp.backoffRegeneracionSaving).toBe(false);
+    });
+  });
+
   // Vigencia del código de autorización de canje con Kore (2026-11-13, nuevo) — a diferencia de
   // Congelamiento/Límite de consultas arriba, acá 0/vacío/null NO son válidos (ver
   // loyalty-config.service.js#_validarCanjeCodigoVigenciaMin: siempre hace falta un entero > 0).
@@ -1500,5 +1587,220 @@ describe('LealtadConfigComponent (lógica directa)', () => {
 
     expect(comp.historyModal.show).toBe(false);
     expect(comp.historyModal.logs).toEqual([]);
+  });
+});
+
+// ── Categorías (pills) + buscador local (2026-12-07, pedido explícito del usuario) ──────────────
+// Primera iteración agrupaba las 18 tarjetas en un acordeón por categoría — el usuario la
+// rechazó explícitamente (acordeón + colores) y pidió en su lugar un filtro de pills: una sola
+// categoría seleccionada a la vez (o "Todas"), que filtra la grilla al instante vía cardVisible(),
+// combinable con el buscador de texto. El agrupamiento visual se sigue resolviendo con CSS Grid
+// `order` (cardOrder()/categoriaOrder()), SIN reordenar el DOM.
+describe('LealtadConfigComponent — categorías (pills) + buscador local', () => {
+  let loyalty: jasmine.SpyObj<LoyaltyService>;
+  let socket: any;
+  let comp: LealtadConfigComponent;
+
+  beforeEach(() => {
+    loyalty = crearServicioSpy();
+    socket = crearSocketStub();
+    comp = new LealtadConfigComponent(loyalty, socket);
+  });
+
+  it('arranca sin buscar, con "Todas" seleccionada y las 6 categorías disponibles', () => {
+    expect(comp.isSearching()).toBe(false);
+    expect(comp.categoriaSeleccionada).toBe('todas');
+    expect(comp.categorias.length).toBe(6);
+    expect(comp.totalTarjetas).toBe(18);
+  });
+
+  it('con "Todas" seleccionada y sin buscar: cardVisible() es true para cualquier tarjeta, exista o no en el catálogo', () => {
+    expect(comp.cardVisible('otp-whatsapp')).toBe(true);
+    expect(comp.cardVisible('id-que-no-existe')).toBe(true);
+  });
+
+  it('categoriaCount() cuenta las tarjetas de una categoría (ej. "otp" tiene 5)', () => {
+    expect(comp.categoriaCount('otp')).toBe(5);
+    expect(comp.categoriaCount('whatsapp')).toBe(1);
+  });
+
+  it('seleccionarCategoria() filtra cardVisible() a solo las tarjetas de esa categoría', () => {
+    comp.seleccionarCategoria('whatsapp');
+    expect(comp.categoriaSeleccionada).toBe('whatsapp');
+    expect(comp.cardVisible('otp-whatsapp')).toBe(true);
+    expect(comp.cardVisible('niveles-kore')).toBe(false); // pertenece a "kore", no a "whatsapp"
+  });
+
+  it('seleccionarCategoria("todas") vuelve a mostrar todas las tarjetas', () => {
+    comp.seleccionarCategoria('kore');
+    expect(comp.cardVisible('otp-whatsapp')).toBe(false);
+    comp.seleccionarCategoria('todas');
+    expect(comp.cardVisible('otp-whatsapp')).toBe(true);
+    expect(comp.cardVisible('niveles-kore')).toBe(true);
+  });
+
+  it('buscar un texto que matchea el título de una sola tarjeta: filtra esa tarjeta sola (con "Todas" seleccionada)', () => {
+    comp.searchQuery = 'whatsapp';
+    expect(comp.isSearching()).toBe(true);
+    expect(comp.cardVisible('otp-whatsapp')).toBe(true);
+    expect(comp.cardVisible('niveles-kore')).toBe(false);
+  });
+
+  it('categoría + búsqueda se combinan: una tarjeta de OTRA categoría nunca es visible aunque matchee el texto', () => {
+    comp.seleccionarCategoria('kore');
+    comp.searchQuery = 'whatsapp'; // "otp-whatsapp" matchea el texto pero es de la categoría "whatsapp"
+    expect(comp.cardVisible('otp-whatsapp')).toBe(false);
+    expect(comp.cardVisible('niveles-kore')).toBe(false); // es de "kore", pero no matchea el texto
+  });
+
+  it('la búsqueda ignora acentos/mayúsculas (lcNormalizar): "codigo" matchea "código"', () => {
+    comp.searchQuery = 'codigo';
+    expect(comp.cardVisible('otp-envio-modo')).toBe(true); // título real: "Modo de envío de código"
+  });
+
+  it('la búsqueda también matchea por descripción, no solo por título', () => {
+    comp.searchQuery = 'drive';
+    expect(comp.cardVisible('foto-clientes')).toBe(true); // descripción menciona "Google Drive"
+  });
+
+  it('sinResultados() refleja la combinación categoría+búsqueda actual, no solo la búsqueda', () => {
+    expect(comp.sinResultados()).toBe(false); // "Todas", sin buscar
+    comp.searchQuery = 'whatsapp';
+    expect(comp.sinResultados()).toBe(false); // hay match
+    comp.searchQuery = 'texto-que-no-matchea-nada';
+    expect(comp.sinResultados()).toBe(true);
+
+    comp.searchQuery = '';
+    comp.seleccionarCategoria('whatsapp');
+    expect(comp.sinResultados()).toBe(false); // categoría con tarjetas, sin buscar
+    comp.searchQuery = 'niveles'; // no existe ninguna tarjeta "niveles" dentro de "whatsapp"
+    expect(comp.sinResultados()).toBe(true);
+  });
+
+  it('limpiarBusqueda() solo vacía el query — no toca la categoría seleccionada', () => {
+    comp.seleccionarCategoria('whatsapp');
+    comp.searchQuery = 'whatsapp';
+    comp.limpiarBusqueda();
+    expect(comp.searchQuery).toBe('');
+    expect(comp.isSearching()).toBe(false);
+    expect(comp.categoriaSeleccionada).toBe('whatsapp'); // se mantiene
+    expect(comp.cardVisible('otp-whatsapp')).toBe(true);
+    expect(comp.cardVisible('niveles-kore')).toBe(false); // sigue acotado a "whatsapp"
+  });
+
+  it('cardOrder() y categoriaOrder() devuelven índices estables y consistentes entre sí (agrupamiento visual vía CSS order)', () => {
+    const ordenPrimeraTarjetaWhatsapp = comp.cardOrder('otp-whatsapp');
+    const ordenCategoriaWhatsapp = comp.categoriaOrder('whatsapp');
+    expect(ordenPrimeraTarjetaWhatsapp).toBe(ordenCategoriaWhatsapp); // única tarjeta de esa categoría
+    expect(comp.cardOrder('id-que-no-existe')).toBe(0);
+    expect(comp.categoriaOrder('id-que-no-existe')).toBe(0);
+    // Las 5 tarjetas de "otp" deben tener orden estrictamente creciente entre sí (orden declarado en LC_CARDS).
+    const ordenesOtp = ['consulta-codigo-max-mes', 'sesion-consulta-usos-max', 'backoff-regeneracion', 'otp-envio-modo', 'otp-envio-proveedor']
+      .map(id => comp.cardOrder(id));
+    expect(ordenesOtp).toEqual([...ordenesOtp].sort((a, b) => a - b));
+    expect(new Set(ordenesOtp).size).toBe(5);
+  });
+});
+
+describe('LealtadConfigComponent — categorías (pills) + buscador local (template real)', () => {
+  let fixture: ComponentFixture<LealtadConfigComponent>;
+  let loyalty: jasmine.SpyObj<LoyaltyService>;
+  let socket: any;
+
+  beforeEach(async () => {
+    loyalty = crearServicioSpy();
+    socket = crearSocketStub();
+
+    await TestBed.configureTestingModule({
+      imports: [FormsModule],
+      declarations: [LealtadConfigComponent],
+      providers: [
+        { provide: LoyaltyService, useValue: loyalty },
+        { provide: SocketService, useValue: socket },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(LealtadConfigComponent);
+  });
+
+  it('arranca con la pill "Todas" activa y todas las tarjetas visibles en el DOM', () => {
+    fixture.detectChanges();
+    const pillTodas: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="lc-categoria-todas"]');
+    expect(pillTodas).toBeTruthy();
+    expect(pillTodas.classList.contains('lc-pill--active')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Phone Number ID'); // tarjeta de "whatsapp"
+    expect(fixture.nativeElement.textContent).toContain('Nivel inicial'); // tarjeta de "kore", también visible con "Todas"
+  });
+
+  // El filtro por pill usa *ngIf (cardVisible()) sobre cada <section>, igual que el buscador —
+  // una tarjeta fuera de la categoría activa se saca del DOM de verdad, por eso acá textContent
+  // sí es la forma correcta de verificarlo (a diferencia del acordeón rechazado, acá no queda
+  // nada oculto-pero-presente en el DOM).
+  it('click en la pill "WhatsApp" activa esa pill y deja solo esa tarjeta en el DOM', () => {
+    fixture.detectChanges();
+    const pillWhatsapp: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="lc-categoria-whatsapp"]');
+    expect(pillWhatsapp).toBeTruthy();
+    expect(pillWhatsapp.classList.contains('lc-pill--active')).toBe(false);
+
+    pillWhatsapp.click();
+    fixture.detectChanges();
+
+    expect(pillWhatsapp.classList.contains('lc-pill--active')).toBe(true);
+    const pillTodas: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="lc-categoria-todas"]');
+    expect(pillTodas.classList.contains('lc-pill--active')).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Phone Number ID'); // tarjeta de "whatsapp"
+    expect(fixture.nativeElement.textContent).not.toContain('Nivel inicial'); // tarjeta de "kore", se saca del DOM
+  });
+
+  it('click en "Todas" después de filtrar por una categoría vuelve a mostrar todo', () => {
+    fixture.detectChanges();
+    const pillWhatsapp: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="lc-categoria-whatsapp"]');
+    const pillTodas: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="lc-categoria-todas"]');
+    pillWhatsapp.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Nivel inicial');
+
+    pillTodas.click();
+    fixture.detectChanges();
+    expect(pillTodas.classList.contains('lc-pill--active')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Nivel inicial');
+  });
+
+  it('escribir en el buscador filtra tarjetas por *ngIf (las que no matchean salen del DOM)', () => {
+    fixture.detectChanges();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="lc-buscador"]');
+    input.value = 'whatsapp';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Phone Number ID'); // matchea "whatsapp"
+    expect(fixture.nativeElement.textContent).not.toContain('Nivel inicial'); // "Niveles de Kore" no matchea, se saca del DOM
+  });
+
+  it('buscar un texto sin ningún resultado muestra el mensaje de "sin resultados"', () => {
+    fixture.detectChanges();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="lc-buscador"]');
+    input.value = 'texto-que-no-matchea-nada-de-nada';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const msg: HTMLElement = fixture.nativeElement.querySelector('[data-testid="lc-sin-resultados"]');
+    expect(msg).toBeTruthy();
+  });
+
+  it('el botón de limpiar búsqueda vacía el query y restaura las tarjetas de la categoría activa', () => {
+    fixture.detectChanges();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="lc-buscador"]');
+    input.value = 'whatsapp';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Nivel inicial'); // filtrado por el texto
+
+    fixture.nativeElement.querySelector('.lc-search-clear').click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.searchQuery).toBe('');
+    expect(fixture.nativeElement.textContent).toContain('Nivel inicial'); // "Todas" sigue activa, vuelve a aparecer
   });
 });

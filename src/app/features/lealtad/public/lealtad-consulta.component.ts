@@ -8,22 +8,29 @@ const CODIGO_RE = /^\d{6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Spec loyalty-public-lookup "Generic Error, No Field Disclosure" — UN SOLO
-// mensaje para teléfono desconocido, código incorrecto/expirado, tarjeta
-// bloqueada o inactiva, o formato inválido. Nunca distinguir la causa.
-const GENERIC_ERROR = 'El código no es válido o expiró. Solicitá uno nuevo.';
+// mensaje para teléfono desconocido, código incorrecto/expirado o formato
+// inválido. Nunca distinguir la causa. Tarjeta inactiva es la ÚNICA
+// excepción (2026-12-02, ver TARJETA_INACTIVA_ERROR abajo y la docstring de
+// TarjetaInactivaError en loyalty-recovery.service.js).
+const GENERIC_ERROR = 'El código no es válido o expiró. Solicita uno nuevo.';
+
+// Distinto de GENERIC_ERROR a propósito (2026-12-02, pedido explícito del usuario) — se distingue
+// por `code` (LOYALTY_TARJETA_INACTIVA), nunca mostrando el texto que manda el backend (misma
+// convención que el resto de esta pantalla para errores que SÍ se distinguen, ver EMAIL_ERROR_*).
+const TARJETA_INACTIVA_ERROR = 'Tu tarjeta está inactiva, por eso no podemos mostrarte tu saldo de puntos en este momento. Acude a tu sucursal más cercana para reactivarla y seguir acumulando.';
 
 // El error de formato de email SÍ se distingue (2026-11-09) — no es parte del threat model de
 // enumeración/fuerza bruta (no revela nada sobre teléfono/sesión), es validación de formulario
 // común. Nunca se muestra el texto que manda el backend (misma convención que el resto de esta
 // pantalla): branch por `code`, mensaje propio en los dos casos.
-const EMAIL_ERROR_FORMATO = 'Ingresá un correo electrónico válido.';
-const EMAIL_ERROR_GENERICO = 'No pudimos guardar tu correo. Intentá de nuevo.';
+const EMAIL_ERROR_FORMATO = 'Ingresa un correo electrónico válido.';
+const EMAIL_ERROR_GENERICO = 'No pudimos guardar tu correo. Intenta de nuevo.';
 
 // Fecha de nacimiento (2026-11-23) — mismo criterio que email: validación de formato en el
 // cliente solo para evitar un viaje de red vacío, el backend es la fuente de verdad real (fecha
 // real, no futura, no > ~120 años, ver FECHA_NACIMIENTO_RE en loyalty-recovery.service.js).
-const FECHA_NACIMIENTO_ERROR_FORMATO = 'Ingresá tu fecha de nacimiento.';
-const FECHA_NACIMIENTO_ERROR_GENERICO = 'No pudimos guardar tu fecha de nacimiento. Intentá de nuevo.';
+const FECHA_NACIMIENTO_ERROR_FORMATO = 'Ingresa tu fecha de nacimiento.';
+const FECHA_NACIMIENTO_ERROR_GENERICO = 'No pudimos guardar tu fecha de nacimiento. Intenta de nuevo.';
 
 // Foto propia del cliente (2026-11-23) — mismo filtro de tipo/tamaño que el backend
 // (uploadFotoClientePublico en loyalty-public.routes.js), repetido acá a propósito para evitar
@@ -32,7 +39,13 @@ const FOTO_MIME_RE = /^image\/(jpeg|png|webp)$/;
 const FOTO_MAX_BYTES = 5 * 1024 * 1024;
 const FOTO_ERROR_TIPO = 'La foto debe ser JPG, PNG o WEBP.';
 const FOTO_ERROR_TAMANIO = 'La foto no puede pesar más de 5MB.';
-const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intentá de nuevo.';
+const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intenta de nuevo.';
+
+// Colapso automático al completar un campo (2026-12-02) — NO inmediato: si colapsara en el mismo
+// tick que aparece "¡Listo, guardamos tu X!", el cliente nunca llegaría a leer ese mensaje (vive
+// dentro del mismo contenedor que se oculta al colapsar). El mismo retraso se usa para los 3
+// campos (correo/fecha de nacimiento/foto).
+const COLAPSO_AUTOMATICO_MS = 1500;
 
 type Paso = 'telefono' | 'codigo';
 
@@ -79,11 +92,21 @@ export class LealtadConsultaComponent implements OnDestroy {
   codigo = '';
   loading = false;
   error = '';
+  // true cuando `error` es TARJETA_INACTIVA_ERROR (2026-12-02) — el template usa esto, no el
+  // texto, para decidir si muestra el bloque con la mascota en vez del paso normal.
+  tarjetaInactiva = false;
   result: LoyaltyConsultaPublicaResult | null = null;
 
   mensajeSolicitud = '';
   /** SIMULACIÓN TEMPORAL — ver loyalty-recovery.service.js#solicitarCodigo. */
   codigoDev: string | null = null;
+
+  // ── Backoff incremental al regenerar el código (2026-12-02) ───────────────────────────────────
+  // > 0 mientras el cliente debe esperar antes de poder pedir un código nuevo (ver
+  // esperaSegundos en la respuesta de solicitarCodigoRecuperacion) — el botón de la pantalla
+  // 'telefono' queda deshabilitado con una cuenta regresiva en vivo hasta llegar a 0.
+  esperaSegundos = 0;
+  private esperaIntervalId: ReturnType<typeof setInterval> | null = null;
 
   // ── Sesión de consulta post-código (2026-11-09) ───────────────────────────
   // Token emitido por confirmarCodigoConsulta/verConsultaSesion — null cuando no hay sesión
@@ -100,6 +123,16 @@ export class LealtadConsultaComponent implements OnDestroy {
   // Correo ya registrado (de esta sesión o de una anterior, ver emailContacto en la respuesta del
   // backend) — bloqueado/opaco hasta que el cliente pide "Actualizar" (2026-11-09).
   emailBloqueado = false;
+  // Colapsado/expandido (2026-12-02, pedido explícito del usuario) — SOLO relevante una vez
+  // completo: mientras el campo está pendiente, la caja siempre se ve expandida (no hay nada que
+  // ocultar todavía, ver *ngIf="xBloqueado" del botón de toggle en el template). Si el dato YA
+  // venía guardado al cargar (iniciarConsulta()/consultar()), colapsa de entrada, sin retraso. Si
+  // se acaba de guardar en esta sesión (guardarEmail()), colapsa recién tras COLAPSO_AUTOMATICO_MS
+  // — inmediato ocultaría el "¡Listo, guardamos tu X!" antes de que el cliente llegue a leerlo,
+  // porque vive en el mismo contenedor que se oculta al colapsar. Se vuelve a expandir al pedir
+  // "Actualizar", y el cliente puede igual expandirla manualmente para revisar el valor.
+  emailColapsado = false;
+  private emailColapsoTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // ── Fecha de nacimiento certificada por el cliente (2026-11-23) — mismo patrón que email ──────
   fechaNacimiento = '';
@@ -107,6 +140,8 @@ export class LealtadConsultaComponent implements OnDestroy {
   fechaNacimientoError = '';
   fechaNacimientoGuardado = false;
   fechaNacimientoBloqueada = false;
+  fechaNacimientoColapsado = false;
+  private fechaNacimientoColapsoTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // ── Foto propia del cliente (2026-11-23) — mismo patrón bloqueado/editar que email, con un
   // preview local del archivo elegido ANTES de subirlo (nunca se muestra el fotoUrl/link de Drive
@@ -119,6 +154,17 @@ export class LealtadConsultaComponent implements OnDestroy {
   // true si el cliente ya tenía una foto guardada (tieneFoto en la respuesta del backend) o si
   // recién la subió en esta misma sesión — bloqueado/opaco hasta que pide "Actualizar".
   fotoBloqueada = false;
+  fotoColapsado = false;
+  private fotoColapsoTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  // ── Modal de confirmación antes de guardar (2026-12-02, pedido explícito del usuario) ─────────
+  // No reemplaza la validación de formato de cada campo (sigue pasando ANTES de abrir el modal,
+  // en solicitarConfirmacionX() de abajo) — solo confirma la intención del cliente antes de
+  // disparar la llamada real. No se reusa <app-confirm-modal> de SharedModule a propósito: este
+  // módulo (LealtadPublicModule) está deliberadamente aislado del shell de staff (ver docstring de
+  // la clase), así que el modal se hand-rollea acá mismo, mismo criterio que el resto del CSS
+  // propio de esta pantalla (.pc-*/.rn-*).
+  confirmModal: { campo: 'email' | 'fechaNacimiento' | 'foto' } | null = null;
 
   // Clave única de localStorage — un solo teléfono con sesión activa a la vez (pantalla de un solo
   // uso por dispositivo, no hace falta soportar varios simultáneos).
@@ -133,15 +179,31 @@ export class LealtadConsultaComponent implements OnDestroy {
 
   constructor(private loyalty: LoyaltyService) {}
 
-  // Rating visual de 3 estrellas (mockup de diseño) — se deriva del propio
-  // `nivel` ya devuelto por el endpoint público, sin pedir ni exponer datos
-  // adicionales (umbrales de puntos por nivel son config de negocio, no se
-  // exponen a este endpoint anónimo).
+  // Rating visual de 3 estrellas (mockup de diseño) — 2026-12-02 (pedido explícito del usuario):
+  // YA NO compara `nivel` a texto plano (`=== 'Oro'`/`'Plata'`). Kore es dueño del catálogo de
+  // niveles (ver LoyaltyKoreNivel/listarNivelesKore en el backend) y puede renombrar o agregar
+  // niveles cuando quiera — ese hardcode se rompía en silencio apenas pasara. Ahora se deriva de
+  // `nivelRango`/`nivelTotal` (posición del nivel dentro del catálogo ACTIVO, calculada
+  // server-side en loyalty-recovery.service.js#_rangoNivelParaRespuesta, ordenado por `porcentaje`
+  // ascendente — ver loyalty-config.service.js#obtenerRangoNivel). Escala proporcionalmente a las
+  // 3 estrellas fijas de la UI: con el catálogo histórico de 3 niveles (Bronce/Plata/Oro) da
+  // exactamente 1/2/3, igual que antes; con más o menos niveles reparte proporcional. Fallback a 1
+  // estrella (nunca 0, sigue siendo un nivel válido) si el backend no pudo calcular el rango.
   get tierRank(): number {
     if (!this.result) return 0;
-    if (this.result.nivel === 'Oro') return 3;
-    if (this.result.nivel === 'Plata') return 2;
-    return 1;
+    const { nivelRango, nivelTotal } = this.result;
+    if (!nivelRango || !nivelTotal) return 1;
+    return Math.min(3, Math.max(1, Math.ceil((nivelRango / nivelTotal) * 3)));
+  }
+
+  // ── Píldora de progreso de perfil (2026-12-02, pedido explícito del usuario) ─────────────────
+  // Puramente de UI, incentivo visual sin recompensa de puntos — se deriva de los mismos 3 flags
+  // *Bloqueado/*Bloqueada que ya existían (reflejan si el dato llegó YA guardado del backend o se
+  // acaba de guardar en esta sesión), sin pedir ni exponer ningún campo nuevo.
+  readonly perfilCamposTotal = 3;
+
+  get perfilCamposCompletos(): number {
+    return [this.emailBloqueado, this.fechaNacimientoBloqueada, this.fotoBloqueada].filter(Boolean).length;
   }
 
   /** Handler del botón de envío en paso 'telefono' (2026-11-09, reemplaza la llamada directa a
@@ -161,6 +223,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     }
 
     this.error = '';
+    this.tarjetaInactiva = false;
     this.loading = true;
     this.loyalty.verConsultaSesion(telefono, tokenGuardado).subscribe({
       next: (res) => {
@@ -169,9 +232,12 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.usosRestantes = res.usosRestantes;
         this.email = res.emailContacto ?? '';
         this.emailBloqueado = !!res.emailContacto;
+        this.emailColapsado = this.emailBloqueado;
         this.fechaNacimiento = res.fechaNacimientoCliente ?? '';
         this.fechaNacimientoBloqueada = !!res.fechaNacimientoCliente;
+        this.fechaNacimientoColapsado = this.fechaNacimientoBloqueada;
         this.fotoBloqueada = !!res.tieneFoto;
+        this.fotoColapsado = this.fotoBloqueada;
         this.animarSaldo(res.saldoPuntos);
         if (this.usosRestantes > 0) {
           this.sesionToken = tokenGuardado;
@@ -181,11 +247,18 @@ export class LealtadConsultaComponent implements OnDestroy {
           this.borrarSesionLocal();
         }
       },
-      // Mismo error genérico que consultar()/verConsultaSesion de siempre — la sesión local ya no
-      // es confiable, se descarta y se cae al camino normal de pedir un código.
-      error: () => {
+      // Tarjeta inactiva (2026-12-02) es la ÚNICA excepción que se distingue acá — mostrarlo
+      // directo evita gastar un código real (SMS/WhatsApp) en un cliente que de todas formas
+      // nunca va a poder ver su saldo. Cualquier otra causa (sesión expirada/agotada/inválida)
+      // sigue cayendo al camino normal de pedir un código nuevo, como siempre.
+      error: (err: { error?: { code?: string } }) => {
         this.loading = false;
         this.borrarSesionLocal();
+        if (err?.error?.code === 'LOYALTY_TARJETA_INACTIVA') {
+          this.error = TARJETA_INACTIVA_ERROR;
+          this.tarjetaInactiva = true;
+          return;
+        }
         this.solicitarCodigo();
       },
     });
@@ -223,9 +296,10 @@ export class LealtadConsultaComponent implements OnDestroy {
     if (this.loading) return;
     const telefono = this.telefono.trim();
     this.error = '';
+    this.tarjetaInactiva = false;
 
     if (!TELEFONO_RE.test(telefono)) {
-      this.error = 'Ingresá un celular válido de 10 dígitos.';
+      this.error = 'Ingresa un celular válido de 10 dígitos.';
       return;
     }
 
@@ -233,6 +307,13 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.loyalty.solicitarCodigoRecuperacion(telefono).subscribe({
       next: (res) => {
         this.loading = false;
+        // Backoff incremental (2026-12-02): bloqueado → NO se generó ningún código, nos quedamos
+        // en el paso 'telefono' con una cuenta regresiva en vez de avanzar a 'codigo'.
+        if (res.esperaSegundos && res.esperaSegundos > 0) {
+          this.mensajeSolicitud = res.mensaje;
+          this.iniciarEsperaRegeneracion(res.esperaSegundos);
+          return;
+        }
         this.mensajeSolicitud = res.mensaje;
         this.codigoDev = res.codigoDev ?? null;
         this.paso = 'codigo';
@@ -241,7 +322,7 @@ export class LealtadConsultaComponent implements OnDestroy {
       // (anti-enumeración) — un error acá es de verdad infraestructura/red.
       error: () => {
         this.loading = false;
-        this.error = 'No pudimos procesar tu solicitud. Intentá de nuevo en unos minutos.';
+        this.error = 'No pudimos procesar tu solicitud. Intenta de nuevo en unos minutos.';
       },
     });
   }
@@ -250,6 +331,7 @@ export class LealtadConsultaComponent implements OnDestroy {
     if (this.loading) return;
     const codigo = this.codigo.trim();
     this.error = '';
+    this.tarjetaInactiva = false;
 
     if (!CODIGO_RE.test(codigo)) {
       this.error = GENERIC_ERROR;
@@ -268,9 +350,12 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.usosRestantes = res.usosRestantes ?? 0;
         this.email = res.emailContacto ?? '';
         this.emailBloqueado = !!res.emailContacto;
+        this.emailColapsado = this.emailBloqueado;
         this.fechaNacimiento = res.fechaNacimientoCliente ?? '';
         this.fechaNacimientoBloqueada = !!res.fechaNacimientoCliente;
+        this.fechaNacimientoColapsado = this.fechaNacimientoBloqueada;
         this.fotoBloqueada = !!res.tieneFoto;
+        this.fotoColapsado = this.fotoBloqueada;
         this.animarSaldo(res.saldoPuntos);
         if (this.sesionToken && this.usosRestantes > 0) {
           this.guardarSesionLocal(telefono, this.sesionToken);
@@ -281,18 +366,40 @@ export class LealtadConsultaComponent implements OnDestroy {
       // Nunca propagar err?.error?.error acá (a diferencia del resto de la
       // app, house convention) — el backend siempre manda el mismo mensaje
       // para 422 (D8), pero esta pantalla no distingue NI siquiera un 429 o
-      // un error de red: un solo texto, sin importar la causa.
-      error: () => {
+      // un error de red: un solo texto, sin importar la causa. Tarjeta
+      // inactiva (2026-12-02) es la ÚNICA excepción — se distingue por
+      // `code`, nunca mostrando el texto que manda el backend.
+      error: (err: { error?: { code?: string } }) => {
         this.loading = false;
-        this.error = GENERIC_ERROR;
+        const esInactiva = err?.error?.code === 'LOYALTY_TARJETA_INACTIVA';
+        this.error = esInactiva ? TARJETA_INACTIVA_ERROR : GENERIC_ERROR;
+        this.tarjetaInactiva = esInactiva;
       },
     });
   }
 
+  /** Valida formato y abre el modal de confirmación (2026-12-02, pedido explícito del usuario) —
+   *  la validación de formato sigue pasando ACÁ, antes de mostrar nada; el modal solo confirma la
+   *  intención, nunca la reemplaza. El guardado real sigue siendo guardarEmail() de siempre,
+   *  disparado por confirmarGuardado() tras el "Sí, guardar" del modal. */
+  solicitarConfirmacionEmail(): void {
+    if (this.emailLoading || !this.sesionToken) return;
+    const email = this.email.trim();
+    this.emailError = '';
+    this.emailGuardado = false;
+
+    if (!EMAIL_RE.test(email)) {
+      this.emailError = EMAIL_ERROR_FORMATO;
+      return;
+    }
+    this.confirmModal = { campo: 'email' };
+  }
+
   /** Deja o actualiza un correo de contacto futuro (2026-11-09) — opcional, el cliente puede
    *  ignorarlo. Requiere la sesión abierta por consultar()/iniciarConsulta(), pero NO la consume
-   *  (no toca usosRestantes). Al guardar con éxito, el campo vuelve a quedar bloqueado/opaco — ver
-   *  actualizarEmail() para desbloquearlo de nuevo. */
+   *  (no toca usosRestantes). Al guardar con éxito, el campo vuelve a quedar bloqueado/opaco y la
+   *  caja se contrae sola (2026-12-02) — ver actualizarEmail() para desbloquearla/expandirla de
+   *  nuevo. Nunca se llama directo desde el template — ver solicitarConfirmacionEmail() arriba. */
   guardarEmail(): void {
     if (this.emailLoading || !this.sesionToken) return;
     const email = this.email.trim();
@@ -311,6 +418,8 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.emailGuardado = true;
         this.email = res.emailContacto;
         this.emailBloqueado = true;
+        if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
+        this.emailColapsoTimeout = setTimeout(() => { this.emailColapsado = true; }, COLAPSO_AUTOMATICO_MS);
       },
       // Acá SÍ se distingue el `code` (no el texto) — formato inválido no es parte del threat
       // model de enumeración (ver EMAIL_ERROR_FORMATO arriba), cualquier otra causa (sesión
@@ -323,15 +432,34 @@ export class LealtadConsultaComponent implements OnDestroy {
   }
 
   /** Desbloquea un correo ya registrado para editarlo (2026-11-09) — el valor actual queda
-   *  precargado en el input, el cliente lo modifica y vuelve a llamar guardarEmail(). */
+   *  precargado en el input, el cliente lo modifica y vuelve a llamar guardarEmail(). Expande la
+   *  caja de nuevo (2026-12-02) — no tendría sentido dejarla contraída mientras se edita. */
   actualizarEmail(): void {
     this.emailBloqueado = false;
+    this.emailColapsado = false;
+    if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
     this.emailError = '';
     this.emailGuardado = false;
   }
 
+  /** Valida formato y abre el modal de confirmación (2026-12-02) — mismo criterio que
+   *  solicitarConfirmacionEmail(): la validación sigue pasando acá, el modal solo confirma. */
+  solicitarConfirmacionFechaNacimiento(): void {
+    if (this.fechaNacimientoLoading || !this.sesionToken) return;
+    const fechaNacimiento = this.fechaNacimiento.trim();
+    this.fechaNacimientoError = '';
+    this.fechaNacimientoGuardado = false;
+
+    if (!fechaNacimiento) {
+      this.fechaNacimientoError = FECHA_NACIMIENTO_ERROR_FORMATO;
+      return;
+    }
+    this.confirmModal = { campo: 'fechaNacimiento' };
+  }
+
   /** Deja o actualiza la fecha de nacimiento que el cliente certifica él mismo (2026-11-23) —
-   *  mismo patrón que guardarEmail(): opcional, requiere la sesión abierta, NO la consume. */
+   *  mismo patrón que guardarEmail(): opcional, requiere la sesión abierta, NO la consume. Nunca
+   *  se llama directo desde el template — ver solicitarConfirmacionFechaNacimiento() arriba. */
   guardarFechaNacimiento(): void {
     if (this.fechaNacimientoLoading || !this.sesionToken) return;
     const fechaNacimiento = this.fechaNacimiento.trim();
@@ -350,6 +478,8 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fechaNacimientoGuardado = true;
         this.fechaNacimiento = res.fechaNacimientoCliente;
         this.fechaNacimientoBloqueada = true;
+        if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
+        this.fechaNacimientoColapsoTimeout = setTimeout(() => { this.fechaNacimientoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
       },
       // Mismo criterio que guardarEmail(): se distingue el `code` de formato/rango inválido (no es
       // parte del threat model de enumeración), cualquier otra causa comparte el mensaje genérico.
@@ -362,9 +492,12 @@ export class LealtadConsultaComponent implements OnDestroy {
   }
 
   /** Desbloquea una fecha de nacimiento ya registrada para editarla (2026-11-23) — el valor actual
-   *  queda precargado, el cliente lo modifica y vuelve a llamar guardarFechaNacimiento(). */
+   *  queda precargado, el cliente lo modifica y vuelve a llamar guardarFechaNacimiento(). Expande
+   *  la caja de nuevo (2026-12-02). */
   actualizarFechaNacimiento(): void {
     this.fechaNacimientoBloqueada = false;
+    this.fechaNacimientoColapsado = false;
+    if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
     this.fechaNacimientoError = '';
     this.fechaNacimientoGuardado = false;
   }
@@ -401,10 +534,19 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.fotoPreviewUrl = URL.createObjectURL(archivo);
   }
 
+  /** Abre el modal de confirmación para la foto ya elegida (2026-12-02) — mismo criterio que
+   *  solicitarConfirmacionEmail(): la foto ya pasó la validación de tipo/tamaño en
+   *  onFotoSeleccionada(), acá solo se confirma la intención de subirla. */
+  solicitarConfirmacionFoto(): void {
+    if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) return;
+    this.confirmModal = { campo: 'foto' };
+  }
+
   /** Sube la foto ya elegida con onFotoSeleccionada() (2026-11-23) — mismo patrón bloqueado/
    *  editar que guardarEmail()/guardarFechaNacimiento(): opcional, requiere la sesión abierta, NO
    *  la consume. Nunca pide un fotoUrl de vuelta (D6-D8, payload mínimo) — el preview local ya
-   *  elegido sigue siendo la única imagen que se muestra, incluso después de guardar con éxito. */
+   *  elegido sigue siendo la única imagen que se muestra, incluso después de guardar con éxito.
+   *  Nunca se llama directo desde el template — ver solicitarConfirmacionFoto() arriba. */
   guardarFoto(): void {
     if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) return;
     this.fotoError = '';
@@ -416,6 +558,8 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fotoLoading = false;
         this.fotoGuardada = true;
         this.fotoBloqueada = true;
+        if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
+        this.fotoColapsoTimeout = setTimeout(() => { this.fotoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
       },
       // Mismo criterio que guardarEmail()/guardarFechaNacimiento(): se distingue el `code` de
       // tipo/tamaño inválido, cualquier otra causa comparte el mensaje genérico.
@@ -428,13 +572,37 @@ export class LealtadConsultaComponent implements OnDestroy {
 
   /** Desbloquea una foto ya registrada para reemplazarla (2026-11-23) — a diferencia de email/
    *  fecha de nacimiento no hay valor previo para precargar (nunca se expone el fotoUrl de Drive
-   *  a este endpoint anónimo, ver tieneFoto): el cliente simplemente elige un archivo nuevo. */
+   *  a este endpoint anónimo, ver tieneFoto): el cliente simplemente elige un archivo nuevo.
+   *  Expande la caja de nuevo (2026-12-02). */
   actualizarFoto(): void {
     this.fotoBloqueada = false;
+    this.fotoColapsado = false;
+    if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
     this.fotoError = '';
     this.fotoGuardada = false;
     this.fotoArchivo = null;
     this.limpiarPreviewFoto();
+  }
+
+  /** Toggle manual de colapsar/expandir (2026-12-02) — solo visible en el template una vez el
+   *  campo ya está completo (ver *ngIf="xBloqueado" del botón). */
+  toggleEmailColapsado(): void { this.emailColapsado = !this.emailColapsado; }
+  toggleFechaNacimientoColapsado(): void { this.fechaNacimientoColapsado = !this.fechaNacimientoColapsado; }
+  toggleFotoColapsado(): void { this.fotoColapsado = !this.fotoColapsado; }
+
+  /** Dispara el guardado real tras el "Sí, guardar" del modal (2026-12-02) — delega 100% en
+   *  guardarEmail()/guardarFechaNacimiento()/guardarFoto() de siempre, la validación de formato ya
+   *  pasó en solicitarConfirmacionX() antes de abrir el modal. */
+  confirmarGuardado(): void {
+    const campo = this.confirmModal?.campo;
+    this.confirmModal = null;
+    if (campo === 'email') this.guardarEmail();
+    else if (campo === 'fechaNacimiento') this.guardarFechaNacimiento();
+    else if (campo === 'foto') this.guardarFoto();
+  }
+
+  cancelarConfirmacion(): void {
+    this.confirmModal = null;
   }
 
   private limpiarPreviewFoto(): void {
@@ -448,8 +616,37 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.paso = 'telefono';
     this.codigo = '';
     this.error = '';
+    this.tarjetaInactiva = false;
     this.mensajeSolicitud = '';
     this.codigoDev = null;
+  }
+
+  /** Arranca (o reinicia) la cuenta regresiva del backoff de regeneración (2026-12-02) — un
+   *  `setInterval` de 1s que decrementa `esperaSegundos` hasta 0, momento en el que el botón de
+   *  "Enviar código de verificación" vuelve a habilitarse solo. */
+  private iniciarEsperaRegeneracion(segundos: number): void {
+    this.cancelarEsperaRegeneracion();
+    this.esperaSegundos = segundos;
+    this.esperaIntervalId = setInterval(() => {
+      this.esperaSegundos--;
+      if (this.esperaSegundos <= 0) {
+        this.cancelarEsperaRegeneracion();
+      }
+    }, 1000);
+  }
+
+  private cancelarEsperaRegeneracion(): void {
+    if (this.esperaIntervalId != null) {
+      clearInterval(this.esperaIntervalId);
+      this.esperaIntervalId = null;
+    }
+  }
+
+  /** Formato mm:ss para la cuenta regresiva del template (ej. "0:30", "10:00"). */
+  formatearEspera(segundos: number): string {
+    const m = Math.floor(segundos / 60);
+    const s = segundos % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
   }
 
   /** "Salir" — resetea el estado VISIBLE del componente (vuelve a paso 'telefono', limpia el
@@ -462,11 +659,15 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.codigo = '';
     this.result = null;
     this.error = '';
+    this.tarjetaInactiva = false;
     this.mensajeSolicitud = '';
     this.codigoDev = null;
     this.resetSesionYEmail();
     this.cancelarAnimacionSaldo();
     this.saldoAnimado = 0;
+    this.cancelarEsperaRegeneracion();
+    this.esperaSegundos = 0;
+    this.confirmModal = null;
   }
 
   /** Limpia el estado EN MEMORIA de la sesión/email/fecha de nacimiento/foto (nunca el
@@ -478,15 +679,21 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.emailError = '';
     this.emailGuardado = false;
     this.emailBloqueado = false;
+    this.emailColapsado = false;
+    if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
     this.fechaNacimiento = '';
     this.fechaNacimientoError = '';
     this.fechaNacimientoGuardado = false;
     this.fechaNacimientoBloqueada = false;
+    this.fechaNacimientoColapsado = false;
+    if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
     this.fotoArchivo = null;
     this.limpiarPreviewFoto();
     this.fotoError = '';
     this.fotoGuardada = false;
     this.fotoBloqueada = false;
+    this.fotoColapsado = false;
+    if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
   }
 
   private animarSaldo(valor: number): void {
@@ -520,5 +727,9 @@ export class LealtadConsultaComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.cancelarAnimacionSaldo();
     this.limpiarPreviewFoto();
+    this.cancelarEsperaRegeneracion();
+    if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
+    if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
+    if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
   }
 }

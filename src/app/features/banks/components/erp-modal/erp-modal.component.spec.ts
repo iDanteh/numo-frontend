@@ -1371,6 +1371,11 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
         expect(link.saldoPagadoTotal).toBe(800);
         expect(link.saldoPagado).toBe(500); // solo la línea TRANSFERENCIA es bancaria
         expect(link.abonosSeleccionadosKore).toEqual(jasmine.arrayContaining(['kore-1', 'kore-2']));
+        // Gap cerrado 2026-12-01: antes la selección manual nunca armaba desglosePorFormaPago.
+        expect(link.desglosePorFormaPago).toEqual([
+          { formaPagoId: 'fp-1', formaPagoDescripcion: 'TRANSFERENCIA', monto: 500, fecha: '2026-11-01T00:00:00Z' },
+          { formaPagoId: 'fp-1', formaPagoDescripcion: 'EFECTIVO', monto: 300, fecha: '2026-11-01T00:00:00Z' },
+        ]);
       });
 
       it('un cobro real aplicado (cobroSaldos) sigue mandando sus propios montos — el preview NO los pisa', () => {

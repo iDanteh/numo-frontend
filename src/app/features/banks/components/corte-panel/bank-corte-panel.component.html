@@ -24,6 +24,24 @@
         </span>
       </div>
 
+      <!-- Mediana/percentil 90 del tiempo de identificación (2026-11-24, pedido explícito del
+           usuario) — en el hero porque es visible sin importar el tab activo (Mensual/Diario/
+           Antigüedad). REESCOPEADO 2026-11-25: solo depósitos con código de cliente detectado
+           (ver getter tiempoIdentificacionVisible, backend bank-indicadores.service.js). Oculto
+           mientras carga, si falló, o si no hay ningún identificado todavía. Cada stat es un
+           botón (2026-11-25, pedido explícito del usuario): abre un modal con la serie
+           mensual/semanal + metodología del cálculo. -->
+      <div class="corte-resumen-tiempos" *ngIf="tiempoIdentificacionVisible as ti">
+        <button type="button" class="corte-resumen-stat corte-resumen-stat--clickeable" (click)="abrirModalTiempoIdentificacion('mediana')">
+          <span class="corte-ledger-diario-kpi-label">Mediana identificación</span>
+          <span class="corte-resumen-stat-valor">{{ ti.medianaHoras }} h</span>
+        </button>
+        <button type="button" class="corte-resumen-stat corte-resumen-stat--clickeable" (click)="abrirModalTiempoIdentificacion('p90')">
+          <span class="corte-ledger-diario-kpi-label">Percentil 90</span>
+          <span class="corte-resumen-stat-valor">{{ ti.p90Horas }} h</span>
+        </button>
+      </div>
+
       <!-- Exportar + historial de descargas (2026-11-06, pedido explícito del usuario: un solo
            botón para TODO Cortes, con un solo historial compartido). CORRECCIÓN DE UI
            (2026-11-06, segunda ronda): el historial ya NO se renderiza inline (empujaba el
@@ -83,6 +101,79 @@
       </div>
     </app-modal>
 
+    <!-- Modal de Mediana/Percentil 90 (2026-11-25, pedido explícito del usuario: click en
+         cualquiera de los 2 KPI de arriba) — un solo modal parametrizado por
+         tiempoIdentificacionModalMetrica, mismo chart (mediana Y p90 juntas) en los 2 casos,
+         solo cambia el título y el texto de metodología de abajo. Carga lazy al abrir (mismo
+         criterio que el historial de descargas). -->
+    <app-modal *ngIf="tiempoIdentificacionModalMetrica as metrica" size="xl"
+               [title]="metrica === 'p90' ? 'Percentil 90 — tiempo de identificación' : 'Mediana — tiempo de identificación'"
+               (close)="cerrarModalTiempoIdentificacion()">
+
+      <!-- Escenario (2026-11-25, retroalimentación de usuarios reales: el mismo cálculo se pidió
+           en 2 poblaciones distintas) — 'codigo' es el comportamiento de siempre, 'cobranza' reusa
+           el cálculo del dashboard de Cobranza. Ambos en horas hábiles, mismo chart. -->
+      <div class="corte-vista-toggle">
+        <button type="button" [class.is-activo]="tiempoIdentificacionEscenario === 'codigo'"
+                (click)="cambiarEscenarioTiempoIdentificacion('codigo')">Código de cliente</button>
+        <button type="button" [class.is-activo]="tiempoIdentificacionEscenario === 'cobranza'"
+                (click)="cambiarEscenarioTiempoIdentificacion('cobranza')">Cobranza (todos los depósitos)</button>
+      </div>
+
+      <p class="corte-mensual-chart-nota" *ngIf="metrica === 'mediana' && tiempoIdentificacionEscenario === 'codigo'">
+        Horas hábiles (lun-vie 8:00-20:00, sáb 8:00-15:00) desde el inicio del día del depósito en
+        el banco hasta su identificación efectiva (fecha de identificación directa o, si falta, el
+        primer registro de quién lo identificó o de su ficha). <strong>Solo sobre depósitos donde
+        se detectó el código del cliente</strong> en el concepto bancario (cualquier nivel de
+        confianza) — ver el indicador de códigos de cliente en el panel de Admins. La mediana es
+        el valor "del medio": la mitad de esos depósitos se identificó en menos horas hábiles, la
+        otra mitad en más.
+      </p>
+      <p class="corte-mensual-chart-nota" *ngIf="metrica === 'p90' && tiempoIdentificacionEscenario === 'codigo'">
+        Mismo cálculo y misma población que la Mediana (horas hábiles hasta la identificación
+        efectiva, solo depósitos con código de cliente detectado). El percentil 90 es el valor por
+        debajo del cual queda el 90% de esos depósitos — método del rango más cercano, sin
+        interpolar entre dos valores. Sirve para ver el "caso lento típico", no el promedio: un
+        90% se identifica en ese tiempo o menos, el 10% restante tarda más.
+      </p>
+      <p class="corte-mensual-chart-nota" *ngIf="metrica === 'mediana' && tiempoIdentificacionEscenario === 'cobranza'">
+        Horas hábiles desde que el depósito entró a Numo (<code>createdAt</code>) hasta que el
+        equipo de Cobranza lo marca como identificado — <strong>TODOS los depósitos
+        identificados</strong>, sin filtrar por código de cliente ni vía de identificación (manual,
+        cobro-panel, ficha, etc.). Mismo cálculo que el dashboard de Cobranza. La mediana es el
+        valor "del medio": la mitad se identificó en menos horas hábiles, la otra mitad en más.
+      </p>
+      <p class="corte-mensual-chart-nota" *ngIf="metrica === 'p90' && tiempoIdentificacionEscenario === 'cobranza'">
+        Mismo cálculo y misma población que la Mediana de Cobranza (horas hábiles desde
+        <code>createdAt</code> hasta la identificación, TODOS los depósitos). El percentil 90 es el
+        valor por debajo del cual queda el 90% de esos depósitos — método del rango más cercano,
+        sin interpolar. Sirve para ver el "caso lento típico": un 90% se identifica en ese tiempo o
+        menos, el 10% restante tarda más.
+      </p>
+
+      <div class="corte-vista-toggle">
+        <button type="button" [class.is-activo]="tiempoIdentificacionPeriodoGranularidad === 'mensual'"
+                (click)="cambiarGranularidadTiempoIdentificacion('mensual')">Por mes</button>
+        <button type="button" [class.is-activo]="tiempoIdentificacionPeriodoGranularidad === 'semanal'"
+                (click)="cambiarGranularidadTiempoIdentificacion('semanal')">Por semana</button>
+      </div>
+
+      <div *ngIf="tiempoIdentificacionPeriodoLoading" class="corte-antiguedad-loading"><div class="spinner"></div></div>
+      <div *ngIf="!tiempoIdentificacionPeriodoLoading && tiempoIdentificacionPeriodoError" class="corte-antiguedad-error">
+        No se pudo cargar la serie de tiempo de identificación.
+      </div>
+      <p *ngIf="!tiempoIdentificacionPeriodoLoading && !tiempoIdentificacionPeriodoError && !tiempoIdentificacionPeriodo?.length"
+         class="corte-mensual-chart-nota">
+        {{ tiempoIdentificacionEscenario === 'cobranza'
+          ? 'Todavía no hay ningún depósito identificado.'
+          : 'Todavía no hay ningún depósito con código de cliente detectado.' }}
+      </p>
+      <div class="corte-antiguedad-chart corte-antiguedad-chart--grande"
+           *ngIf="!tiempoIdentificacionPeriodoLoading && !tiempoIdentificacionPeriodoError && tiempoIdentificacionPeriodo?.length">
+        <canvas baseChart [data]="tiempoIdentificacionPeriodoChartData" [options]="tiempoIdentificacionPeriodoChartOptions" type="line"></canvas>
+      </div>
+    </app-modal>
+
     <!-- Toggle Mensual/Diario/Antigüedad — controla cuál de las 3 vistas de abajo se muestra. -->
     <div class="corte-vista-toggle">
       <button type="button" [class.is-activo]="vistaActiva === 'mensual'" (click)="cambiarVista('mensual')">Mensual</button>
@@ -94,22 +185,18 @@
     <div class="corte-mensual" *ngIf="vistaActiva === 'mensual'">
       <div class="corte-antiguedad-head">
         <p class="corte-antiguedad-titulo">Identificación de depósitos · Corte mensual</p>
-        <div class="corte-ledger-diario-filtros">
-          <input type="month" class="corte-ledger-diario-mes"
-                 [value]="ledgerMensualMesOrigen"
-                 [disabled]="ledgerMensualLoading"
-                 title="Mes de origen — acota el ledger a lo cargado ese mes"
-                 (change)="onMesOrigenLedgerMensual($any($event.target).value)">
-        </div>
       </div>
 
       <div *ngIf="ledgerMensualLoading" class="corte-antiguedad-loading"><div class="spinner"></div></div>
       <div *ngIf="!ledgerMensualLoading && ledgerMensualError" class="corte-antiguedad-error">No se pudo cargar el corte mensual.</div>
 
       <ng-container *ngIf="!ledgerMensualLoading && !ledgerMensualError && ledgerMensual">
-        <!-- 2 charts lado a lado (2026-11-06, mockup de referencia, reemplaza por
-             completo la grilla de 3 charts anterior): "Montos por mes"/"Número de depósitos por
-             mes" — click en una barra selecciona ese mes para "Resultado de X" y la tabla. -->
+        <!-- Charts apilados a ancho completo (2026-11-24, pedido explícito del usuario tras ver
+             un mockup de Artifact — antes lado a lado, 2026-11-06): "Montos por mes"/"Número de
+             depósitos por mes" — click en una barra selecciona ese mes para "Resultado de X" y
+             la tabla. Botón Colapsar/Expandir por tarjeta — el canvas NUNCA sale del DOM al
+             colapsar (ver docstring de estaAbierto()/togglePanel() en el .ts: *ngIf rompería el
+             ViewChild de resetZoom()). -->
         <div class="corte-exportar-wrap">
           <button type="button" class="corte-descargar-btn corte-descargar-btn--outline"
                   title="Rueda del mouse o pellizco para acercar, arrastrar para desplazar"
@@ -117,14 +204,30 @@
         </div>
         <div class="corte-mensual-charts-grid">
           <div class="corte-mensual-chart-card">
-            <p class="corte-mensual-chart-titulo">Montos por mes</p>
-            <p class="corte-mensual-chart-nota">Cada barra son los depósitos al cierre del mes (saldo inicial + nuevos; número arriba), divididos en identificados en el mes (abajo) y saldo final (arriba).</p>
-            <div class="corte-antiguedad-chart corte-antiguedad-chart--chico"><canvas #canvasMontosMes baseChart [data]="montosPorMesChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickMesChart($event)"></canvas></div>
+            <div class="corte-mensual-chart-head">
+              <p class="corte-mensual-chart-titulo">Montos por mes</p>
+              <p class="corte-mensual-chart-nota" *ngIf="estaAbierto('mensual-chart-montos')">Cada barra son los depósitos al cierre del mes (saldo inicial + nuevos; número arriba), divididos en identificados en el mes (abajo) y saldo final (arriba).</p>
+              <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('mensual-chart-montos')"
+                      [attr.aria-expanded]="estaAbierto('mensual-chart-montos')"
+                      [attr.aria-label]="(estaAbierto('mensual-chart-montos') ? 'Colapsar' : 'Expandir') + ' gráfica de montos por mes'">
+                <span>{{ estaAbierto('mensual-chart-montos') ? 'Colapsar' : 'Expandir' }}</span>
+                <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('mensual-chart-montos')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+            </div>
+            <div class="corte-antiguedad-chart corte-antiguedad-chart--grande" [style.display]="estaAbierto('mensual-chart-montos') ? null : 'none'"><canvas #canvasMontosMes baseChart [data]="montosPorMesChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickMesChart($event)"></canvas></div>
           </div>
           <div class="corte-mensual-chart-card">
-            <p class="corte-mensual-chart-titulo">Número de depósitos por mes</p>
-            <p class="corte-mensual-chart-nota">Lo mismo contado en depósitos. Haz clic en una barra para ver su detalle.</p>
-            <div class="corte-antiguedad-chart corte-antiguedad-chart--chico"><canvas #canvasMovsMes baseChart [data]="movsPorMesChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickMesChart($event)"></canvas></div>
+            <div class="corte-mensual-chart-head">
+              <p class="corte-mensual-chart-titulo">Número de depósitos por mes</p>
+              <p class="corte-mensual-chart-nota" *ngIf="estaAbierto('mensual-chart-movs')">Lo mismo contado en depósitos. Haz clic en una barra para ver su detalle.</p>
+              <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('mensual-chart-movs')"
+                      [attr.aria-expanded]="estaAbierto('mensual-chart-movs')"
+                      [attr.aria-label]="(estaAbierto('mensual-chart-movs') ? 'Colapsar' : 'Expandir') + ' gráfica de número de depósitos por mes'">
+                <span>{{ estaAbierto('mensual-chart-movs') ? 'Colapsar' : 'Expandir' }}</span>
+                <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('mensual-chart-movs')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+            </div>
+            <div class="corte-antiguedad-chart corte-antiguedad-chart--grande" [style.display]="estaAbierto('mensual-chart-movs') ? null : 'none'"><canvas #canvasMovsMes baseChart [data]="movsPorMesChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickMesChart($event)"></canvas></div>
           </div>
         </div>
 
@@ -149,10 +252,20 @@
         </div>
 
         <!-- Tabla "Resultados por mes" — 1 fila por mes (orden cronológico, igual que los charts
-             de arriba), click en una fila selecciona ese mes (mismo efecto que click en el chart). -->
+             de arriba), click en una fila selecciona ese mes (mismo efecto que click en el chart).
+             Botón Colapsar/Expandir (2026-11-24) — sin canvas acá, *ngIf no tiene el riesgo de
+             ViewChild que sí aplica a los charts de arriba. -->
         <div class="corte-mensual-panel">
-          <p class="corte-mensual-panel-titulo">Resultados por mes</p>
-          <div class="corte-retrasadas-tabla-wrap">
+          <div class="corte-mensual-panel-head">
+            <p class="corte-mensual-panel-titulo">Resultados por mes</p>
+            <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('mensual-tabla')"
+                    [attr.aria-expanded]="estaAbierto('mensual-tabla')"
+                    [attr.aria-label]="(estaAbierto('mensual-tabla') ? 'Colapsar' : 'Expandir') + ' tabla de resultados por mes'">
+              <span>{{ estaAbierto('mensual-tabla') ? 'Colapsar' : 'Expandir' }}</span>
+              <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('mensual-tabla')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+          </div>
+          <div class="corte-retrasadas-tabla-wrap" *ngIf="estaAbierto('mensual-tabla')">
             <table class="corte-retrasadas-tabla corte-tabla-seleccionable">
               <thead>
                 <tr>
@@ -171,7 +284,20 @@
                   <td class="corte-retrasadas-meses">{{ m.iniciales.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses">{{ m.nuevos.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ alCierre(m).saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
-                  <td class="corte-retrasadas-meses">{{ m.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
+                  <td class="corte-retrasadas-meses">
+                    <span class="corte-id-detalle-wrap">
+                      {{ m.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}
+                      <!-- Drill-down de exportación (2026-12-01, pedido explícito del usuario) —
+                           detalle exacto de los movimientos detrás de este número. -->
+                      <button type="button" class="corte-id-detalle-btn"
+                              [disabled]="!!exportandoDetalleClave"
+                              [class.is-cargando]="exportandoDetalleClave === 'mensual:' + m.mes"
+                              title="Exportar detalle de identificados"
+                              (click)="$event.stopPropagation(); exportarIdentificadosDetalle(m.mes, 'mensual')">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+                      </button>
+                    </span>
+                  </td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ m.total.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-grupo-dep">{{ m.iniciales.count | number }}</td>
                   <td class="corte-retrasadas-meses">{{ m.nuevos.count | number }}</td>
@@ -197,8 +323,8 @@
       <div *ngIf="!ledgerDiarioLoading && ledgerDiarioError" class="corte-antiguedad-error">No se pudo cargar el ledger diario.</div>
 
       <ng-container *ngIf="!ledgerDiarioLoading && !ledgerDiarioError && ledgerDiario">
-        <!-- 2 charts lado a lado (2026-11-06, mockup de referencia, mismo criterio
-             que "Mensual" pero por día): "Montos por día"/"Número de depósitos por día". -->
+        <!-- Charts apilados a ancho completo (2026-11-24, mismo criterio que "Mensual" — antes
+             lado a lado, 2026-11-06): "Montos por día"/"Número de depósitos por día". -->
         <div class="corte-exportar-wrap">
           <button type="button" class="corte-descargar-btn corte-descargar-btn--outline"
                   title="Rueda del mouse o pellizco para acercar, arrastrar para desplazar"
@@ -206,14 +332,30 @@
         </div>
         <div class="corte-mensual-charts-grid">
           <div class="corte-mensual-chart-card">
-            <p class="corte-mensual-chart-titulo">Montos por día</p>
-            <p class="corte-mensual-chart-nota">Cada barra son los depósitos al cierre del día (saldo inicial + nuevos; número arriba), divididos en identificados en el día (abajo) y saldo final (arriba).</p>
-            <div class="corte-antiguedad-chart corte-antiguedad-chart--chico"><canvas #canvasMontosDia baseChart [data]="montosPorDiaChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickDiaChart($event)"></canvas></div>
+            <div class="corte-mensual-chart-head">
+              <p class="corte-mensual-chart-titulo">Montos por día</p>
+              <p class="corte-mensual-chart-nota" *ngIf="estaAbierto('diario-chart-montos')">Cada barra son los depósitos al cierre del día (saldo inicial + nuevos; número arriba), divididos en identificados en el día (abajo) y saldo final (arriba).</p>
+              <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('diario-chart-montos')"
+                      [attr.aria-expanded]="estaAbierto('diario-chart-montos')"
+                      [attr.aria-label]="(estaAbierto('diario-chart-montos') ? 'Colapsar' : 'Expandir') + ' gráfica de montos por día'">
+                <span>{{ estaAbierto('diario-chart-montos') ? 'Colapsar' : 'Expandir' }}</span>
+                <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('diario-chart-montos')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+            </div>
+            <div class="corte-antiguedad-chart corte-antiguedad-chart--grande" [style.display]="estaAbierto('diario-chart-montos') ? null : 'none'"><canvas #canvasMontosDia baseChart [data]="montosPorDiaChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickDiaChart($event)"></canvas></div>
           </div>
           <div class="corte-mensual-chart-card">
-            <p class="corte-mensual-chart-titulo">Número de depósitos por día</p>
-            <p class="corte-mensual-chart-nota">Lo mismo contado en depósitos. Haz clic en una barra para ver su detalle.</p>
-            <div class="corte-antiguedad-chart corte-antiguedad-chart--chico"><canvas #canvasMovsDia baseChart [data]="movsPorDiaChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickDiaChart($event)"></canvas></div>
+            <div class="corte-mensual-chart-head">
+              <p class="corte-mensual-chart-titulo">Número de depósitos por día</p>
+              <p class="corte-mensual-chart-nota" *ngIf="estaAbierto('diario-chart-movs')">Lo mismo contado en depósitos. Haz clic en una barra para ver su detalle.</p>
+              <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('diario-chart-movs')"
+                      [attr.aria-expanded]="estaAbierto('diario-chart-movs')"
+                      [attr.aria-label]="(estaAbierto('diario-chart-movs') ? 'Colapsar' : 'Expandir') + ' gráfica de número de depósitos por día'">
+                <span>{{ estaAbierto('diario-chart-movs') ? 'Colapsar' : 'Expandir' }}</span>
+                <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('diario-chart-movs')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+            </div>
+            <div class="corte-antiguedad-chart corte-antiguedad-chart--grande" [style.display]="estaAbierto('diario-chart-movs') ? null : 'none'"><canvas #canvasMovsDia baseChart [data]="movsPorDiaChartData" [options]="mensualChartOptionsApiladas" type="bar" (chartClick)="onClickDiaChart($event)"></canvas></div>
           </div>
         </div>
 
@@ -238,10 +380,20 @@
         </div>
 
         <!-- Tabla "Resultados por día" — 1 fila por día (orden cronológico, igual que los charts
-             de arriba), click en una fila selecciona ese día (mismo efecto que click en el chart). -->
+             de arriba), click en una fila selecciona ese día (mismo efecto que click en el chart).
+             Botón Colapsar/Expandir (2026-11-24) — sin canvas acá, *ngIf no tiene el riesgo de
+             ViewChild que sí aplica a los charts de arriba. -->
         <div class="corte-mensual-panel">
-          <p class="corte-mensual-panel-titulo">Resultados por día</p>
-          <div class="corte-retrasadas-tabla-wrap">
+          <div class="corte-mensual-panel-head">
+            <p class="corte-mensual-panel-titulo">Resultados por día</p>
+            <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('diario-tabla')"
+                    [attr.aria-expanded]="estaAbierto('diario-tabla')"
+                    [attr.aria-label]="(estaAbierto('diario-tabla') ? 'Colapsar' : 'Expandir') + ' tabla de resultados por día'">
+              <span>{{ estaAbierto('diario-tabla') ? 'Colapsar' : 'Expandir' }}</span>
+              <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('diario-tabla')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+          </div>
+          <div class="corte-retrasadas-tabla-wrap" *ngIf="estaAbierto('diario-tabla')">
             <table class="corte-retrasadas-tabla corte-tabla-seleccionable">
               <thead>
                 <tr>
@@ -260,7 +412,18 @@
                   <td class="corte-retrasadas-meses">{{ d.iniciales.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses">{{ d.nuevos.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ alCierre(d).saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
-                  <td class="corte-retrasadas-meses">{{ d.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
+                  <td class="corte-retrasadas-meses">
+                    <span class="corte-id-detalle-wrap">
+                      {{ d.identificados.saldo | currency:'MXN':'symbol':'1.2-2' }}
+                      <button type="button" class="corte-id-detalle-btn"
+                              [disabled]="!!exportandoDetalleClave"
+                              [class.is-cargando]="exportandoDetalleClave === 'diario:' + d.fecha.slice(0,10)"
+                              title="Exportar detalle de identificados"
+                              (click)="$event.stopPropagation(); exportarIdentificadosDetalle(d.fecha.slice(0,10), 'diario')">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+                      </button>
+                    </span>
+                  </td>
                   <td class="corte-retrasadas-meses corte-tabla-col-resultado">{{ d.total.saldo | currency:'MXN':'symbol':'1.2-2' }}</td>
                   <td class="corte-retrasadas-meses corte-tabla-grupo-dep">{{ d.iniciales.count | number }}</td>
                   <td class="corte-retrasadas-meses">{{ d.nuevos.count | number }}</td>
@@ -390,14 +553,30 @@
         </div>
         <div class="corte-mensual-charts-grid">
           <div class="corte-mensual-chart-card">
-            <p class="corte-mensual-chart-titulo">Montos por día (Antigüedad)</p>
-            <p class="corte-mensual-chart-nota">Cada barra es la distribución por antigüedad del backlog al cierre de ese día — la primera barra es el cierre del mes anterior.</p>
-            <div class="corte-antiguedad-chart corte-antiguedad-chart--chico"><canvas #canvasMontosAntiguedadDia baseChart [data]="antiguedadPorDiaMontosChartData" [options]="antiguedadPorDiaChartOptions" type="bar"></canvas></div>
+            <div class="corte-mensual-chart-head">
+              <p class="corte-mensual-chart-titulo">Montos por día (Antigüedad)</p>
+              <p class="corte-mensual-chart-nota" *ngIf="estaAbierto('antiguedad-serie-chart-montos')">Cada barra es la distribución por antigüedad del backlog al cierre de ese día — la primera barra es el cierre del mes anterior.</p>
+              <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('antiguedad-serie-chart-montos')"
+                      [attr.aria-expanded]="estaAbierto('antiguedad-serie-chart-montos')"
+                      [attr.aria-label]="(estaAbierto('antiguedad-serie-chart-montos') ? 'Colapsar' : 'Expandir') + ' gráfica de montos por día de antigüedad'">
+                <span>{{ estaAbierto('antiguedad-serie-chart-montos') ? 'Colapsar' : 'Expandir' }}</span>
+                <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('antiguedad-serie-chart-montos')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+            </div>
+            <div class="corte-antiguedad-chart corte-antiguedad-chart--grande" [style.display]="estaAbierto('antiguedad-serie-chart-montos') ? null : 'none'"><canvas #canvasMontosAntiguedadDia baseChart [data]="antiguedadPorDiaMontosChartData" [options]="antiguedadPorDiaChartOptions" type="bar"></canvas></div>
           </div>
           <div class="corte-mensual-chart-card">
-            <p class="corte-mensual-chart-titulo">Número de depósitos por día (Antigüedad)</p>
-            <p class="corte-mensual-chart-nota">Lo mismo contado en depósitos.</p>
-            <div class="corte-antiguedad-chart corte-antiguedad-chart--chico"><canvas #canvasMovsAntiguedadDia baseChart [data]="antiguedadPorDiaMovsChartData" [options]="antiguedadPorDiaChartOptions" type="bar"></canvas></div>
+            <div class="corte-mensual-chart-head">
+              <p class="corte-mensual-chart-titulo">Número de depósitos por día (Antigüedad)</p>
+              <p class="corte-mensual-chart-nota" *ngIf="estaAbierto('antiguedad-serie-chart-movs')">Lo mismo contado en depósitos.</p>
+              <button type="button" class="corte-panel-toggle-btn" (click)="togglePanel('antiguedad-serie-chart-movs')"
+                      [attr.aria-expanded]="estaAbierto('antiguedad-serie-chart-movs')"
+                      [attr.aria-label]="(estaAbierto('antiguedad-serie-chart-movs') ? 'Colapsar' : 'Expandir') + ' gráfica de número de depósitos por día de antigüedad'">
+                <span>{{ estaAbierto('antiguedad-serie-chart-movs') ? 'Colapsar' : 'Expandir' }}</span>
+                <svg class="corte-panel-toggle-chevron" [class.is-colapsado]="!estaAbierto('antiguedad-serie-chart-movs')" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+            </div>
+            <div class="corte-antiguedad-chart corte-antiguedad-chart--grande" [style.display]="estaAbierto('antiguedad-serie-chart-movs') ? null : 'none'"><canvas #canvasMovsAntiguedadDia baseChart [data]="antiguedadPorDiaMovsChartData" [options]="antiguedadPorDiaChartOptions" type="bar"></canvas></div>
           </div>
         </div>
       </ng-container>

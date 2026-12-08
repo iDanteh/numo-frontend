@@ -71,9 +71,11 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
   @Input() visible = false;
   @Output() closed = new EventEmitter<void>();
 
-  readonly MOV_TIPOS: LoyaltyMovimientoTipo[] = ['ACUMULACION', 'CANJE', 'AJUSTE', 'MIGRACION'];
+  // COMISION_EFECTIVO (2026-12-03) — Pago de comisiones, ver loyalty-ledger.service.js.
+  readonly MOV_TIPOS: LoyaltyMovimientoTipo[] = ['ACUMULACION', 'CANJE', 'AJUSTE', 'MIGRACION', 'COMISION_EFECTIVO'];
   readonly MOV_TIPO_LABELS: Record<LoyaltyMovimientoTipo, string> = {
     ACUMULACION: 'Acumulación', CANJE: 'Canje', AJUSTE: 'Ajuste', MIGRACION: 'Migración',
+    COMISION_EFECTIVO: 'Comisión en efectivo',
   };
   // Origen PROPIO del movimiento (ledger.origen) — distinto del origen de la tarjeta
   // (LoyaltyCardOrigen: solo 'numo'/'kore'). Ver contrato de GET /loyalty/ledger/export.
@@ -779,7 +781,16 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
       { key: 'telefono', width: 16 },
       { key: 'nombre', width: 32 },
       { key: 'tipo', width: 14 },
+      // Folio propio de "Pago de comisiones" (2026-12-03, pedido explícito del usuario) — solo
+      // COMISION_EFECTIVO, zero-padded a 4 dígitos; '' en el resto de los tipos. Esta columna es
+      // literalmente cómo el usuario consulta qué folios ya se generaron.
+      { key: 'folioComprobante', width: 16 },
       { key: 'puntos', width: 12 },
+      // Puntos del 2% bonificado, fila hermana ":COMISION_PUNTOS" (2026-12-04, pedido explícito
+      // del usuario) — solo COMISION_EFECTIVO; '' en el resto de los tipos. Sin esta columna el
+      // Excel mostraba "Puntos" en 0 para ese tipo sin ningún rastro del 2% ya bonificado (vive en
+      // otra fila del ledger, ver loyalty-ledger.service.js#_resolverPuntosComisionGlobalPorLote).
+      { key: 'puntosComisionAbonados', width: 20 },
       { key: 'saldoResultante', width: 16 },
       { key: 'nivelAplicado', width: 14 },
       { key: 'origen', width: 12 },
@@ -790,8 +801,8 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
     ];
     const header = ws.getRow(FILA_HEADER);
     header.values = [
-      'Fecha', 'Teléfono', 'Nombre', 'Tipo', 'Puntos', 'Saldo resultante', 'Nivel aplicado',
-      'Origen', 'Motivo', 'Justificación', 'Centro de costo', 'Usuario',
+      'Fecha', 'Teléfono', 'Nombre', 'Tipo', 'Folio comprobante', 'Puntos', 'Puntos abonados (2%)',
+      'Saldo resultante', 'Nivel aplicado', 'Origen', 'Motivo', 'Justificación', 'Centro de costo', 'Usuario',
     ];
     header.font = { bold: true };
 
@@ -807,7 +818,11 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
         telefono: m.card?.telefono ?? '',
         nombre: m.card?.nombre ?? '',
         tipo: this.MOV_TIPO_LABELS[m.tipo] ?? m.tipo,
+        folioComprobante: (m.tipo === 'COMISION_EFECTIVO' && m.folioComprobante != null)
+          ? String(m.folioComprobante).padStart(4, '0')
+          : '',
         puntos: Number(m.puntos),
+        puntosComisionAbonados: m.tipo === 'COMISION_EFECTIVO' ? Number(m.puntosComisionAbonados ?? 0) : '',
         saldoResultante: Number(m.saldoResultante),
         nivelAplicado: m.nivelAplicado ?? '',
         origen: m.origen ?? '',

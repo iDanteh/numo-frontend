@@ -398,12 +398,12 @@
       <div class="sc-head-row">
         <div class="sc-seal"
              [class.sc-seal--searching]="authStage === 'searching'"
-             [class.sc-seal--match]="authStage === 'match'"
+             [class.sc-seal--match]="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())"
              [class.sc-seal--notfound]="authStage === 'notfound' || authStage === 'ambiguous'">
           <svg viewBox="0 0 40 40">
             <circle class="sc-seal-ring" cx="20" cy="20" r="17"></circle>
             <circle *ngIf="authStage === 'searching'" class="sc-seal-arc" cx="20" cy="20" r="17"></circle>
-            <path *ngIf="authStage === 'match'" class="sc-seal-check" d="M12 20.5l5 5 11-11"></path>
+            <path *ngIf="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())" class="sc-seal-check" d="M12 20.5l5 5 11-11"></path>
             <path *ngIf="authStage === 'notfound'" class="sc-seal-glass" d="M16 16a6 6 0 108 8M25 25l4 4"></path>
             <path *ngIf="authStage === 'ambiguous'" class="sc-seal-glass" d="M20 12v11M20 27h.01"></path>
           </svg>
@@ -414,12 +414,14 @@
             {{ authStage === 'match' ? 'Movimiento identificado'
                : authStage === 'ambiguous' ? 'Varios movimientos coinciden'
                : authStage === 'notfound' ? 'Movimiento no identificado'
+               : authStage === 'split' ? (asignacionesCompletas() ? 'Reparto completo' : 'Reparto entre depósitos')
                : 'Conciliar contra el banco' }}
           </div>
           <div class="modal-sub">
             {{ authStage === 'searching' ? (ocrAnalyzing ? 'Analizando el comprobante adjunto…' : 'Buscando el movimiento dentro de los movimientos del banco…')
                : authStage === 'match' ? 'Coincide con la solicitud · listo para autorizar'
                : authStage === 'ambiguous' ? 'No se puede elegir uno solo automáticamente'
+               : authStage === 'split' ? (asignacionesCompletas() ? 'Reparto completo · listo para autorizar' : 'Asignando movimientos del banco a cada forma de pago…')
                : 'No se encontró el depósito en el banco' }}
           </div>
         </div>
@@ -438,21 +440,21 @@
         </ng-container>
         <div class="sc-rail-step">
           <div class="sc-rail-dot"
-               [class.sc-rail-dot--active]="authStage === 'searching' && !ocrAnalyzing"
-               [class.sc-rail-dot--done]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'">
-            <svg *ngIf="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+               [class.sc-rail-dot--active]="(authStage === 'searching' && !ocrAnalyzing) || (authStage === 'split' && !asignacionesCompletas())"
+               [class.sc-rail-dot--done]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())">
+            <svg *ngIf="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
           </div>
           <span class="sc-rail-label on">Banco</span>
         </div>
-        <div class="sc-rail-line" [class.filled]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'"></div>
+        <div class="sc-rail-line" [class.filled]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())"></div>
         <div class="sc-rail-step">
           <div class="sc-rail-dot"
-               [class.sc-rail-dot--done]="authStage === 'match'"
+               [class.sc-rail-dot--done]="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())"
                [class.sc-rail-dot--alert]="authStage === 'notfound' || authStage === 'ambiguous'">
-            <svg *ngIf="authStage === 'match'" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+            <svg *ngIf="authStage === 'match' || (authStage === 'split' && asignacionesCompletas())" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
             <svg *ngIf="authStage === 'notfound' || authStage === 'ambiguous'" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </div>
-          <span class="sc-rail-label" [class.on]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous'">Resultado</span>
+          <span class="sc-rail-label" [class.on]="authStage === 'match' || authStage === 'notfound' || authStage === 'ambiguous' || (authStage === 'split' && asignacionesCompletas())">Resultado</span>
         </div>
       </div>
     </div>
@@ -537,10 +539,16 @@
         <!-- 2026-11-24 (pedido explícito del usuario, reubicado desde las tarjetas de
              match/split): diferencia depósito(s) confirmado(s) vs. monto de la SOLICITUD
              completa — un solo dato por solicitud, no por comprobante, por eso vive acá
-             afuera del *ngFor de abajo. "Sobran"/"Faltan" en vez de un número pelado, para
-             que la dirección sea obvia de un vistazo. -->
-        <div class="sc-ocr-field sc-ocr-field--diferencia" *ngIf="diferenciaActualLabel() as dif">
-          <span>Diferencia</span><b>{{ dif }}</b>
+             afuera del *ngFor de abajo.
+             2026-12-02 (pedido explícito del usuario, tras probar en producción): pasó de
+             campo chico tipo "Monto"/"Fecha" a banner de alerta propio — "Sobran"/"Faltan"
+             no decía de qué lado estaba la diferencia, ahora la frase lo deja explícito. -->
+        <div class="sc-ocr-diferencia" *ngIf="diferenciaActualLabel() as dif">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <path d="M12 9v4"/><path d="M12 17h.01"/>
+          </svg>
+          <span>{{ dif }}</span>
         </div>
         <!-- Un bloque por comprobante — nunca se combinan los montos extraídos, cada uno puede ser un depósito distinto. -->
         <div class="sc-ocr-result" *ngFor="let r of ocrResultados">
@@ -752,13 +760,17 @@
                 </button>
               </div>
             </div>
-            <div class="sc-match-note" *ngIf="!asignacionesCompletas()">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
-              Faltan {{ formasPagoSinAsignar() }} {{ t.formasPago.length > 1 ? ('depósito' + (formasPagoSinAsignar() === 1 ? '' : 's')) : ('comprobante' + (formasPagoSinAsignar() === 1 ? '' : 's')) }} por asignar
+            <!-- 2026-12-02 (pedido explícito del usuario): antes era un .sc-match-note chico
+                 y gris, perdido debajo de "+ Agregar depósito" — mismo banner prominente que
+                 .sc-ocr-diferencia, pero con los tokens locales de este componente
+                 (--pending/--verified) en vez de uno nuevo. -->
+            <div class="sc-split-status sc-split-status--pending" *ngIf="!asignacionesCompletas()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+              <span>Faltan {{ formasPagoSinAsignar() }} {{ t.formasPago.length > 1 ? ('depósito' + (formasPagoSinAsignar() === 1 ? '' : 's')) : ('comprobante' + (formasPagoSinAsignar() === 1 ? '' : 's')) }} por asignar</span>
             </div>
-            <div class="sc-match-note" *ngIf="asignacionesCompletas()">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
-              {{ splitCoverageLabel() }}
+            <div class="sc-split-status sc-split-status--verified" *ngIf="asignacionesCompletas()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+              <span>{{ splitCoverageLabel() }}</span>
             </div>
             <button class="sc-btn-outline" type="button" (click)="toggleSplitMode()">Cancelar reparto, buscar un solo depósito</button>
           </div>
@@ -1665,6 +1677,18 @@
   grid-column: 1 / -1; color: var(--critical); font-size: .78rem; font-weight: 500;
 }
 .sc-ocr-field span { display: block; font-family: 'Outfit', sans-serif; font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint); margin-bottom: .15rem; }
+
+/* 2026-12-02 (pedido explícito del usuario): banner de alerta propio para la diferencia
+   depósito↔CxC — antes era un campo más del OCR (mismo tamaño que "Monto"/"Fecha"), pasaba
+   desapercibido. Mismos tokens --warning/--warning-light que .alert-warning/.badge-warning
+   en styles.css, para quedar consistente con el resto de la app. */
+.sc-ocr-diferencia {
+  display: flex; align-items: center; gap: .5rem;
+  background: var(--warning-light); border: 1px solid #fde68a; border-radius: 8px;
+  padding: .55rem .85rem;
+}
+.sc-ocr-diferencia svg { flex-shrink: 0; color: var(--warning); }
+.sc-ocr-diferencia span { font-family: 'Outfit', sans-serif; font-size: .88rem; font-weight: 700; color: #92400e; }
 .sc-ocr-field b { font-family: 'DM Mono', monospace; font-size: .8rem; color: var(--ink); font-weight: 500; }
 .sc-ocr-badge {
   display: inline-flex; align-items: center; gap: .25rem; font-family: 'Outfit', sans-serif; font-size: .62rem; font-weight: 700;
@@ -1756,6 +1780,18 @@
 @keyframes sc-settle { 0% { transform: scale(1.06); } 100% { transform: scale(1); } }
 .sc-match-note { display: flex; align-items: center; gap: .4rem; margin-top: .8rem; font-size: .76rem; color: var(--ink-soft); }
 .sc-match-note svg { flex-shrink: 0; color: var(--verified); }
+
+/* 2026-12-02 (pedido explícito del usuario, modal de reparto poco visible): banner propio
+   para el estado del reparto (incompleto/completo), mismos tokens locales --pending/
+   --verified que ya usa el resto de este componente (.sc-badge-amber/.sc-split-item.assigned). */
+.sc-split-status {
+  display: flex; align-items: center; gap: .5rem; margin-top: .8rem;
+  border-radius: 8px; padding: .55rem .85rem;
+}
+.sc-split-status svg { flex-shrink: 0; }
+.sc-split-status span { font-family: 'Outfit', sans-serif; font-size: .85rem; font-weight: 700; }
+.sc-split-status--pending  { background: var(--pending-tint);  border: 1px solid var(--pending-line);  color: var(--pending); }
+.sc-split-status--verified { background: var(--verified-tint); border: 1px solid var(--verified-line); color: var(--verified); }
 
 .sc-nf-main b { display: block; font-size: .85rem; font-weight: 700; color: var(--ink); }
 .sc-nf-main span { font-size: .76rem; color: var(--ink-soft); }

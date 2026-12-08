@@ -8,7 +8,7 @@ import {
   MostradorCycResult, NoMatcheadoMostrador, RazonNoMatchMostrador,
   PagosCycResult, NoMatcheadoPagos, RazonNoMatchPagos,
   FormasPagoCxcResult, SinResolverFormaPagoCxc, RazonSinResolverFormaPagoCxc,
-  ErpSyncJobSummary, ErpReversion, ErpMovimientoAfectadoReversion,
+  ErpSyncJobSummary, ErpFolioFiscalUltimaCorridaResumen, ErpReversion, ErpMovimientoAfectadoReversion,
   ResultadoTraspasosInternos,
 } from '../../../../core/services/bank.service';
 import {
@@ -133,6 +133,14 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
   formasPagoCxcFiltroRazon: RazonSinResolverFormaPagoCxc | 'todos' = 'todos';
   exportingFormasPagoCxc           = false;
 
+  // ── Códigos de cliente (indicador de Cortes) ──────────────────────────────
+  // Importación periódica (acumulativa) de Clientes-ids.xlsx del ERP, y descarga del reporte
+  // de matches contra BankMovement — ver clientes-codigo.service.js.
+  importandoClientesCodigo               = false;
+  importarClientesCodigoResult: { importados: number; creados: number; actualizados: number } | null = null;
+  importarClientesCodigoError: string | null = null;
+  descargandoReporteClientesCodigo       = false;
+
   get formasPagoCxcSinResolverFiltrados(): SinResolverFormaPagoCxc[] {
     if (!this.formasPagoCxcResult) return [];
     const items = this.formasPagoCxcResult.detalleSinResolver;
@@ -183,6 +191,17 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
   cargandoHistorialSync = false;
   syncHistory: ErpSyncJobSummary[] = [];
 
+  // ── Última corrida de "Recuperar folio fiscal" (2026-12-07) ─────────────────
+  // Pedido explícito del usuario: solo la ÚLTIMA corrida (sin historial, ver
+  // ErpFolioFiscalUltimaCorrida.model.js), con el conteo de pendientes EN VIVO (no el
+  // congelado de esa corrida) + descarga de Excel. Independiente del panel de
+  // Sync ERP-Kore/Recalcular saldo ERP de arriba — este NO depende de SYNC_JOBS/TTL.
+  mostrarUltimaCorridaFolioFiscal  = false;
+  cargandoUltimaCorridaFolioFiscal = false;
+  ultimaCorridaFolioFiscal: ErpFolioFiscalUltimaCorridaResumen | null = null;
+  ultimaCorridaFolioFiscalError: string | null = null;
+  descargandoReporteFolioFiscal    = false;
+
   // ── Rescatar folioFiscal atrapado (modo masivo) ─────────────────────────────
   // Acción síncrona puntual (NO es un job en background): sin progreso/pausa/stop/historial
   // ni reporte Excel — responde de inmediato con un conteo. Por eso tiene su propio estado,
@@ -203,6 +222,19 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
   resetRecomputePuntualLoading = false;
   resetRecomputePuntualResult: { folio: string; reiniciados: number } | null = null;
   resetRecomputePuntualError: string | null = null;
+
+  // ── Backfill puntual de desglosePorFormaPago (por folio) ────────────────────
+  // Gap real 2026-12-01 (folio 062121): links de selección manual creados ANTES del fix que
+  // completa desglosePorFormaPago desde el frontend quedaron con abonosSeleccionadosKore
+  // guardado pero desglosePorFormaPago vacío. Reconsulta Kore y lo reconstruye sin
+  // desvincular/re-vincular nada. Mismo patrón que Reset-recompute puntual: prompt nativo,
+  // estado propio.
+  backfillDesgloseLoading = false;
+  backfillDesgloseResult: {
+    folio: string; actualizados: number;
+    detalle: { erpId: string; resultado: string; entradas?: number }[];
+  } | null = null;
+  backfillDesgloseError: string | null = null;
 
   // ── Desvincular CxC canceladas/devueltas (CAC/DEV) ──────────────────────────
   // Igual que Rescatar folioFiscal atrapado: acción síncrona puntual, estado
@@ -785,6 +817,47 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── Códigos de cliente (indicador de Cortes) ──────────────────────────────
+
+  onClientesCodigoFileSelected(event: Event): void {
+    this.adminDropdownOpen = false;
+    const input = event.target as HTMLInputElement;
+    const file  = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+    this.importandoClientesCodigo    = true;
+    this.importarClientesCodigoResult = null;
+    this.importarClientesCodigoError  = null;
+    this.bankService.importarClientesCodigo(file).subscribe({
+      next: (res) => {
+        this.importarClientesCodigoResult = res;
+        this.importandoClientesCodigo      = false;
+      },
+      error: (err) => {
+        this.importarClientesCodigoError = err?.error?.error || 'Error al importar el catálogo';
+        this.importandoClientesCodigo     = false;
+      },
+    });
+  }
+
+  descargarReporteClientesCodigo(): void {
+    if (this.descargandoReporteClientesCodigo) return;
+    this.descargandoReporteClientesCodigo = true;
+    this.bankService.descargarReporteClientesCodigo().subscribe({
+      next: (blob) => {
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        const date = new Date().toISOString().slice(0, 10);
+        a.href     = url;
+        a.download = `indicador-codigos-cliente-${date}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.descargandoReporteClientesCodigo = false;
+      },
+      error: () => { this.descargandoReporteClientesCodigo = false; },
+    });
+  }
+
   // ── Formas de Pago CxC ────────────────────────────────────────────────────
 
   onFormasPagoCxcFileSelected(event: Event): void {
@@ -1043,6 +1116,49 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── Última corrida de "Recuperar folio fiscal" ───────────────────────────────
+
+  toggleUltimaCorridaFolioFiscal(): void {
+    this.mostrarUltimaCorridaFolioFiscal = !this.mostrarUltimaCorridaFolioFiscal;
+    if (this.mostrarUltimaCorridaFolioFiscal) this.cargarUltimaCorridaFolioFiscal();
+  }
+
+  cargarUltimaCorridaFolioFiscal(): void {
+    this.cargandoUltimaCorridaFolioFiscal = true;
+    this.ultimaCorridaFolioFiscalError    = null;
+    this.bankService.getUltimaCorridaFolioFiscal().subscribe({
+      next: (resumen) => {
+        this.ultimaCorridaFolioFiscal       = resumen;
+        this.cargandoUltimaCorridaFolioFiscal = false;
+      },
+      error: (err) => {
+        this.ultimaCorridaFolioFiscalError    = err?.error?.error || 'No se pudo consultar la última corrida.';
+        this.cargandoUltimaCorridaFolioFiscal = false;
+      },
+    });
+  }
+
+  descargarReporteFolioFiscal(): void {
+    if (this.descargandoReporteFolioFiscal) return;
+    this.descargandoReporteFolioFiscal = true;
+    this.bankService.downloadUltimaCorridaFolioFiscalReport().subscribe({
+      next: (blob) => {
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        const date = new Date().toISOString().slice(0, 10);
+        a.href     = url;
+        a.download = `recuperar-folio-fiscal-${date}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.descargandoReporteFolioFiscal = false;
+      },
+      error: (err) => {
+        this.ultimaCorridaFolioFiscalError  = err?.error?.error || 'El reporte todavía no está disponible.';
+        this.descargandoReporteFolioFiscal  = false;
+      },
+    });
+  }
+
   /** Extrae y formatea la fecha/hora de un jobId con forma "<prefijo>-sync-<timestamp>". */
   fechaDeJobId(jobId: string): string {
     const ms = Number(jobId.split('-').pop());
@@ -1090,6 +1206,27 @@ export class AdminOpsPanelComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.resetRecomputePuntualError   = err?.error?.error || `Error al liberar el checkpoint del folio ${folio}`;
         this.resetRecomputePuntualLoading = false;
+      },
+    });
+  }
+
+  // ── Backfill puntual de desglosePorFormaPago (por folio) ────────────────────
+
+  runBackfillDesglosePorFolio(): void {
+    if (this.backfillDesgloseLoading) return;
+    const folio = window.prompt('Folio del movimiento a backfillear (desglosePorFormaPago):');
+    if (!folio) return;
+    this.backfillDesgloseLoading = true;
+    this.backfillDesgloseResult  = null;
+    this.backfillDesgloseError   = null;
+    this.bankService.backfillDesglosePorFolio(folio.trim()).subscribe({
+      next: (res) => {
+        this.backfillDesgloseResult  = res;
+        this.backfillDesgloseLoading = false;
+      },
+      error: (err) => {
+        this.backfillDesgloseError   = err?.error?.error || `Error al backfillear el folio ${folio}`;
+        this.backfillDesgloseLoading = false;
       },
     });
   }

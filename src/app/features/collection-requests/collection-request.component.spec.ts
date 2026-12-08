@@ -431,28 +431,49 @@ describe('CollectionRequestComponent — reparto entre varios depósitos (multi-
     expect(comp.diferenciaMatch({ deposito: 1000 })).toBe(0);
   });
 
-  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de más -> "Sobran"', () => {
+  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de más -> "de más"', () => {
     comp.authTarget = buildSolicitud(); // monto: 1000
     comp.authStage = 'match';
     comp.matchedMovement = { deposito: 1050 };
 
     expect(comp.diferenciaActual()).toBe(50);
-    expect(comp.diferenciaActualLabel()).toContain('Sobran');
+    expect(comp.diferenciaActualLabel()).toContain('de más');
+    expect(comp.diferenciaActualLabel()).toContain('depósito');
   });
 
-  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de menos -> "Faltan"', () => {
+  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito de menos -> "de menos"', () => {
     comp.authTarget = buildSolicitud(); // monto: 1000
     comp.authStage = 'match';
     comp.matchedMovement = { deposito: 950 };
 
     expect(comp.diferenciaActual()).toBe(-50);
-    expect(comp.diferenciaActualLabel()).toContain('Faltan');
+    expect(comp.diferenciaActualLabel()).toContain('de menos');
+    expect(comp.diferenciaActualLabel()).toContain('depósito');
   });
 
   it('diferenciaActual()/diferenciaActualLabel(): stage "match" con depósito exacto -> 0 y label null', () => {
     comp.authTarget = buildSolicitud(); // monto: 1000
     comp.authStage = 'match';
     comp.matchedMovement = { deposito: 1000 };
+
+    expect(comp.diferenciaActual()).toBe(0);
+    expect(comp.diferenciaActualLabel()).toBeNull();
+  });
+
+  it('diferenciaActual()/diferenciaActualLabel(): stage "match" con 2+ formas de pago (bancaria + no bancaria) -> compara solo contra la porción bancaria', () => {
+    // Caso real 2026-12-02: Transferencia $115,313.28 (3 comprobantes) + Efectivo $2,800.01,
+    // solicitud $118,113.29. El depósito del banco solo puede cubrir la Transferencia — antes
+    // comparaba contra el monto COMPLETO de la solicitud y mostraba "$2,800.01 de menos" aunque
+    // la Transferencia calzara exacto.
+    comp.authTarget = buildSolicitud({
+      monto: 118113.29,
+      formasPago: [
+        { _id: 'fp1', formaPagoId: 'transferencia', formaPagoDescripcion: 'Transferencia', importe: 115313.28, referencia: null, bancoKoreId: null, bancoDescripcion: 'BANAMEX', bankMovementId: null },
+        { _id: 'fp2', formaPagoId: 'efectivo', formaPagoDescripcion: 'Efectivo', importe: 2800.01, referencia: null, bancoKoreId: null, bancoDescripcion: null, bankMovementId: null },
+      ],
+    });
+    comp.authStage = 'match';
+    comp.matchedMovement = { deposito: 115313.28 };
 
     expect(comp.diferenciaActual()).toBe(0);
     expect(comp.diferenciaActualLabel()).toBeNull();
@@ -469,7 +490,7 @@ describe('CollectionRequestComponent — reparto entre varios depósitos (multi-
     comp.asignarFormaPago('fp2', 'movB');
 
     expect(comp.diferenciaActual()).toBe(50);
-    expect(comp.diferenciaActualLabel()).toContain('Sobran');
+    expect(comp.diferenciaActualLabel()).toContain('de más');
   });
 
   it('diferenciaActual()/diferenciaActualLabel(): stage "split" incompleto (faltan asignaciones) -> 0 y label null', () => {

@@ -35,6 +35,7 @@ function crearLoyaltySpy(): jasmine.SpyObj<LoyaltyService> {
     'obtener', 'obtenerParaEditar', 'listarMovimientos', 'listarNiveles', 'editarTarjeta', 'cambiarNivel',
     'listarSucursales', 'listarReasons', 'subirFoto', 'obtenerFoto', 'obtenerEspecialidades',
     'obtenerHistorialCambios', 'obtenerConsultaCodigoMaxMes', 'listarNivelesKore',
+    'reimprimirComprobantePago',
   ]);
   // Copia fresca en cada test — el componente muta `this.card` directo
   // (onMovimientoRegistrado/guardarEdicion/guardarNivel), reusar la misma
@@ -672,6 +673,28 @@ describe('TarjetaDetailComponent (lógica directa)', () => {
     expect(comp.valorCambioFormateado('telefono', '5512345678')).toBe('5512345678');
   });
 
+  // Reimpresión de comprobante (2026-12-04, pedido explícito del usuario): auditoría visible SOLO
+  // en "Historial de cambios", nunca en el historial de movimientos — ver loyalty-card-audit.service.js.
+  it('accionLabel()/campoLabel(): mapean reimpresion_comprobante/folioComprobante/numeroReimpresion', () => {
+    expect(comp.accionLabel('reimpresion_comprobante')).toBe('Reimpresión de comprobante');
+    expect(comp.campoLabel('folioComprobante')).toBe('Folio comprobante');
+    expect(comp.campoLabel('numeroReimpresion')).toBe('Número de reimpresión');
+  });
+
+  // Vendedor (2026-12-04, pedido explícito del usuario) — el historial de auditoría usa el diff
+  // genérico de webhook_kore_actualizacion, así que estas claves crudas empiezan a aparecer ahí.
+  it('campoLabel(): mapean vendedorId/vendedorNombre', () => {
+    expect(comp.campoLabel('vendedorId')).toBe('Vendedor (id)');
+    expect(comp.campoLabel('vendedorNombre')).toBe('Vendedor');
+  });
+
+  // Mismo zero-padding a 4 dígitos que el resto de la UI del comprobante (historial de
+  // movimientos, Excel) — folioComprobante llega como número crudo desde el backend.
+  it('valorCambioFormateado(): folioComprobante se muestra zero-padded a 4 dígitos', () => {
+    expect(comp.valorCambioFormateado('folioComprobante', 7)).toBe('0007');
+    expect(comp.valorCambioFormateado('numeroReimpresion', 2)).toBe('2');
+  });
+
   it('autorHistorialCambios(): usuarioNombre real si existe, si no cae al label de origen', () => {
     expect(comp.autorHistorialCambios(AUDIT_LOG[0])).toBe('Staff');
     expect(comp.autorHistorialCambios({ ...AUDIT_LOG[0], usuarioNombre: null, origen: 'kore' })).toBe('Kore');
@@ -693,6 +716,34 @@ describe('TarjetaDetailComponent (lógica directa)', () => {
     expect(comp.historialNivelesAbierto).toBe(true);
     comp.toggleHistorialNiveles();
     expect(comp.historialNivelesAbierto).toBe(false);
+  });
+
+  // Reimpresión manual del comprobante (2026-12-04, pedido explícito del usuario) — ruta PROPIA,
+  // distinta de la descarga automática al confirmar (descargarComprobantePago): esta SÍ deja
+  // auditoría de quién/cuándo + contador (ver loyalty-card-audit.service.js), visible solo en
+  // "Historial de cambios".
+  describe('reimprimirComprobante() — reimpresión manual (2026-12-04)', () => {
+    const MOV_COMISION: LoyaltyMovimiento = { ...MOVS[0], id: 5, tipo: 'COMISION_EFECTIVO' };
+
+    it('llama a reimprimirComprobantePago() (nunca a descargarComprobantePago) con cardId/movimientoId', () => {
+      loyalty.reimprimirComprobantePago.and.returnValue(of(new Blob(['pdf'], { type: 'application/pdf' })));
+      comp.reimprimirComprobante(MOV_COMISION);
+      expect(loyalty.reimprimirComprobantePago).toHaveBeenCalledWith('9', 5);
+    });
+
+    it('bloquea una segunda reimpresión mientras la primera sigue en curso', () => {
+      loyalty.reimprimirComprobantePago.and.returnValue(new Subject());
+      comp.reimprimirComprobante(MOV_COMISION);
+      comp.reimprimirComprobante(MOV_COMISION);
+      expect(loyalty.reimprimirComprobantePago).toHaveBeenCalledTimes(1);
+    });
+
+    it('en error: limpia el loading y muestra el mensaje del backend', () => {
+      loyalty.reimprimirComprobantePago.and.returnValue(throwError(() => ({ error: { error: 'Folio no encontrado' } })));
+      comp.reimprimirComprobante(MOV_COMISION);
+      expect(comp.reimprimiendoComprobanteId).toBeNull();
+      expect(comp.errorReimprimirComprobante).toBe('Folio no encontrado');
+    });
   });
 
   it('tipoLabel(): traduce el enum crudo a una etiqueta legible (rediseño 2026-10-20)', () => {

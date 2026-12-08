@@ -363,6 +363,16 @@
 .td-foto-actions { display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; }
 .td-foto-pick-btn { cursor: pointer; }
 
+/* Botón "Reimprimir comprobante" icon-only (2026-12-04, pedido explícito del usuario: quitar la
+   leyenda) — .btn-ghost (compartida con Bancos) trae padding pensado para texto; acá se achica y
+   centra para que el ícono solo no quede flotando en un rectángulo ancho. aria-label/title (ver
+   HTML) siguen cargando el texto accesible/tooltip que ya no se ve en pantalla. */
+.td-reimprimir-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: .45rem; line-height: 0;
+}
+.td-reimprimir-btn:disabled { opacity: .5; cursor: default; }
+
 .td-edit-extra { margin-top: 1rem; border-top: 1px solid var(--line, #e7e5e4); padding-top: .85rem; }
 .td-edit-extra summary {
   display: flex; align-items: center; justify-content: space-between;

@@ -2,28 +2,85 @@
   <h2 class="lc-title">Configuración de Tuberos</h2>
   <p class="lc-sub">Niveles, catálogos de especialidades y motivos de ajuste, y participación por sucursal.</p>
 
-  <!-- ══ Grilla de tarjetas (2026-11-13, pedido explícito del usuario) ══════════════
-       Reemplaza el apilado vertical de una sola columna — mismo criterio que
-       .cfg-box-grid de config-admin.component.css: las tarjetas chicas (un solo
-       input/número) van en 1 columna, las que tienen tabla (.lc-section--wide) ocupan
-       todo el ancho de la fila para que la tabla no quede apretada. ══════════════ -->
+  <!-- ══ Buscador local (2026-12-07, pedido explícito del usuario) ══════════════════
+       Filtra por TÍTULO/DESCRIPCIÓN visible de cada tarjeta (metadata LC_CARDS del .ts,
+       normalizada sin acentos) — alcance explícitamente acotado a esta pantalla, NO es el
+       buscador global de Configuraciones Globales (config-admin.component.ts#searchResults()),
+       que solo indexa GlobalConfig clave/valor y nunca va a encontrar Niveles de Kore/Motivos de
+       ajuste/Catálogo de bonificaciones/Promociones (viven en tablas propias). Combina con la pill
+       de categoría activa de abajo: ambos filtros se aplican juntos (ver cardVisible() en el
+       .ts). ══════════════════════════════════════════════════════════════════════════════ -->
+  <div class="lc-search">
+    <svg class="lc-search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="9" cy="9" r="6"/><path d="M18 18l-4.5-4.5"/>
+    </svg>
+    <input class="lc-search-input" type="text" [(ngModel)]="searchQuery"
+           placeholder="Buscar configuración por nombre o descripción…" data-testid="lc-buscador">
+    <button type="button" class="lc-search-clear" *ngIf="isSearching()" (click)="limpiarBusqueda()" aria-label="Limpiar búsqueda" title="Limpiar búsqueda">×</button>
+  </div>
+
+  <!-- ══ Pills de categoría (2026-12-07, segunda iteración — reemplaza el acordeón de categorías
+       rechazado por el usuario) ═══════════════════════════════════════════════════════════════
+       Una sola categoría seleccionada a la vez (o "Todas"); click en una pill FILTRA la grilla al
+       instante vía cardVisible() en el .ts — nada se expande ni colapsa acá (el colapso de tabla
+       DENTRO de una tarjeta, ej. Niveles de Kore/Motivos de ajuste, es un feature previo y
+       totalmente distinto, no se toca). ══════════════════════════════════════════════════════ -->
+  <div class="lc-pill-bar" role="tablist" aria-label="Filtrar por categoría">
+    <button type="button" class="lc-pill" [class.lc-pill--active]="categoriaSeleccionada === 'todas'"
+            role="tab" [attr.aria-selected]="categoriaSeleccionada === 'todas'"
+            (click)="seleccionarCategoria('todas')" data-testid="lc-categoria-todas">
+      Todas <span class="lc-pill-count">({{ totalTarjetas }})</span>
+    </button>
+    <button type="button" class="lc-pill" *ngFor="let cat of categorias"
+            [class.lc-pill--active]="categoriaSeleccionada === cat.id"
+            role="tab" [attr.aria-selected]="categoriaSeleccionada === cat.id"
+            (click)="seleccionarCategoria(cat.id)" [attr.data-testid]="'lc-categoria-' + cat.id">
+      {{ cat.titulo }} <span class="lc-pill-count">({{ categoriaCount(cat.id) }})</span>
+    </button>
+  </div>
+  <p class="lc-search-empty" *ngIf="sinResultados()" data-testid="lc-sin-resultados">Sin resultados para "{{ searchQuery }}".</p>
+
+  <!-- ══ Grilla de tarjetas (2026-11-13, grilla; 2026-12-07, filtro por categoría) ══
+       La grilla sigue siendo UNA sola (.lc-grid, auto-fill de columnas): cada tarjeta es el MISMO
+       `<section class="lc-section">` de siempre, posicionada visualmente por `order` (ver
+       cardOrder() en el .ts, sin reordenar el DOM real) y mostrada/ocultada por un solo
+       *ngIf="cardVisible('id')" que combina categoría seleccionada + búsqueda. ════════════════ -->
   <div class="lc-grid">
 
   <!-- ══ Niveles Kore (2026-11-06, reemplaza "% por nivel") ═══════════════ -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('niveles-kore')" *ngIf="cardVisible('niveles-kore')">
     <div class="lc-section-head">
       <div>
-        <h3 class="lc-section-title">Niveles de Kore</h3>
+        <h3 class="lc-section-title">
+          Niveles de Kore
+          <span class="lc-collapse-count" *ngIf="nivelesKore.length">({{ nivelesKore.length }})</span>
+        </h3>
         <p class="lc-section-desc">
           Kore gestiona el catálogo completo de niveles, incluyendo el % de acumulación — Numo solo puede
           marcar cuál es el nivel inicial de una tarjeta nueva.
         </p>
       </div>
-      <button type="button" class="cfg-btn cfg-btn--secondary" data-testid="niveles-kore-sync"
-              [disabled]="nivelesKoreSyncing" (click)="sincronizarNivelesKore()">
-        {{ nivelesKoreSyncing ? 'Sincronizando…' : 'Sincronizar con Kore' }}
-      </button>
+      <div class="lc-section-actions">
+        <button type="button" class="cfg-btn cfg-btn--secondary" data-testid="niveles-kore-sync"
+                *ngIf="!nivelesKoreColapsada"
+                [disabled]="nivelesKoreSyncing" (click)="sincronizarNivelesKore()">
+          {{ nivelesKoreSyncing ? 'Sincronizando…' : 'Sincronizar con Kore' }}
+        </button>
+        <button type="button" class="lc-collapse-btn" data-testid="niveles-kore-colapsar"
+                (click)="toggleNivelesKore()" [attr.aria-expanded]="!nivelesKoreColapsada"
+                aria-controls="lc-niveles-kore-panel"
+                [attr.aria-label]="(nivelesKoreColapsada ? 'Expandir' : 'Colapsar') + ' Niveles de Kore'"
+                [attr.title]="nivelesKoreColapsada ? 'Expandir' : 'Colapsar'">
+          <svg class="lc-collapse-chevron" [class.lc-collapse-chevron--collapsed]="nivelesKoreColapsada"
+               width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M5 8l5 5 5-5"/>
+          </svg>
+        </button>
+      </div>
     </div>
+
+    <div class="lc-collapse-body" id="lc-niveles-kore-panel" [class.lc-collapse-body--open]="!nivelesKoreColapsada" [inert]="nivelesKoreColapsada">
+    <div class="lc-collapse-inner">
 
     <p *ngIf="nivelesKoreSyncMensaje" class="lc-sync-ok">{{ nivelesKoreSyncMensaje }}</p>
     <p *ngIf="nivelesKoreError" class="lc-error">{{ nivelesKoreError }}</p>
@@ -52,13 +109,16 @@
             <span class="tl-badge" *ngIf="n.esInicial" data-testid="nivel-inicial-badge">Nivel inicial</span>
           </td>
         </tr>
-        <tr *ngIf="!nivelesKore.length"><td colspan="4" class="tl-empty">Sin niveles todavía — sincronizá con Kore.</td></tr>
+        <tr *ngIf="!nivelesKore.length"><td colspan="4" class="tl-empty">Sin niveles todavía — sincroniza con Kore.</td></tr>
       </tbody>
     </table>
+
+    </div>
+    </div>
   </section>
 
   <!-- ══ Límite mensual de consultas con código ═══════════════════════════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('consulta-codigo-max-mes')" *ngIf="cardVisible('consulta-codigo-max-mes')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Límite de consultas con código</h3>
@@ -91,10 +151,11 @@
             [disabled]="consultaCodigoMaxMesSaving || consultaCodigoMaxMesLoading" (click)="guardarConsultaCodigoMaxMes()">
       {{ consultaCodigoMaxMesSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'consultaCodigoMaxMes'">✓ Guardado</span>
   </section>
 
   <!-- ══ Límite de consultas SIN código (2026-11-20) ═══════════════════════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('sesion-consulta-usos-max')" *ngIf="cardVisible('sesion-consulta-usos-max')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Límite de consultas sin código</h3>
@@ -127,10 +188,89 @@
             [disabled]="sesionConsultaUsosMaxSaving || sesionConsultaUsosMaxLoading" (click)="guardarSesionConsultaUsosMax()">
       {{ sesionConsultaUsosMaxSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'sesionConsultaUsosMax'">✓ Guardado</span>
+  </section>
+
+  <!-- ══ Backoff de regeneración del código OTP (2026-12-02) ═══════════════════════
+       5 campos simples, SIN colapsar (a diferencia de Credenciales de WhatsApp — ningún
+       secreto acá, el grupo es chico). Un botón de historial por campo, mismo criterio
+       que Credenciales de WhatsApp. -->
+  <section class="lc-section" [style.order]="cardOrder('backoff-regeneracion')" *ngIf="cardVisible('backoff-regeneracion')">
+    <div class="lc-section-head">
+      <div>
+        <h3 class="lc-section-title">Espera al regenerar el código (consulta pública)</h3>
+        <p class="lc-section-desc">
+          Cuánto debe esperar un cliente antes de poder pedir un código nuevo, según cuántas veces
+          lo haya regenerado seguidas. Reinicia solo si pasan las horas configuradas sin ninguna
+          solicitud nueva.
+        </p>
+      </div>
+      <div class="lc-section-actions">
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso2-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO2_SEG', 'Backoff: espera del 2do intento')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso3-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO3_SEG', 'Backoff: espera del 3er intento')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso4-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO4_SEG', 'Backoff: espera del 4to intento')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-paso5-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_PASO5_SEG', 'Backoff: espera tope (5to intento+)')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+        <button type="button" class="lc-history-btn" data-testid="backoff-reset-historial"
+                (click)="abrirHistorialClave('BACKOFF_REGENERACION_RESET_HORAS', 'Backoff: ventana de reinicio')" aria-label="Ver historial" title="Ver historial">
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <p *ngIf="backoffRegeneracionLoading" class="lc-loading">Cargando…</p>
+
+    <ng-container *ngIf="!backoffRegeneracionLoading">
+      <div class="lc-field">
+        <label class="cfg-form-label">2do intento (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso2"
+               [(ngModel)]="backoffPaso2Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">3er intento (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso3"
+               [(ngModel)]="backoffPaso3Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">4to intento (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso4"
+               [(ngModel)]="backoffPaso4Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">5to intento en adelante — tope (segundos)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-paso5"
+               [(ngModel)]="backoffPaso5Seg" [disabled]="backoffRegeneracionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Ventana de reinicio (horas)</label>
+        <input class="cfg-form-input" type="number" min="0" step="1" data-testid="backoff-reset"
+               [(ngModel)]="backoffResetHoras" [disabled]="backoffRegeneracionSaving">
+        <p class="lc-field-hint">Sin ninguna solicitud nueva durante estas horas, la racha vuelve a contar desde 0 (el 1er intento después siempre es inmediato, sin espera).</p>
+      </div>
+    </ng-container>
+
+    <p *ngIf="backoffRegeneracionError" class="lc-error">{{ backoffRegeneracionError }}</p>
+
+    <button type="button" class="cfg-btn cfg-btn--primary" data-testid="backoff-regeneracion-guardar"
+            [disabled]="backoffRegeneracionSaving || backoffRegeneracionLoading" (click)="guardarBackoffRegeneracion()">
+      {{ backoffRegeneracionSaving ? 'Guardando…' : 'Guardar' }}
+    </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'backoffRegeneracion'">✓ Guardado</span>
   </section>
 
   <!-- ══ Vigencia del código de autorización de canje con Kore (2026-11-13) ═══════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('canje-codigo-vigencia')" *ngIf="cardVisible('canje-codigo-vigencia')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Vigencia del código de canje</h3>
@@ -162,10 +302,11 @@
             [disabled]="canjeCodigoVigenciaSaving || canjeCodigoVigenciaLoading" (click)="guardarCanjeCodigoVigencia()">
       {{ canjeCodigoVigenciaSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'canjeCodigoVigencia'">✓ Guardado</span>
   </section>
 
   <!-- ══ Permitir saldo negativo en canje de puntos (venta), 2026-11-20, PROVISIONAL ═══ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('permitir-saldo-negativo-canje')" *ngIf="cardVisible('permitir-saldo-negativo-canje')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Permitir saldo negativo en canje de puntos (venta)</h3>
@@ -201,7 +342,7 @@
   </section>
 
   <!-- ══ OTP envío: modo (2026-11-23) ═══════════════════════════════════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('otp-envio-modo')" *ngIf="cardVisible('otp-envio-modo')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Modo de envío de código</h3>
@@ -235,10 +376,11 @@
             [disabled]="otpEnvioModoSaving || otpEnvioModoLoading" (click)="guardarOtpEnvioModo()">
       {{ otpEnvioModoSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'otpEnvioModo'">✓ Guardado</span>
   </section>
 
   <!-- ══ OTP envío: proveedor (2026-11-23) ══════════════════════════════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('otp-envio-proveedor')" *ngIf="cardVisible('otp-envio-proveedor')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Proveedor de envío de código</h3>
@@ -268,6 +410,7 @@
             [disabled]="otpEnvioProveedorSaving || otpEnvioProveedorLoading" (click)="guardarOtpEnvioProveedor()">
       {{ otpEnvioProveedorSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'otpEnvioProveedor'">✓ Guardado</span>
   </section>
 
   <!-- ══ OTP envío: credenciales de WhatsApp (2026-11-23) ═══════════════════
@@ -276,7 +419,7 @@
        "revelar" para este grupo, y nunca se precarga el placeholder enmascarado del backend como si
        fuera el valor real. webhookVerifyToken (2026-11-30) es el valor que vos elegís y cargás
        también en el dashboard de Meta al configurar el webhook de estado de entrega. -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('otp-whatsapp')" *ngIf="cardVisible('otp-whatsapp')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Credenciales de WhatsApp</h3>
@@ -382,13 +525,14 @@
             [disabled]="otpWhatsappSaving || otpWhatsappLoading" (click)="guardarOtpWhatsapp()">
       {{ otpWhatsappSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'otpWhatsapp'">✓ Guardado</span>
 
     </div>
     </div>
   </section>
 
   <!-- ══ Catálogos ══════════════════════════════════════════════════════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('especialidades')" *ngIf="cardVisible('especialidades')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Especialidades</h3>
@@ -421,7 +565,7 @@
   </section>
 
   <!-- ══ Foto de clientes ═══════════════════════════════════════════════ -->
-  <section class="lc-section">
+  <section class="lc-section" [style.order]="cardOrder('foto-clientes')" *ngIf="cardVisible('foto-clientes')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">Foto de clientes</h3>
@@ -455,13 +599,71 @@
             [disabled]="fotoFolderIdSaving || fotoFolderIdLoading" (click)="guardarFotoFolderId()">
       {{ fotoFolderIdSaving ? 'Guardando…' : 'Guardar' }}
     </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'fotoFolderId'">✓ Guardado</span>
+  </section>
+
+  <section class="lc-section" [style.order]="cardOrder('comprobante-comisiones')" *ngIf="cardVisible('comprobante-comisiones')">
+    <div class="lc-section-head">
+      <div>
+        <h3 class="lc-section-title">Comprobante de Pago de comisiones</h3>
+        <p class="lc-section-desc">
+          RFC, teléfono, fax y correo que se imprimen en el encabezado del comprobante PDF, más el
+          nombre por default de quién recibe, elabora y autoriza (cada operación puede editarlos antes
+          de confirmar el pago — esto solo precarga el valor inicial).
+        </p>
+      </div>
+    </div>
+
+    <p *ngIf="comprobanteComisionesLoading" class="lc-loading">Cargando…</p>
+
+    <ng-container *ngIf="!comprobanteComisionesLoading">
+      <div class="lc-field">
+        <label class="cfg-form-label">RFC</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.rfc"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Teléfono</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.telefono"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Fax</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.fax"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Correo</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.correo"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Elaboró</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.elabora"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Autoriza</label>
+        <input class="cfg-form-input" type="text" [(ngModel)]="comprobanteComisiones.autoriza"
+               [disabled]="comprobanteComisionesSaving" placeholder="Sin configurar">
+      </div>
+    </ng-container>
+
+    <p *ngIf="comprobanteComisionesError" class="lc-error">{{ comprobanteComisionesError }}</p>
+
+    <button type="button" class="cfg-btn cfg-btn--primary"
+            [disabled]="comprobanteComisionesSaving || comprobanteComisionesLoading"
+            (click)="guardarComprobanteComisiones()">
+      {{ comprobanteComisionesSaving ? 'Guardando…' : 'Guardar' }}
+    </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'comprobanteComisiones'">✓ Guardado</span>
   </section>
 
   <!-- ══ Motivos de ajuste / Catálogo de bonificaciones (split 2026-11-03) ═══════
        Mismo catálogo físico (loyalty_adjustment_reasons), separado en dos secciones por
        `categoria` — cada una fija la suya al crear (el usuario nunca la elige en el formulario).
        ng-template reusado por ambas secciones vía ngTemplateOutlet, para no duplicar el markup. -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('motivos-ajuste')" *ngIf="cardVisible('motivos-ajuste')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">
@@ -493,7 +695,7 @@
     </div>
   </section>
 
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('catalogo-bonificaciones')" *ngIf="cardVisible('catalogo-bonificaciones')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">
@@ -606,7 +808,7 @@
   </ng-template>
 
   <!-- ══ Promociones ═════════════════════════════════════════════════════ -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('promociones')" *ngIf="cardVisible('promociones')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">
@@ -726,7 +928,7 @@
   </section>
 
   <!-- ══ Participación por sucursal ═══════════════════════════════════════ -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('participacion-sucursal')" *ngIf="cardVisible('participacion-sucursal')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">
@@ -797,7 +999,7 @@
   </section>
 
   <!-- ══ Conceptos Kore (tipos de venta) ═══════════════════════════════════ -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('conceptos-kore')" *ngIf="cardVisible('conceptos-kore')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">
@@ -862,7 +1064,7 @@
   </section>
 
   <!-- ══ Formas de pago Kore ════════════════════════════════════════════════ -->
-  <section class="lc-section lc-section--wide">
+  <section class="lc-section lc-section--wide" [style.order]="cardOrder('formas-pago-kore')" *ngIf="cardVisible('formas-pago-kore')">
     <div class="lc-section-head">
       <div>
         <h3 class="lc-section-title">

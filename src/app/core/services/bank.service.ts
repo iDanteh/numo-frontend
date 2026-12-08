@@ -25,7 +25,7 @@ import {
   SesionCajaResult, CobroBanco, CobroConcepto, AplicarCobroPayload, AplicarCobroResult,
   AplicarCobroPayloadMulti, ErpSaldoFavor, UpdateMovementDto, BankRule,
   RefacturacionesCycResult, MostradorCycResult, PagosCycResult, ErpCxC, DuplicatesResult,
-  KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, CfdiBusquedaResult,
+  KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, ErpFolioFiscalUltimaCorridaResumen, CfdiBusquedaResult,
   ErpReversion, FormasPagoCxcResult, ErpCxcAbonoPreview,
   BankIndicadoresIdentificacion,
   BankUsuariosConIdentificaciones,
@@ -34,6 +34,10 @@ import {
   BankAntiguedadDepositos,
   BankAntiguedadPorAnio,
   BankAntiguedadPorDiaMesActual,
+  BankTiempoIdentificacion,
+  BankTiempoIdentificacionPeriodo,
+  BankTiempoIdentificacionCobranza,
+  BankTiempoIdentificacionCobranzaPeriodo,
   CorteDescarga,
   ResultadoTraspasosInternos,
 } from '../models/bank.model';
@@ -201,6 +205,37 @@ export class BankService {
     return this.api.get('/banks/cortes/antiguedad-por-dia', params);
   }
 
+  // Mediana/percentil 90 del tiempo de identificación (2026-11-24) — ver
+  // bank-indicadores.service.js#getTiempoIdentificacionGlobal. Sobre TODOS los depósitos
+  // identificados HISTÓRICAMENTE del banco, no por mes/día — único parámetro es `banco`.
+  tiempoIdentificacion(banco?: string | null): Observable<BankTiempoIdentificacion> {
+    const params: Record<string, unknown> = {};
+    if (banco) params['banco'] = banco;
+    return this.api.get('/banks/cortes/tiempo-identificacion', params);
+  }
+
+  // Serie mensual/semanal del mismo indicador (2026-11-25, modal de Mediana/Percentil 90) —
+  // `granularidad` default 'mensual' del lado del backend si se omite.
+  tiempoIdentificacionPorPeriodo(banco?: string | null, granularidad: 'mensual' | 'semanal' = 'mensual'): Observable<BankTiempoIdentificacionPeriodo[]> {
+    const params: Record<string, unknown> = { granularidad };
+    if (banco) params['banco'] = banco;
+    return this.api.get('/banks/cortes/tiempo-identificacion/periodo', params);
+  }
+
+  // Escenario "Cobranza" del mismo modal (2026-11-25) — mismos parámetros, TODOS los depósitos
+  // identificados sin filtrar por código de cliente. Ver BankTiempoIdentificacionCobranza.
+  tiempoIdentificacionCobranza(banco?: string | null): Observable<BankTiempoIdentificacionCobranza> {
+    const params: Record<string, unknown> = {};
+    if (banco) params['banco'] = banco;
+    return this.api.get('/banks/cortes/tiempo-identificacion-cobranza', params);
+  }
+
+  tiempoIdentificacionCobranzaPorPeriodo(banco?: string | null, granularidad: 'mensual' | 'semanal' = 'mensual'): Observable<BankTiempoIdentificacionCobranzaPeriodo[]> {
+    const params: Record<string, unknown> = { granularidad };
+    if (banco) params['banco'] = banco;
+    return this.api.get('/banks/cortes/tiempo-identificacion-cobranza/periodo', params);
+  }
+
   // Excel de TODO el panel de Cortes (3 hojas: Mensual/Diario/Antigüedad, 2026-11-06, pedido
   // explícito del usuario: un solo botón de exportar, no uno por tab) — cada llamada deja un
   // registro nuevo en el historial de descargas del lado del backend (ver descargasCorte()).
@@ -224,6 +259,17 @@ export class BankService {
   // falló en su momento, ver bank-indicadores.service.js#buildReporteCortes).
   descargarReporteCorteHistorico(id: string): Observable<Blob> {
     return this.api.downloadBlob(`/banks/cortes/descargas/${id}/descargar`);
+  }
+
+  // Drill-down de exportación "Identificados" de Mensual/Diario (2026-12-01, pedido explícito
+  // del usuario tras auditar un caso real de producción: "¿a qué corresponden exactamente estos
+  // movimientos?"). `periodo` es `YYYY-MM-DD` para granularidad 'diario' o `YYYY-MM` para
+  // 'mensual' — mismo string que ya trae cada fila de la tabla, sin reformatear.
+  descargarIdentificadosDetalle(params: { banco?: string | null; granularidad: 'diario' | 'mensual'; periodo: string }): Observable<Blob> {
+    const { banco, granularidad, periodo } = params;
+    const query: Record<string, unknown> = { granularidad, periodo };
+    if (banco) query['banco'] = banco;
+    return this.api.downloadBlob('/banks/cortes/identificados-detalle', query);
   }
 
   upload(file: File, banco?: string): Observable<UploadResult> {
@@ -359,6 +405,22 @@ export class BankService {
     matcheadosList: { autorizacion: string; importe: number | null; banco: string | null; estado: string }[];
   }> {
     return this.api.uploadFiles('/banks/autorizaciones/match', [file], 'excelFile');
+  }
+
+  // Catálogo de códigos de cliente (Clientes-ids.xlsx del ERP) — importación periódica
+  // acumulativa, mismo patrón que matchAutorizaciones. Ver clientes-codigo.service.js.
+  importarClientesCodigo(file: File): Observable<{ importados: number; creados: number; actualizados: number }> {
+    return this.api.uploadFiles('/banks/clientes-codigo/importar', [file], 'excelFile');
+  }
+
+  // Indicador de Cortes "depósitos identificados por número de cliente" — Excel con los
+  // matches encontrados contra el catálogo ya importado, clasificados por confianza.
+  descargarReporteClientesCodigo(fechaInicio?: string, fechaFin?: string, banco?: string): Observable<Blob> {
+    const params: Record<string, unknown> = {};
+    if (fechaInicio) params['fechaInicio'] = fechaInicio;
+    if (fechaFin) params['fechaFin'] = fechaFin;
+    if (banco) params['banco'] = banco;
+    return this.api.downloadBlob('/banks/clientes-codigo/reporte-matches', params);
   }
 
   uploadRefacturacionesCyc(file: File): Observable<RefacturacionesCycResult> {
@@ -775,6 +837,16 @@ export class BankService {
     return this.api.get('/erp/sync-erp-kore/jobs');
   }
 
+  // Resumen de la ÚLTIMA corrida de "Recuperar folio fiscal" — documento único persistido
+  // (ErpFolioFiscalUltimaCorrida), no un job vivo en SYNC_JOBS. Ver bank.model.ts.
+  getUltimaCorridaFolioFiscal(): Observable<ErpFolioFiscalUltimaCorridaResumen> {
+    return this.api.get('/erp/sync-erp-kore/folio-fiscal/ultima-corrida');
+  }
+
+  downloadUltimaCorridaFolioFiscalReport(): Observable<Blob> {
+    return this.api.downloadBlob('/erp/sync-erp-kore/folio-fiscal/ultima-corrida/report');
+  }
+
   revertSyncErpKore(jobId: string): Observable<{
     ok: boolean; matched: number; revertidos: number; omitidosPorCorridaMasReciente: number;
   }> {
@@ -805,6 +877,21 @@ export class BankService {
     const body: Record<string, string> = { folio };
     if (erpId) body['erpId'] = erpId;
     return this.api.post('/erp/sync-erp-kore/reset-recompute', body);
+  }
+
+  // Backfill puntual de desglosePorFormaPago — ver /erp/backfill-desglose-por-folio en
+  // erp.routes.js. Para links de selección manual (conciliacion-manual-cxc-tags-identidad)
+  // creados ANTES del fix de 2026-12-01 que lo completa desde el frontend, quedaron con
+  // abonosSeleccionadosKore guardado pero desglosePorFormaPago vacío (caso real folio
+  // 062121). Reconsulta Kore y lo reconstruye sin desvincular/re-vincular nada; nunca pisa
+  // un desglose ya existente.
+  backfillDesglosePorFolio(folio: string, erpId?: string): Observable<{
+    ok: boolean; folio: string; actualizados: number;
+    detalle: { erpId: string; resultado: string; entradas?: number }[];
+  }> {
+    const body: Record<string, string> = { folio };
+    if (erpId) body['erpId'] = erpId;
+    return this.api.post('/erp/backfill-desglose-por-folio', body);
   }
 
   getMatchErpJob(jobId: string): Observable<{ status: string; result?: unknown; error?: string }> {

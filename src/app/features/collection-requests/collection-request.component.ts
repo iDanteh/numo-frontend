@@ -1408,8 +1408,14 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
   // introducir TestBed por primera vez en este archivo (ver spec, suites existentes
   // instancian la clase a mano). Mismo criterio que splitDiferencia(): positiva =
   // depósito de más, negativa = depósito de menos, 0 sin authTarget.
+  // Fix real 2026-12-02 (caso real: $115,313.28 Transferencia en 3 comprobantes +
+  // $2,800.01 Efectivo, solicitud $118,113.29) — comparaba el depósito bancario contra
+  // `authTarget.monto` COMPLETO, que incluye formas NO bancarias (Efectivo, Tarjeta, etc.).
+  // Esas nunca van a aparecer en ningún depósito del banco, así que la comparación correcta
+  // es contra `montoBancario()` (solo Transferencia/Cheque/Depósito en efectivo) — con una
+  // sola forma de pago bancaria (el caso común) da exactamente lo mismo que antes.
   diferenciaMatch(m: any): number {
-    return this.authTarget ? (m.deposito ?? 0) - this.authTarget.monto : 0;
+    return this.authTarget ? (m.deposito ?? 0) - this.montoBancario(this.authTarget) : 0;
   }
 
   // Preview LOCAL de "Cubre $X de $Y" mientras se arma el reparto — el backend
@@ -1418,15 +1424,16 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
   // avance.
   splitCoverageLabel(): string {
     if (!this.authTarget) return '';
-    return `Cubre ${this.formatMoney(this.montoDepositadoAsignado())} de ${this.formatMoney(this.authTarget.monto)}`;
+    return `Cubre ${this.formatMoney(this.montoDepositadoAsignado())} de ${this.formatMoney(this.montoBancario(this.authTarget))}`;
   }
 
   // Diferencia explícita del reparto (positiva = sobra, negativa = falta) —
   // 2026-11-24, pedido explícito del usuario: ver de un vistazo si el reparto
   // arma exactamente el monto de la solicitud, no solo la frase de cobertura.
+  // Mismo fix 2026-12-02 que diferenciaMatch(): contra montoBancario(), no monto total.
   splitDiferencia(): number {
     if (!this.authTarget) return 0;
-    return this.montoDepositadoAsignado() - this.authTarget.monto;
+    return this.montoDepositadoAsignado() - this.montoBancario(this.authTarget);
   }
 
   // Diferencia vigente sin importar en qué stage estemos — 0 cuando no aplica
@@ -1444,11 +1451,15 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
     return 0;
   }
 
+  // 2026-12-02 (pedido explícito del usuario, tras probar en producción): "Sobran $X"/
+  // "Faltan $X" no decía de qué lado estaba la diferencia (¿el depósito es mayor, o las
+  // CxC suman más?) — la frase ahora ancla "el depósito" como sujeto explícito, sin
+  // depender de que el usuario infiera la dirección de la palabra sola.
   diferenciaActualLabel(): string | null {
     const dif = this.diferenciaActual();
     if (!dif) return null;
-    const texto = dif > 0 ? 'Sobran' : 'Faltan';
-    return `${texto} ${this.formatMoney(Math.abs(dif))}`;
+    const texto = dif > 0 ? 'de más' : 'de menos';
+    return `El depósito trae ${this.formatMoney(Math.abs(dif))} ${texto} que las CxC`;
   }
 
   private runAutoSearch(): void {
@@ -1467,7 +1478,11 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
       // bank.service.js resolveCategoriaEffects), no significa que ya tenga una CxC vinculada.
       // 'otros' se deja afuera a propósito: ese overlay marca un depósito que NUNCA
       // corresponderá a una CxC (nómina, traspaso interno, etc.).
-      status:      'no_identificado,reclasificado',
+      // 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): un depósito recién importado
+      // puede tardar hasta DIAS_GRACIA_NUEVO días en reclasificarse solo — sin incluirlo acá,
+      // quedaría invisible para el match automático durante ese tiempo, justo cuando más
+      // urge encontrarlo.
+      status:      'nuevo,no_identificado,reclasificado',
       limit:       100,
     }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (res) => {
@@ -1519,8 +1534,9 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
       fechaFin:    this.manualFechaHasta || undefined,
       search:      this.manualSearchTerm || undefined,
       // Mismo fix que runAutoSearch() — 'reclasificado' ("Por conciliar") sigue sin CxC
-      // vinculada, no debe excluirse de la búsqueda manual tampoco.
-      status:      'no_identificado,reclasificado',
+      // vinculada, no debe excluirse de la búsqueda manual tampoco. 'nuevo' (2026-12-01,
+      // Conciliación Bancaria fase 1): mismo motivo que runAutoSearch(), ver ahí.
+      status:      'nuevo,no_identificado,reclasificado',
       // Bug real 2026-07-31: con 2 decimales tipeados la tolerancia por default es ±0.005
       // (prácticamente exacta al centavo) — el usuario pidió explícitamente un margen de
       // centavos reales para este buscador. 'amplia' usa el mismo criterio ya establecido
@@ -1826,10 +1842,9 @@ export class CollectionRequestComponent implements OnInit, OnDestroy {
       detail = 'El monto coincide con la cuenta por cobrar.';
     } else if (diff > 0) {
       // Kore genera automáticamente un anticipo por el excedente (proceso async,
-      // ver AnticipoGenerado/webhook 'collection-request:anticipo-generado') — se
-      // avisa acá para que el usuario lo espere, no para bloquear la relación.
-      detail = `El movimiento es mayor que la cuenta por cobrar por ${this.formatMoney(Math.abs(diff))}. ` +
-        `Se generará un anticipo por ${this.formatMoney(Math.abs(diff))}.`;
+      // ver AnticipoGenerado/webhook 'collection-request:anticipo-generado') — ya no
+      // se avisa acá (2026-12-02, pedido explícito del usuario: "ya no lo requerimos").
+      detail = `El movimiento es mayor que la cuenta por cobrar por ${this.formatMoney(Math.abs(diff))}.`;
     } else {
       detail = `El movimiento es menor que la cuenta por cobrar por ${this.formatMoney(Math.abs(diff))}. Se registrará como pago parcial.`;
     }

@@ -9,7 +9,8 @@ import { ToastService } from '../../../../core/services/toast.service';
 import {
   BankLedgerBacklog, BankLedgerDiaItem, BankLedgerDiario, BankLedgerMensual,
   BankLedgerMesItem, BankAntiguedadDepositos, BankAntiguedadPorAnio, BankAntiguedadMes,
-  BankAntiguedadRango, BankAntiguedadPorDiaMesActual, CorteDescarga,
+  BankAntiguedadRango, BankAntiguedadPorDiaMesActual, BankTiempoIdentificacion,
+  BankTiempoIdentificacionPeriodo, BankTiempoIdentificacionCobranzaPeriodo, CorteDescarga,
 } from '../../../../core/models/bank.model';
 
 // Registrado una sola vez a nivel módulo — `provideCharts(withDefaultRegisterables())` en
@@ -52,7 +53,6 @@ export class BankCortePanelComponent implements OnDestroy {
   ledgerMensual: BankLedgerMensual | null = null;
   ledgerMensualLoading = false;
   ledgerMensualError   = false;
-  ledgerMensualMesOrigen = '';
 
   // Ancla fija del ledger mensual (2026-11-06, verificada 2 veces contra una copia real de la
   // base de producción — primer intento con `primeraIdentificacionAt` dio agosto, FALSO: ese
@@ -162,6 +162,13 @@ export class BankCortePanelComponent implements OnDestroy {
     return { pct: Math.abs(pct), bajo: hoy.total.saldo < ayer.total.saldo };
   }
 
+  /** `tiempoIdentificacion` listo para pintar en el hero — `null` mientras carga, si falló, o si
+   *  `count` es 0 (sin depósitos identificados todavía): mismo criterio tolerante a datos
+   *  faltantes que el resto del encabezado (ver hoyLedger/deltaVsAyer). */
+  get tiempoIdentificacionVisible(): BankTiempoIdentificacion | null {
+    return this.tiempoIdentificacion && this.tiempoIdentificacion.count > 0 ? this.tiempoIdentificacion : null;
+  }
+
   // Toggle Mensual/Diario/Antigüedad (2026-10-30, cuarta vuelta — mockup de referencia con 2
   // dashboards separados, "Corte mensual" y "Día actual"; 2026-11-06: se agrega "Antigüedad",
   // ver comentario de `antiguedad` más abajo). Default 'mensual': es el que ya tenía más
@@ -171,6 +178,31 @@ export class BankCortePanelComponent implements OnDestroy {
 
   cambiarVista(vista: 'mensual' | 'diario' | 'antiguedad'): void {
     this.vistaActiva = vista;
+    this._cargarVistaActiva();
+  }
+
+  /** Colapsar/expandir cada chart o tabla de "Montos"/"Número de depósitos"/"Resultados por X"
+   *  (2026-11-24, pedido explícito del usuario tras ver el mockup de Artifact: "poder centrarse
+   *  en la gráfica o la tabla que le interese"). Un solo `Set` en vez de 8 booleans sueltos — las
+   *  claves válidas son 'mensual-chart-montos'/'mensual-chart-movs'/'mensual-tabla',
+   *  'diario-chart-montos'/'diario-chart-movs'/'diario-tabla' y
+   *  'antiguedad-serie-chart-montos'/'antiguedad-serie-chart-movs'. Todo abierto por default
+   *  (Set vacío) — el `Set` solo guarda lo que el usuario colapsó.
+   *
+   *  IMPORTANTE: el contenido que colapsa alrededor de un `<canvas baseChart>` se oculta con
+   *  `[style.display]`, NUNCA con `*ngIf` — los canvases de chart.js son ViewChild referenciados
+   *  por `resetZoom()` (ver más abajo); sacarlos del DOM los destruye junto con la instancia de
+   *  Chart.js montada en ellos. Las tablas ("Resultados por X") no tienen canvas ni ViewChild, sí
+   *  usan `*ngIf` sin problema. */
+  private panelesColapsados = new Set<string>();
+
+  estaAbierto(key: string): boolean {
+    return !this.panelesColapsados.has(key);
+  }
+
+  togglePanel(key: string): void {
+    if (this.panelesColapsados.has(key)) this.panelesColapsados.delete(key);
+    else this.panelesColapsados.add(key);
   }
 
   // Antigüedad del backlog "completamente vacío" (2026-11-06, pedido explícito del usuario tras
@@ -284,6 +316,11 @@ export class BankCortePanelComponent implements OnDestroy {
   descargasCorteLoading = false;
   descargasCorteError   = false;
   descargandoHistoricoId: string | null = null;
+  // Drill-down de exportación "Identificados" (2026-12-01) — clave `` `${granularidad}:${periodo}` ``
+  // para que Mensual y Diario (o 2 filas distintas) no se pisen si el usuario hace clic rápido
+  // en más de una fila a la vez. Mismo criterio que descargandoHistoricoId: indicador propio
+  // por fila, no el flag `descargando` compartido del botón "Exportar" general.
+  exportandoDetalleClave: string | null = null;
 
   // Ledger DIARIO del backlog (2026-10-30) — alimenta la vista "Diario" (charts/resultado/tabla)
   // y `hoyLedger` (encabezado único). `cargarLedgerDiario()` siempre pide una cantidad fija de
@@ -291,6 +328,95 @@ export class BankCortePanelComponent implements OnDestroy {
   ledgerDiario: BankLedgerDiario | null = null;
   ledgerDiarioLoading = false;
   ledgerDiarioError   = false;
+
+  // Mediana/percentil 90 del tiempo de identificación (2026-11-24, hero "Saldo por identificar
+  // al..." — visible sin importar el tab activo, se carga UNA sola vez en load()). REESCOPEADO
+  // 2026-11-25: ya NO es sobre todos los identificados — es solo sobre depósitos con código de
+  // cliente detectado (ver bank-indicadores.service.js#getTiempoIdentificacionGlobal); el
+  // frontend no necesitó ningún cambio para esto, la firma de respuesta es la misma.
+  tiempoIdentificacion: BankTiempoIdentificacion | null = null;
+  tiempoIdentificacionLoading = false;
+  tiempoIdentificacionError   = false;
+
+  // Modal de Mediana/Percentil 90 (2026-11-25, pedido explícito del usuario: al click en
+  // cualquiera de los 2 KPI de arriba, abrir un modal con la serie mensual/semanal + metodología
+  // — un solo modal parametrizado por métrica en vez de duplicar el HTML/CSS 2 veces, ambos
+  // muestran el mismo chart (mediana Y p90 juntas), la métrica clickeada solo cambia el título y
+  // el texto de metodología). `null` = cerrado.
+  tiempoIdentificacionModalMetrica: 'mediana' | 'p90' | null = null;
+  tiempoIdentificacionPeriodoGranularidad: 'mensual' | 'semanal' = 'mensual';
+
+  // Escenario dentro del modal (2026-11-25, retroalimentación de usuarios reales: pidieron el
+  // mismo cálculo en 2 escenarios distintos, no solo sobre depósitos con código de cliente
+  // detectado). 'codigo' = comportamiento de siempre (el que ya estaba en pantalla). 'cobranza' =
+  // reusa el cálculo del dashboard de Cobranza (createdAt -> primeraIdentificacionAt, TODOS los
+  // depósitos identificados, sin importar código) — ver bank-indicadores.service.js#
+  // getIndicadoresIdentificacion / getTiempoIdentificacionCobranzaGlobal. Default 'codigo' cada
+  // vez que se abre el modal, para no sorprender a quien ya conocía el comportamiento anterior.
+  tiempoIdentificacionEscenario: 'codigo' | 'cobranza' = 'codigo';
+  tiempoIdentificacionPeriodo: BankTiempoIdentificacionPeriodo[] | BankTiempoIdentificacionCobranzaPeriodo[] | null = null;
+  tiempoIdentificacionPeriodoLoading = false;
+  tiempoIdentificacionPeriodoError   = false;
+  tiempoIdentificacionPeriodoChartData: any = { labels: [], datasets: [] };
+  tiempoIdentificacionPeriodoChartOptions: any = this.buildMensualChartOptionsBasico();
+
+  abrirModalTiempoIdentificacion(metrica: 'mediana' | 'p90'): void {
+    this.tiempoIdentificacionModalMetrica = metrica;
+    this.tiempoIdentificacionEscenario = 'codigo';
+    this.cargarTiempoIdentificacionPeriodo();
+  }
+
+  cerrarModalTiempoIdentificacion(): void {
+    this.tiempoIdentificacionModalMetrica = null;
+  }
+
+  cambiarEscenarioTiempoIdentificacion(escenario: 'codigo' | 'cobranza'): void {
+    if (this.tiempoIdentificacionEscenario === escenario) return;
+    this.tiempoIdentificacionEscenario = escenario;
+    this.cargarTiempoIdentificacionPeriodo();
+  }
+
+  cambiarGranularidadTiempoIdentificacion(granularidad: 'mensual' | 'semanal'): void {
+    if (this.tiempoIdentificacionPeriodoGranularidad === granularidad) return;
+    this.tiempoIdentificacionPeriodoGranularidad = granularidad;
+    this.cargarTiempoIdentificacionPeriodo();
+  }
+
+  /** Pide la serie del escenario activo (`tiempoIdentificacionEscenario`) — mismo chart/campos
+   *  (medianaHoras/p90Horas/periodo/count) para los 2 escenarios, así que reusa un solo builder
+   *  de chart (`buildTiempoIdentificacionPeriodoChart`) sin duplicar nada por escenario. */
+  private cargarTiempoIdentificacionPeriodo(): void {
+    this.tiempoIdentificacionPeriodoLoading = true;
+    this.tiempoIdentificacionPeriodoError   = false;
+    const peticion$ = this.tiempoIdentificacionEscenario === 'cobranza'
+      ? this.bankService.tiempoIdentificacionCobranzaPorPeriodo(this.banco, this.tiempoIdentificacionPeriodoGranularidad)
+      : this.bankService.tiempoIdentificacionPorPeriodo(this.banco, this.tiempoIdentificacionPeriodoGranularidad);
+    peticion$.pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => {
+        this.tiempoIdentificacionPeriodo = res;
+        this.tiempoIdentificacionPeriodoLoading = false;
+        this.buildTiempoIdentificacionPeriodoChart(res);
+      },
+      error: () => {
+        this.tiempoIdentificacionPeriodoLoading = false;
+        this.tiempoIdentificacionPeriodoError   = true;
+      },
+    });
+  }
+
+  /** Mismas 2 series (mediana/p90) en los 2 modales — la métrica clickeada no recorta el chart,
+   *  solo cambia título/texto alrededor (ver tiempoIdentificacionModalMetrica). Línea, no barra
+   *  apilada (a diferencia del resto de este panel): acá se lee como tendencia a lo largo del
+   *  tiempo, no como composición de un total. */
+  private buildTiempoIdentificacionPeriodoChart(serie: BankTiempoIdentificacionPeriodo[] | BankTiempoIdentificacionCobranzaPeriodo[]): void {
+    this.tiempoIdentificacionPeriodoChartData = {
+      labels: serie.map(s => s.periodo),
+      datasets: [
+        { type: 'line', label: 'Mediana (horas hábiles)', data: serie.map(s => s.medianaHoras), borderColor: '#2a78d6', backgroundColor: '#2a78d6', tension: 0.2, fill: false },
+        { type: 'line', label: 'Percentil 90 (horas hábiles)', data: serie.map(s => s.p90Horas), borderColor: '#d9730d', backgroundColor: '#d9730d', tension: 0.2, fill: false },
+      ],
+    };
+  }
 
   // Opciones compartidas de los charts del dashboard "Corte mensual" (2026-10-30, tercera
   // vuelta — mockup de referencia que el usuario aprobó): sin datalabels por barra (el detalle
@@ -396,46 +522,74 @@ export class BankCortePanelComponent implements OnDestroy {
   private antiguedadAnioCargado = false;
   private antiguedadPorDiaCargado = false;
   private descargasCorteCargado = false;
+  private tiempoIdentificacionCargado = false;
 
   /** Dispara el fetch — llamado por el carousel (padre) al activar/recargar este slide.
    *  `descargasCorte` (historial) ya NO se carga acá (2026-11-06, segunda ronda) — vive en un
    *  modal cerrado por default, se pide recién al abrirlo (ver abrirHistorialDescargas()); si
    *  cambia el banco mientras el modal está abierto, se refresca igual. */
+  /** 2026-12-01 (pedido explícito del usuario, panel tardaba en mostrar las gráficas): antes
+   *  `load()` pedía las 3 vistas (Mensual/Diario/Antigüedad) de una, sin importar cuál se
+   *  estuviera viendo. `ledgerDiario`/`tiempoIdentificacion` siguen EAGER siempre a propósito —
+   *  alimentan el encabezado "hero" (`hoyLedger`/`deltaVsAyer`/`tiempoIdentificacionVisible`,
+   *  más los botones Exportar/Ver historial, todos dentro de `.corte-resumen-card`), que es
+   *  visible en las 3 vistas, no solo en Diario (primer intento de este cambio diefirió
+   *  `ledgerDiario` también y rompía el encabezado en Mensual/Antigüedad — corregido). Lo único
+   *  que de verdad se difiere es Antigüedad (3 consultas propias, solo relevantes en esa tab) —
+   *  Mensual arranca igual de inmediato porque ES la tab por default (`vistaActiva`), así que
+   *  diferirla no cambia nada en la práctica, pero queda escrito igual para si el default cambia
+   *  algún día. Antigüedad se carga lazy recién al entrar a esa tab (`cambiarVista()`), mismo
+   *  criterio que ya usaban `abrirHistorialDescargas()`/`cambiarAntiguedadCortePor()`. */
   load(banco?: string | null): void {
     const bancoCambio = banco !== undefined && banco !== this.banco;
     if (banco !== undefined) this.banco = banco;
-    if (!this.ledgerMensualCargado || bancoCambio) {
-      this.ledgerMensualCargado = true;
-      this.cargarLedgerMensual();
+    if (bancoCambio) {
+      this.ledgerMensualCargado   = false;
+      this.antiguedadCargado      = false;
+      this.antiguedadAnioCargado  = false;
+      this.antiguedadPorDiaCargado = false;
     }
     if (!this.ledgerDiarioCargado || bancoCambio) {
       this.ledgerDiarioCargado = true;
       this.cargarLedgerDiario();
     }
-    if (bancoCambio) {
-      this.antiguedadCargado = false;
-      this.antiguedadAnioCargado = false;
-      this.antiguedadPorDiaCargado = false;
+    if (!this.tiempoIdentificacionCargado || bancoCambio) {
+      this.tiempoIdentificacionCargado = true;
+      this.cargarTiempoIdentificacion();
     }
-    if (this.antiguedadCortePor === 'dia') {
-      if (!this.antiguedadCargado || bancoCambio) {
-        this.antiguedadCargado = true;
-        this.cargarAntiguedad();
-      }
-    } else if (!this.antiguedadAnioCargado || bancoCambio) {
-      this.antiguedadAnioCargado = true;
-      this.cargarAntiguedadPorAnio();
-    }
-    if (!this.antiguedadPorDiaCargado || bancoCambio) {
-      this.antiguedadPorDiaCargado = true;
-      this.cargarAntiguedadPorDia();
-    }
+    this._cargarVistaActiva();
     if (bancoCambio) {
       this.descargasCorteCargado = false;
       if (this.descargasModalAbierto) {
         this.descargasCorteCargado = true;
         this.cargarDescargasCorte();
       }
+    }
+  }
+
+  /** Carga (si todavía no está cargada) lo propio de Mensual/Antigüedad según la vista activa —
+   *  Diario no necesita nada acá, ya se carga eager en `load()` (ver su comentario). */
+  private _cargarVistaActiva(): void {
+    if (this.vistaActiva === 'mensual') {
+      if (!this.ledgerMensualCargado) {
+        this.ledgerMensualCargado = true;
+        this.cargarLedgerMensual();
+      }
+      return;
+    }
+    if (this.vistaActiva !== 'antiguedad') return;
+    if (this.antiguedadCortePor === 'dia') {
+      if (!this.antiguedadCargado) {
+        this.antiguedadCargado = true;
+        this.cargarAntiguedad();
+      }
+    } else if (!this.antiguedadAnioCargado) {
+      this.antiguedadAnioCargado = true;
+      this.cargarAntiguedadPorAnio();
+    }
+    if (!this.antiguedadPorDiaCargado) {
+      this.antiguedadPorDiaCargado = true;
+      this.cargarAntiguedadPorDia();
     }
   }
 
@@ -478,18 +632,11 @@ export class BankCortePanelComponent implements OnDestroy {
     this.cargarAntiguedadPorAnio();
   }
 
-  /** Cambio del filtro "mes de origen" del ledger mensual (input nativo `type="month"`, mismo
-   *  contrato que el del ledger diario). */
-  onMesOrigenLedgerMensual(mesOrigen: string): void {
-    this.ledgerMensualMesOrigen = mesOrigen;
-    this.cargarLedgerMensual();
-  }
-
   private cargarLedgerMensual(): void {
     this.ledgerMensualLoading = true;
     this.ledgerMensualError   = false;
     this.bankService.ledgerMensual(
-      this.banco, this.ledgerMensualMesOrigen || null, this.LEDGER_MENSUAL_DESDE, null,
+      this.banco, null, this.LEDGER_MENSUAL_DESDE, null,
     ).pipe(takeUntil(this.destroy$)).subscribe({
       next: (res) => {
         this.ledgerMensual       = res;
@@ -517,6 +664,24 @@ export class BankCortePanelComponent implements OnDestroy {
         error: () => {
           this.ledgerDiarioLoading = false;
           this.ledgerDiarioError   = true;
+        },
+      });
+  }
+
+  /** Mediana/percentil 90 del tiempo de identificación (2026-11-24) — una sola carga, no depende
+   *  de ningún tab ni mes/día seleccionado. Ver tiempoIdentificacion arriba. */
+  private cargarTiempoIdentificacion(): void {
+    this.tiempoIdentificacionLoading = true;
+    this.tiempoIdentificacionError   = false;
+    this.bankService.tiempoIdentificacion(this.banco)
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: (res) => {
+          this.tiempoIdentificacion       = res;
+          this.tiempoIdentificacionLoading = false;
+        },
+        error: () => {
+          this.tiempoIdentificacionLoading = false;
+          this.tiempoIdentificacionError   = true;
         },
       });
   }
@@ -646,6 +811,32 @@ export class BankCortePanelComponent implements OnDestroy {
         error: () => {
           this.descargandoHistoricoId = null;
           this.toast.error('No se pudo recuperar el archivo de esa descarga.');
+        },
+      });
+  }
+
+  /** Drill-down de exportación "Identificados" (2026-12-01, pedido explícito del usuario):
+   *  descarga el detalle exacto de movimientos detrás de la celda de UNA fila puntual de
+   *  Mensual/Diario (pasada o en curso). Mismo patrón que descargarHistorico(): indicador propio
+   *  por fila, nunca el flag `descargando` compartido. */
+  exportarIdentificadosDetalle(periodo: string, granularidad: 'diario' | 'mensual'): void {
+    const clave = `${granularidad}:${periodo}`;
+    if (this.exportandoDetalleClave) return;
+    this.exportandoDetalleClave = clave;
+    this.bankService.descargarIdentificadosDetalle({ banco: this.banco, granularidad, periodo })
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const a   = document.createElement('a');
+          a.href     = url;
+          a.download = `Identificados-${granularidad}-${periodo}.xlsx`;
+          a.click();
+          URL.revokeObjectURL(url);
+          this.exportandoDetalleClave = null;
+        },
+        error: () => {
+          this.exportandoDetalleClave = null;
+          this.toast.error('No se pudo generar el detalle de identificados.');
         },
       });
   }

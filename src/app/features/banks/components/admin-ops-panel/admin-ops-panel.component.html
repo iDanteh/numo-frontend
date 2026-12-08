@@ -164,6 +164,22 @@
         {{ resetRecomputePuntualLoading ? 'Liberando…' : 'Reset-recompute puntual (por folio)' }}
       </button>
 
+      <!-- Backfill de desglosePorFormaPago — reconstruye la bitácora por forma de pago de UN
+           movimiento puntual (por folio) para links de selección manual creados antes del fix
+           que la completa desde el frontend (caso real: folio 062121). Reconsulta Kore,
+           nunca pisa un desglose ya existente. -->
+      <button class="admin-menu-item"
+              (click)="runBackfillDesglosePorFolio(); adminDropdownOpen=false"
+              [disabled]="backfillDesgloseLoading"
+              title="Reconstruye desglosePorFormaPago reconsultando Kore, para links de selección manual que quedaron con la bitácora por forma de pago vacía (builds antiguos del frontend). No desvincula ni re-vincula nada.">
+        <div *ngIf="backfillDesgloseLoading" class="spinner spinner-sm"></div>
+        <svg *ngIf="!backfillDesgloseLoading" width="14" height="14" viewBox="0 0 20 20" fill="none"
+             stroke="currentColor" stroke-width="2.2">
+          <path d="M4 6h12M4 10h12"/><circle cx="4" cy="14" r="1.3" fill="currentColor" stroke="none"/><path d="M8 14h8"/>
+        </svg>
+        {{ backfillDesgloseLoading ? 'Backfillando…' : 'Backfillear desglose por forma de pago (por folio)' }}
+      </button>
+
       <!-- Desvincular CxC canceladas/devueltas — siempre arranca en modo simulación
            (dryRun:true); el botón de ejecutar de verdad vive en el panel de resultado
            de abajo, no acá, para no poder disparar la mutación real de un solo clic. -->
@@ -187,6 +203,19 @@
           <circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/>
         </svg>
         {{ mostrarHistorialSync ? 'Ocultar historial' : 'Historial ERP-Kore' }}
+      </button>
+
+      <!-- Última corrida de "Recuperar folio fiscal" (2026-12-07) — solo lectura: muestra
+           la corrida diaria automática (erpSyncCron.js, 7am) sin depender de SYNC_JOBS/TTL
+           (ver ErpFolioFiscalUltimaCorrida.model.js). No dispara ninguna corrida nueva. -->
+      <button class="admin-menu-item"
+              (click)="toggleUltimaCorridaFolioFiscal(); adminDropdownOpen=false"
+              title="Resumen de la última corrida (manual o automática) del cron diario que recupera folioFiscal de CxC vinculadas — hora, recuperados/errores de esa corrida y el total de CxC pendientes de timbrar EN VIVO.">
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M4 10a6 6 0 0 1 10.5-4M16 10a6 6 0 0 1-10.5 4"/>
+          <path d="M14 3v3h-3M6 17v-3h3"/>
+        </svg>
+        {{ mostrarUltimaCorridaFolioFiscal ? 'Ocultar folio fiscal' : 'Última corrida: folio fiscal' }}
       </button>
 
       <!-- Revertir ERP -->
@@ -274,6 +303,50 @@
         </svg>
         {{ procesandoFormasPagoCxc ? 'Procesando…' : 'Formas de Pago CxC' }}
       </label>
+
+      <div class="admin-menu-divider"></div>
+
+      <!-- Códigos de cliente (indicador de Cortes) — importación periódica acumulativa del
+           catálogo del ERP (Clientes-ids.xlsx) + descarga del reporte de matches. -->
+      <label class="admin-menu-item admin-menu-item--teal"
+             [class.is-loading]="importandoClientesCodigo"
+             title="Cargar Clientes-ids.xlsx (catálogo de códigos de cliente del ERP) — importación acumulativa, no borra códigos de corridas anteriores">
+        <input type="file" accept=".xlsx,.xls" style="display:none"
+               (change)="onClientesCodigoFileSelected($event)" [disabled]="importandoClientesCodigo">
+        <div *ngIf="importandoClientesCodigo" class="spinner spinner-sm"></div>
+        <svg *ngIf="!importandoClientesCodigo" width="14" height="14" viewBox="0 0 20 20" fill="none"
+             stroke="currentColor" stroke-width="2.2">
+          <path d="M4 4h12v3H4zM4 10h8M4 14h6"/><path d="M13 14l2 2 4-4"/>
+        </svg>
+        {{ importandoClientesCodigo ? 'Procesando…' : 'Códigos de cliente' }}
+      </label>
+
+      <button class="admin-menu-item"
+              (click)="descargarReporteClientesCodigo(); adminDropdownOpen=false"
+              [disabled]="descargandoReporteClientesCodigo"
+              title="Descarga el indicador de depósitos identificados por número de cliente, clasificado por confianza (alta/media/baja)">
+        <div *ngIf="descargandoReporteClientesCodigo" class="spinner spinner-sm"></div>
+        <svg *ngIf="!descargandoReporteClientesCodigo" width="14" height="14" viewBox="0 0 20 20" fill="none"
+             stroke="currentColor" stroke-width="2.2">
+          <path d="M10 3v10M6 9l4 4 4-4"/><path d="M4 15v2a2 2 0 002 2h8a2 2 0 002-2v-2"/>
+        </svg>
+        {{ descargandoReporteClientesCodigo ? 'Generando…' : 'Reporte de matches' }}
+      </button>
+
+      <!-- Resultado de importar el catálogo -->
+      <div *ngIf="importarClientesCodigoResult as icr" class="erp-result-panel">
+        <div class="erp-result-summary">
+          <strong>Catálogo de códigos de cliente</strong>
+          — {{ icr.importados }} fila(s): {{ icr.creados }} nuevas, {{ icr.actualizados }} actualizadas.
+        </div>
+        <button class="erp-result-close" (click)="importarClientesCodigoResult = null" title="Cerrar">×</button>
+      </div>
+
+      <!-- Error al importar el catálogo -->
+      <div *ngIf="importarClientesCodigoError" class="erp-result-panel erp-result-panel--error">
+        <span>{{ importarClientesCodigoError }}</span>
+        <button class="erp-result-close" (click)="importarClientesCodigoError = null" title="Cerrar">×</button>
+      </div>
 
       </ng-container>
       <ng-container *ngIf="adminActiveTab === 'conciliacion'">
@@ -502,6 +575,27 @@
     <button class="erp-result-close" (click)="resetRecomputePuntualError = null" title="Cerrar">×</button>
   </div>
 
+  <!-- Resultado del backfill de desglosePorFormaPago (por folio) -->
+  <div *ngIf="backfillDesgloseResult as bd" class="erp-result-panel">
+    <div class="erp-result-summary">
+      <strong>Backfill desglosePorFormaPago</strong>
+      — folio {{ bd.folio }}: {{ bd.actualizados }} link(s) actualizado(s).
+      <span *ngIf="bd.actualizados === 0">(sin cambios — ningún link calificaba: ya tenía desglose, no tiene selección manual guardada, o Kore no devolvió datos)</span>
+    </div>
+    <ul *ngIf="bd.detalle.length">
+      <li *ngFor="let d of bd.detalle">
+        {{ d.erpId }} — {{ d.resultado }}<span *ngIf="d.entradas != null"> ({{ d.entradas }} entrada(s))</span>
+      </li>
+    </ul>
+    <button class="erp-result-close" (click)="backfillDesgloseResult = null" title="Cerrar">×</button>
+  </div>
+
+  <!-- Error del backfill de desglosePorFormaPago -->
+  <div *ngIf="backfillDesgloseError" class="erp-result-panel erp-result-panel--error">
+    <span>{{ backfillDesgloseError }}</span>
+    <button class="erp-result-close" (click)="backfillDesgloseError = null" title="Cerrar">×</button>
+  </div>
+
   <!-- Resultado de desvincular CxC canceladas/devueltas — el botón "Ejecutar de
        verdad" solo aparece tras una simulación con resultados, y vuelve a pedir
        confirmación nativa (runDesvincularCancelaciones ya la maneja). -->
@@ -717,6 +811,55 @@
           {{ revirtiendoJobId === job.jobId ? 'Revirtiendo…' : 'Revertir' }}
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Última corrida de "Recuperar folio fiscal" — solo lectura, conteo de pendientes
+       siempre EN VIVO (no el congelado de la corrida, pedido explícito del usuario). -->
+  <div *ngIf="mostrarUltimaCorridaFolioFiscal" class="erp-history-panel">
+    <div class="erp-history-header">
+      <strong>Recuperar folio fiscal — última corrida</strong>
+      <button class="erp-result-close" (click)="mostrarUltimaCorridaFolioFiscal = false" title="Cerrar">×</button>
+    </div>
+
+    <div *ngIf="cargandoUltimaCorridaFolioFiscal" class="erp-history-empty">Cargando…</div>
+
+    <ng-container *ngIf="!cargandoUltimaCorridaFolioFiscal && ultimaCorridaFolioFiscal as uc">
+      <div *ngIf="!uc.status" class="erp-history-empty">
+        El cron todavía no corrió en este ambiente (corre diario a las 7:00 AM).
+      </div>
+
+      <div *ngIf="uc.status" class="erp-history-row">
+        <div class="erp-history-info">
+          <span class="erp-history-fecha-row">
+            <span class="erp-history-fecha">{{ uc.horaInicio | date:'dd/MM/yyyy HH:mm' }}</span>
+          </span>
+          <span class="erp-history-estado" [ngSwitch]="uc.status">
+            <ng-container *ngSwitchCase="'done'">
+              {{ uc.total }} mov.: {{ uc.actualizados }} recuperados, {{ uc.errores }} errores
+            </ng-container>
+            <ng-container *ngSwitchCase="'stopped'">
+              detenida — {{ uc.actualizados }} recuperados, {{ uc.errores }} errores
+            </ng-container>
+            <ng-container *ngSwitchCase="'error'">{{ uc.error }}</ng-container>
+          </span>
+          <span class="erp-history-estado">
+            <strong>{{ uc.pendientesEnVivo }}</strong> CxC pendientes de timbrar ahora mismo
+          </span>
+        </div>
+        <div class="erp-history-actions">
+          <button class="erp-result-btn" [disabled]="!uc.hasReporte || descargandoReporteFolioFiscal"
+                  (click)="descargarReporteFolioFiscal()"
+                  [title]="uc.hasReporte ? 'Descargar reporte de esta corrida' : 'Esta corrida no generó reporte (0 movimientos procesados)'">
+            {{ descargandoReporteFolioFiscal ? 'Generando…' : 'Reporte' }}
+          </button>
+        </div>
+      </div>
+    </ng-container>
+
+    <div *ngIf="ultimaCorridaFolioFiscalError" class="erp-result-panel erp-result-panel--error">
+      <span>{{ ultimaCorridaFolioFiscalError }}</span>
+      <button class="erp-result-close" (click)="ultimaCorridaFolioFiscalError = null" title="Cerrar">×</button>
     </div>
   </div>
 

@@ -16,7 +16,7 @@ import { SocketService } from '../../core/services/socket.service';
 type ViewMode  = 'cards' | 'detail';
 type SortDir   = 'asc' | 'desc';
 type SortField = 'fecha' | 'banco' | 'deposito' | 'retiro' | 'diferencia' | 'saldo-erp';
-type StatusKey = 'no_identificado' | 'identificado' | 'otros' | 'reclasificado';
+type StatusKey = 'nuevo' | 'no_identificado' | 'identificado' | 'otros' | 'reclasificado';
 
 @Component({
   standalone: false,
@@ -45,7 +45,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   dashboardYear:   number | null = null;
   dashboardMonth:  number | null = null;
   dashboardBanco:  string | null = null;   // también filtra filas de la tabla, no solo el KPI
-  filterCategoria: string | null = null;
   filterStatus:    StatusKey | '' = '';
   availableYears:  number[] = [];
 
@@ -69,11 +68,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   globalSearchActiveIdx = -1;
   private globalSearch$ = new Subject<string>();
 
-  /** Sólo se muestran las primeras `CATEGORIAS_VISIBLES` en la fila; el resto vive en el popover "+N más". */
-  readonly CATEGORIAS_VISIBLES = 6;
-  categoriasPopoverBanco: string | null = null;
-  categoriasPopoverPos:  { bottom: number; right: number } | null = null;
-
   readonly MESES = [
     { value: 1,  label: 'Enero' },   { value: 2,  label: 'Febrero' },
     { value: 3,  label: 'Marzo' },   { value: 4,  label: 'Abril' },
@@ -88,6 +82,9 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     { value: 'otros',           label: 'Otros' },
     { value: 'reclasificado',   label: 'Por conciliar' },
     { value: 'no_identificado', label: 'No identificado' },
+    // 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): default real de un movimiento
+    // recién importado, hasta que el cron lo reclasifique — ver BankMovement.model.js.
+    { value: 'nuevo',           label: 'Nuevo' },
   ];
 
   /** "Otros" solo es seleccionable/visible para banks:config, igual que en el resto de la vista. */
@@ -106,26 +103,10 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     return Array.from(new Set(this.bankCards.map(c => c.banco))).sort();
   }
 
-  /** Unión de categorías (porCategoria) de los bancos cargados; si hay un banco activo, solo las suyas. */
-  get categoriasDisponibles(): { categoria: string; count: number }[] {
-    const source = this.dashboardBanco
-      ? this.bankCards.filter(c => c.banco === this.dashboardBanco)
-      : this.bankCards;
-    const totals = new Map<string, number>();
-    for (const c of source) {
-      for (const pc of c.porCategoria) {
-        totals.set(pc.categoria, (totals.get(pc.categoria) ?? 0) + pc.count);
-      }
-    }
-    return Array.from(totals, ([categoria, count]) => ({ categoria, count }))
-      .sort((a, b) => b.count - a.count);
-  }
-
   /** Tarjetas tras aplicar los filtros combinables (AND) — de aquí parte la TABLA de bancos. */
   get filteredBankCards(): BankCard[] {
     return this.bankCards.filter(c => {
       if (this.dashboardBanco && c.banco !== this.dashboardBanco) return false;
-      if (this.filterCategoria && !c.porCategoria.some(pc => pc.categoria === this.filterCategoria)) return false;
       if (this.filterStatus && (c.porStatus[this.filterStatus] ?? 0) <= 0) return false;
       return true;
     });
@@ -139,28 +120,20 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   get bankCardsForKpi(): BankCard[] {
     return this.bankCards.filter(c => {
       if (this.dashboardBanco && c.banco !== this.dashboardBanco) return false;
-      if (this.filterCategoria && !c.porCategoria.some(pc => pc.categoria === this.filterCategoria)) return false;
       return true;
     });
   }
 
-  // Bug real 2026-07-31: filterCategoria solo decidía qué bancos se listan (filteredBankCards),
-  // pero los KPIs seguían sumando el banco COMPLETO — filtrar por "Depósito en efectivo" no
-  // cambiaba los montos mostrados, aunque el banco tuviera 200 movimientos de otras categorías.
-  // Este helper es el único lugar que decide de dónde sale el desglose de un banco: si hay
-  // categoría activa, usa la entrada escalada de porCategoria (backend ahora la trae con el
-  // mismo desglose que el banco completo — ver bank.service.js#getCards); si no, el banco entero
-  // (comportamiento de siempre). Se usa en TODOS los lugares que antes leían
-  // card.porStatus/saldoPendiente/etc. directo, para que dashboard y tabla nunca se desincronicen.
+  // 2026-12-02: cardStats() escalaba el desglose a la categoría activa (filterCategoria) cuando
+  // había una — el filtro de categoría y "porCategoria" se eliminaron (columna "Categoría"/motor
+  // de reglas en desuso con Conciliación Bancaria), así que ahora siempre es el banco completo.
+  // Se deja como método (en vez de leer card.porStatus/etc. directo en cada call site) para no
+  // tocar los demás lugares que ya lo llaman así.
   cardStats(card: BankCard): {
     porStatus: BankCard['porStatus'];
     saldoPendiente: number; saldoIdentificado: number;
     saldoOtrosSolo: number; saldoReclasificado: number;
   } {
-    if (this.filterCategoria) {
-      const pc = card.porCategoria.find(c => c.categoria === this.filterCategoria);
-      if (pc) return pc;
-    }
     return {
       porStatus:          card.porStatus,
       saldoPendiente:     card.saldoPendiente,
@@ -286,7 +259,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   get activeFilterChips(): { key: string; label: string }[] {
     const chips: { key: string; label: string }[] = [];
     if (this.dashboardBanco)      chips.push({ key: 'banco',     label: `Banco: ${this.dashboardBanco}` });
-    if (this.filterCategoria)     chips.push({ key: 'categoria', label: `Categoría: ${this.filterCategoria}` });
     if (this.filterStatus)        chips.push({ key: 'status',    label: `Estatus: ${this.filterStatusLabel(this.filterStatus)}` });
     if (this.dashboardFechaInicio && this.dashboardFechaFin) {
       chips.push({
@@ -306,7 +278,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   removeFilterChip(key: string): void {
     switch (key) {
       case 'banco':     this.dashboardBanco  = null; break;
-      case 'categoria': this.filterCategoria = null; break;
       case 'status':    this.filterStatus    = '';   break;
       case 'year':      this.dashboardYear = null; this.dashboardMonth = null; this.loadCards(); break;
       case 'month':     this.dashboardMonth = null; this.loadCards(); break;
@@ -320,7 +291,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   resetCardsFilters(): void {
     this.dashboardBanco  = null;
-    this.filterCategoria = null;
     this.filterStatus    = '';
     const hadPeriod = this.dashboardYear != null || this.dashboardMonth != null
       || !!(this.dashboardFechaInicio || this.dashboardFechaFin);
@@ -871,11 +841,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
       next: (cards) => {
         this.bankCards    = cards;
         this.cardsLoading = false;
-        // Un filtro de categoría que ya no existe para el banco/periodo recién cargado
-        // dejaría la tabla vacía sin que el usuario entienda por qué.
-        if (this.filterCategoria && !this.categoriasDisponibles.some(c => c.categoria === this.filterCategoria)) {
-          this.filterCategoria = null;
-        }
       },
       error: () => { this.cardsLoading = false; },
     });
@@ -1039,12 +1004,9 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /** El filtro de banco es client-side (no recarga las tarjetas) — pero sí debe refrescar el
-   *  combo de años (acotarlo al banco) y puede invalidar la categoría activa. */
+   *  combo de años (acotarlo al banco). */
   onBancoFilterChange(): void {
     this.loadAvailableYears();
-    if (this.filterCategoria && !this.categoriasDisponibles.some(c => c.categoria === this.filterCategoria)) {
-      this.filterCategoria = null;
-    }
   }
 
   loadMovements(page = 1): void {
@@ -1552,7 +1514,7 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.openReportPanel({
       banco:     this.dashboardBanco,
-      categoria: this.filterCategoria,
+      categoria: null, // filtro de categoría eliminado del dashboard (2026-12-02)
       status:    this.filterStatus,
     });
     this.reportFechaInicio = fechaInicio;
@@ -1652,8 +1614,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     this.historialPos           = null;
     this.erpDetailMovId         = null;
     this.erpDetailPos           = null;
-    this.categoriasPopoverBanco = null;
-    this.categoriasPopoverPos   = null;
     this.closeInlineReclasify();
   }
 
@@ -1791,6 +1751,7 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusLabel(s: BankStatus | string): string {
     const m: Record<string, string> = {
+      nuevo:           'Nuevo',
       no_identificado: 'No identificado',
       identificado:    'Identificado',
       otros:           'Otros',
@@ -1801,6 +1762,7 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusClass(s: BankStatus | string): string {
     const m: Record<string, string> = {
+      nuevo:           'st-nuevo',
       no_identificado: 'st-pending',
       identificado:    'st-done',
       otros:           'st-other',
@@ -1812,38 +1774,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   catColor(cat: string | null): { bg: string; color: string } {
     if (!cat) return { bg: '#f1f5f9', color: '#94a3b8' };
     return this.categoriaColors[cat] ?? { bg: '#f1f5f9', color: '#475569' };
-  }
-
-  /** Categorías de la tarjeta a considerar para la fila — si hay un filtro de categoría
-   *  activo, solo la que coincide (el resto ya no aporta nada útil a la vista filtrada
-   *  y antes podía sacarla del recorte top-N, dejándola invisible del todo). */
-  private categoriasParaFila(card: BankCard): { categoria: string; count: number; monto: number }[] {
-    return this.filterCategoria
-      ? card.porCategoria.filter(pc => pc.categoria === this.filterCategoria)
-      : card.porCategoria;
-  }
-
-  /** Categorías a mostrar en la fila (top N) — nunca hace saltar de línea la franja de chips. */
-  categoriasVisibles(card: BankCard): { categoria: string; count: number; monto: number }[] {
-    return this.categoriasParaFila(card).slice(0, this.CATEGORIAS_VISIBLES);
-  }
-
-  /** Cuántas categorías quedan ocultas detrás del botón "+N más" (0 si no aplica). */
-  categoriasOcultas(card: BankCard): number {
-    return Math.max(0, this.categoriasParaFila(card).length - this.CATEGORIAS_VISIBLES);
-  }
-
-  /** Abre/cierra el popover con todas las categorías de un banco — mismo patrón que `toggleHistorial`. */
-  toggleCategoriasPopover(banco: string, event: Event): void {
-    event.stopPropagation();
-    if (this.categoriasPopoverBanco === banco) {
-      this.categoriasPopoverBanco = null;
-      this.categoriasPopoverPos   = null;
-    } else {
-      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      this.categoriasPopoverPos   = { bottom: window.innerHeight - rect.top + 6, right: window.innerWidth - rect.right };
-      this.categoriasPopoverBanco = banco;
-    }
   }
 
   // ── Paginación ──────────────────────────────────────────────────────────────

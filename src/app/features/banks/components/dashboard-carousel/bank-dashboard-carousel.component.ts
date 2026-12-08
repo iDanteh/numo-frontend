@@ -12,7 +12,7 @@ export type BankDashboardSlide = 'kpi' | 'indicadores' | 'cobranza' | 'cortes';
  * Shell de carousel de 2 slides para el dashboard de Bancos:
  *  - Slide 1 ("kpi"): contenido proyectado vía <ng-content> — el toolbar de filtros y la
  *    franja de tarjetas de estatus SIGUEN viviendo tal cual en banks.component.html/ts.
- *    Se decidió NO mover ese estado (dashboardBanco, filterCategoria, bankCards, etc.) a
+ *    Se decidió NO mover ese estado (dashboardBanco, filterStatus, bankCards, etc.) a
  *    este componente: se descubrió que `bankCards` también lo usan `activeCard` (getter
  *    de la vista detalle), `onBancoConfigSaved()` y `<app-report-panel [bankCards]>`, todos
  *    en banks.component.ts, fuera de la vista "cards" — mover ese estado a un componente

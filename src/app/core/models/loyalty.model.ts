@@ -8,7 +8,8 @@
 
 export type LoyaltyNivel = 'Bronce' | 'Plata' | 'Oro' | 'Azul';
 
-export type LoyaltyMovimientoTipo = 'ACUMULACION' | 'CANJE' | 'AJUSTE' | 'MIGRACION';
+// 'COMISION_EFECTIVO' (2026-12-03) — Pago de comisiones, ver loyalty-ledger.service.js.
+export type LoyaltyMovimientoTipo = 'ACUMULACION' | 'CANJE' | 'AJUSTE' | 'MIGRACION' | 'COMISION_EFECTIVO';
 
 export interface LoyaltyCard {
   // UUID (2026-10-29, pedido explícito del usuario — sin datos reales todavía en ningún
@@ -94,6 +95,23 @@ export interface LoyaltyMovimiento {
   // Total de la venta en Kore (CON impuesto, 2026-10-21) — solo auditoría,
   // nunca se muestra en la UI. El cálculo de puntos usa montoVenta (subtotal).
   montoVentaTotal?: number | null;
+  // Monto en pesos del movimiento cuando no es puntos (2026-12-03) — solo COMISION_EFECTIVO; null
+  // en el resto de los tipos. Ver LoyaltyPointsLedger.js.
+  montoAsociado?: number | null;
+  /** Folio propio y dedicado (2026-12-03) — solo COMISION_EFECTIVO, secuencia
+   *  `pago_comisiones_folio_seq` arrancando en 1; null en el resto de los tipos. Se muestra
+   *  zero-padded a 4 dígitos ("0001"...) en el comprobante y en el export de Reportes. */
+  folioComprobante?: number | null;
+  /** Puntos de la fila hermana ":COMISION_PUNTOS" (2026-12-04) — solo COMISION_EFECTIVO, resuelto
+   *  por el backend en listarMovimientos (nunca persistido en esta fila); 0 si el 2% redondeó a
+   *  $0 y se omitió al confirmar. Ver loyalty-ledger.service.js#_resolverPuntosComisionPorLote. */
+  puntosComisionAbonados?: number;
+  /** Firmantes del comprobante de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO,
+   *  snapshot al confirmar (ver LoyaltyPointsLedger.js); null en el resto de los tipos. */
+  agente?: string | null;
+  recibe?: string | null;
+  elabora?: string | null;
+  autoriza?: string | null;
   porcentajeAplicado: number | null;
   nivelAplicado: LoyaltyNivel | null;
   promocionNombre?: string | null;
@@ -297,6 +315,13 @@ export interface LoyaltyLedgerExportRow {
    *  LoyaltyPointsLedger.js#montoVenta). NO usar montoVentaTotal acá: esa columna es "solo
    *  auditoría, nunca se muestra en la UI" según su propio comentario en el modelo. */
   montoVenta?: number | null;
+  /** Folio propio y dedicado de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO, ver
+   *  el mismo campo en LoyaltyMovimiento. */
+  folioComprobante?: number | null;
+  /** Puntos de la fila hermana ":COMISION_PUNTOS" (2026-12-04) — solo COMISION_EFECTIVO, mismo
+   *  campo/criterio que LoyaltyMovimiento#puntosComisionAbonados, resuelto acá por
+   *  listarMovimientosGlobal (ver _resolverPuntosComisionGlobalPorLote en el backend). */
+  puntosComisionAbonados?: number;
 }
 
 export interface LoyaltyLedgerExportResult {
@@ -360,6 +385,60 @@ export interface LoyaltyMovimientoResult {
   saldoPuntos: number;
 }
 
+// ── Pago de comisiones (2026-12-03, pedido explícito del usuario, loyalty:comisiones) ──────────
+// 2% bonificación de puntos + 8% comisión en efectivo sobre el subtotal de una venta real en
+// Kore, buscada por Serie-Folio independiente de la tarjeta (el cajero ya conoce ambos datos).
+
+export interface LoyaltyComisionesPreview {
+  /** Serie-Folio normalizado (ej. "A0-260605320"), tal cual lo guarda referenciaExterna. */
+  serieFolio: string;
+  /** Antes de impuesto — misma base que usa ACUMULACION, nunca `total`. */
+  subtotal: number;
+  total: number | null;
+  /** 2% del subtotal — se acreditará como puntos a la tarjeta. */
+  bonificacionPuntos: number;
+  /** 8% del subtotal — se entrega en efectivo al cliente, nunca toca el saldo de puntos. */
+  efectivo: number;
+  /** Nombre de la sucursal resuelta por la serie (ej. "TYC HIDALGO") — mismo mecanismo que
+   *  ACUMULACION, nunca elegido a mano. Alimenta "GASTO CON CARGO A" del comprobante impreso. */
+  centroCostoNombre: string;
+}
+
+export interface LoyaltyPagoComisionesPayload {
+  serieFolio: string;
+  /** Obligatoria (mínimo 5 caracteres) — único rastro de auditoría del pago en efectivo, que no
+   *  tiene ningún otro mecanismo de conciliación en el sistema todavía. */
+  justificacionEfectivo: string;
+  /** Input manual (2026-12-03) — todavía no hay vendedor/agente asociado a un cliente en el
+   *  sistema; se imprime tal cual en el comprobante. */
+  agente?: string | null;
+  /** "Recibe" (2026-12-03, pedido explícito del usuario) — el modal lo precarga (nombre de
+   *  tarjeta o default configurado) pero es editable; se guarda tal cual se confirmó (snapshot,
+   *  ver LoyaltyPointsLedger.js). "Elaboró"/"Autoriza" YA NO viajan acá — el backend los resuelve
+   *  100% desde Configuración de Tuberos, nunca se aceptan del cliente. */
+  recibe?: string | null;
+}
+
+export interface LoyaltyPagoComisionesResult {
+  /** Null si el 2% redondeó a $0 (venta demasiado pequeña) — mismo criterio que ACUMULACION. */
+  movimientoPuntos: LoyaltyMovimiento | null;
+  movimientoEfectivo: LoyaltyMovimiento;
+  saldoPuntos: number;
+}
+
+/** Datos configurables del comprobante PDF (2026-12-03, pedido explícito del usuario) — vía
+ *  GlobalConfig sección 'lealtad' (ver loyalty-config.service.js). Siempre strings, nunca null:
+ *  '' significa "nunca configurado todavía" (D11 — nunca se inventa un default). `elabora`/
+ *  `autoriza` ya NO son overridables por operación (viven solo acá, resueltos server-side). */
+export interface LoyaltyComprobanteComisionesConfig {
+  rfc: string;
+  telefono: string;
+  fax: string;
+  correo: string;
+  elabora: string;
+  autoriza: string;
+}
+
 // ── PR7: Config UI (tier %, reasons CRUD, sucursal flags) ───────────────────
 
 export interface LoyaltyGuardarPorcentajesPayload {
@@ -383,6 +462,23 @@ export interface LoyaltyConsultaCodigoMaxMesConfig {
  *  deshabilita las vistas extra de verdad — nunca "sin límite"). */
 export interface LoyaltySesionConsultaUsosMaxConfig {
   max: number;
+}
+
+/** Backoff de regeneración del código OTP de la consulta pública (2026-12-02, pedido explícito del
+ *  usuario, hecho configurable el mismo día) — claves BACKOFF_REGENERACION_* en GlobalConfig
+ *  sección 'lealtad', ver loyalty-config.service.js#obtenerBackoffRegeneracionConfig. Los 5 campos
+ *  SIEMPRE viajan juntos (sin secretos, sin patch parcial — a diferencia de OtpWhatsapp). */
+export interface LoyaltyBackoffRegeneracionConfig {
+  /** Segundos de espera antes de la 2da solicitud consecutiva. */
+  paso2Seg: number;
+  /** Segundos de espera antes de la 3ra. */
+  paso3Seg: number;
+  /** Segundos de espera antes de la 4ta. */
+  paso4Seg: number;
+  /** Segundos de espera antes de la 5ta en adelante (tope, no sigue creciendo). */
+  paso5Seg: number;
+  /** Horas sin ninguna solicitud tras las cuales la racha se cuenta de nuevo desde 0. */
+  resetHoras: number;
 }
 
 /** Vigencia del código de autorización de canje con Kore (2026-11-13, pedido explícito del
@@ -724,6 +820,16 @@ export interface LoyaltyConsultaPublicaResult {
    *  endpoint anónimo, solo un booleano para bloquear el campo. `undefined` en la respuesta
    *  legada de consultaPublica (NIP). */
   tieneFoto?: boolean;
+  /** Posición del nivel dentro del catálogo ACTIVO de Kore (2026-12-02, pedido explícito del
+   *  usuario), ordenado por `porcentaje` ascendente — 1-based, 1 = el de menor porcentaje. Ver
+   *  tierRank en lealtad-consulta.component.ts: reemplaza comparar `nivel` a texto plano
+   *  (`=== 'Oro'`/`'Plata'`), que se rompía en silencio apenas Kore renombraba o agregaba un nivel
+   *  (Kore es dueño del catálogo). `undefined` cuando el nivel no existe entre los activos (tarjeta
+   *  con un nivel desactivado/huérfano) — nunca a medias con uno de los dos campos presente. */
+  nivelRango?: number;
+  /** Cantidad de niveles activos en el catálogo — junto con nivelRango, define cuántas estrellas
+   *  (de las 3 que muestra la UI hoy) corresponden: ver tierRank. */
+  nivelTotal?: number;
 }
 
 // ── Código de verificación para la consulta pública (POST
@@ -737,6 +843,11 @@ export interface LoyaltySolicitarCodigoResult {
   /** SIMULACIÓN TEMPORAL — solo presente fuera de producción, mientras no haya
    *  un proveedor de mensajería real conectado (ver loyalty-recovery.service.js). */
   codigoDev?: string;
+  /** Backoff incremental al regenerar el código (2026-12-02) — presente SOLO cuando la solicitud
+   *  quedó bloqueada (no se generó ningún código nuevo). Decisión explícita del usuario: a
+   *  diferencia del resto de este endpoint, este campo SÍ revela que el teléfono existe (ver
+   *  loyalty-recovery.service.js#solicitarCodigo). */
+  esperaSegundos?: number;
 }
 
 // ── Sesión de consulta post-código (2026-11-09) — "ver de nuevo" el saldo sin pedir un código
@@ -757,6 +868,10 @@ export interface LoyaltyVerConsultaSesionResult {
   fechaNacimientoCliente: string | null;
   /** true si el cliente ya tiene una foto guardada (2026-11-23) — nunca el link de Drive acá. */
   tieneFoto: boolean;
+  /** Ver LoyaltyConsultaPublicaResult — mismo criterio, opcional acá también (el nivel puede no
+   *  existir entre los activos). */
+  nivelRango?: number;
+  nivelTotal?: number;
 }
 
 /** POST /api/loyalty/public/consulta/email — sin flujo de verificación del correo, solo

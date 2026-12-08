@@ -94,6 +94,20 @@ export class CobroPanelComponent implements OnInit, OnDestroy {
   cobroAlertMsg: string | null   = null;
   private _cobroAlertTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // 2026-12-02 (bug real reportado, caso folio 062121): Kore confirma el cobro en
+  // aplicarCobroOperacion() (POST /erp/cobros/operacion/:sesionId, solo le pega a Kore, nunca
+  // toca erpLinks/historialVinculacion de Numo), pero el guardado real en Numo ocurre DESPUÉS,
+  // vía `erpModal` (un @Input() poblado desde banks.component.html, NO un ViewChild propio de
+  // este componente) — si en ese instante `erpModal` es undefined (modal cerrado/race de
+  // Angular/lo que sea), el optional chaining (`erpModal?.confirmErp()`) hace que el guardado
+  // se salte EN SILENCIO: sin error, sin log, nada — Kore queda aplicado, Numo nunca se entera,
+  // hasta que alguien lo nota días después y tiene que vincular a mano. Esto NO arregla la
+  // carrera de fondo (eso es un rediseño más grande, declinado por ahora) — solo evita que
+  // vuelva a pasar sin que nadie se entere en el momento: si `erpModal` falta, se loguea y se
+  // muestra un banner que el cajero tiene que cerrar a mano (NUNCA auto-dismiss como
+  // `cobroAlertMsg`, que a los 5s desaparece solo — acá perderla sería repetir el mismo bug).
+  cobroRelacionNoGuardadaError: string | null = null;
+
   // ── Pronto pago (descuento PPD) ────────────────────────────────────────────
   ppdLoading               = false;
   ppdError: string | null  = null;
@@ -1650,9 +1664,22 @@ export class CobroPanelComponent implements OnInit, OnDestroy {
     req$.pipe(takeUntil(this.destroy$)).subscribe({
       next: () => {
         this.cobroAplicando = false;
-        this.erpModal?.setCobroSaldosErp(this._buildCobroSaldosErp());
-        this.erpModal?.activateCobro();
-        this.erpModal?.confirmErp();
+        // Ver comentario de cobroRelacionNoGuardadaError (declaración del campo): Kore ya
+        // confirmó el cobro en este punto — si erpModal falta, NUNCA debe pasar en silencio.
+        if (!this.erpModal) {
+          // Mismo armado de folio que ya usa este archivo (ver línea ~1601, _aplicarDescuentoPPD).
+          const folios = this.cobroItems
+            .map(i => `${i.cxc.serieExterna ?? i.cxc.serie ?? ''}-${i.cxc.folioExterno ?? i.cxc.folio ?? ''}`)
+            .join(', ');
+          console.error(`[cobro] Kore confirmó el cobro de ${folios} pero erpModal no estaba disponible — la relación NO se guardó en Numo. Requiere vinculación manual.`);
+          this.cobroRelacionNoGuardadaError =
+            `El cobro de ${folios} se aplicó en Kore, pero no se pudo guardar la relación en Numo. `
+            + 'Vincula esta CxC manualmente desde "Vincular CxC" antes de cerrar esta pantalla.';
+          return;
+        }
+        this.erpModal.setCobroSaldosErp(this._buildCobroSaldosErp());
+        this.erpModal.activateCobro();
+        this.erpModal.confirmErp();
       },
       error: (err) => {
         this.cobroAplicando = false;

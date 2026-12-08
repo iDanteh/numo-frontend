@@ -1,0 +1,44 @@
+/* .pc-results: position:fixed (no absolute) — hoisted fuera de .modal-box/.modal-body, ambos con
+   overflow que recortaría un position:absolute anidado que se saliera del body del modal (bug
+   real reportado: el dropdown quedaba oculto). Mismo criterio exacto que .erp-cfdi-results en
+   erp-modal.component.css — coordenadas (top/left/width) calculadas en TS vía
+   onCardSearchFocus()/getBoundingClientRect(), nunca con CSS puro. */
+.pc-results {
+  position: fixed; z-index: 1200;
+  background: #fff; border: 1px solid var(--line, #e7e5e4); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .08);
+  max-height: 220px; overflow-y: auto;
+}
+
+.pc-result-loading {
+  padding: .6rem .85rem; font-size: .8rem; color: var(--ink-soft, #78716c);
+}
+
+.pc-result {
+  display: flex; flex-direction: column; gap: 2px;
+  width: 100%; text-align: left; padding: .55rem .85rem;
+  background: none; border: none; border-bottom: 1px solid var(--line-soft, #f5f5f4);
+  cursor: pointer; font-family: 'Inter', sans-serif;
+}
+.pc-result:last-child { border-bottom: none; }
+.pc-result:hover { background: var(--line-soft, #fafaf9); }
+.pc-result strong { font-size: .875rem; color: var(--ink, #1c1917); }
+.pc-result span { font-size: .78rem; color: var(--ink-soft, #78716c); }
+
+.pc-selected {
+  display: flex; align-items: center; justify-content: space-between;
+  border: 1px solid var(--line, #e7e5e4); border-radius: 10px;
+  padding: .6rem .85rem; background: var(--line-soft, #fafaf9);
+}
+.pc-selected-sub { display: block; font-size: .78rem; color: var(--ink-soft, #78716c); }
+
+.pc-folio-row { display: flex; gap: .5rem; }
+.pc-folio-row .form-input { flex: 1; }
+
+.pc-preview {
+  margin: .9rem 0; border: 1px solid var(--line, #e7e5e4); border-radius: 10px;
+  padding: .75rem .9rem; display: flex; flex-direction: column; gap: .4rem;
+}
+.pc-preview-row { display: flex; justify-content: space-between; font-size: .85rem; }
+.pc-preview-row--bono strong { color: #1a7f37; }
+.pc-preview-row--efectivo strong { color: #b45309; }
