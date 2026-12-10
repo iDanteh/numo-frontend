@@ -37,6 +37,9 @@
         <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
       </span>
       <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta"> Solo con venta sugerida</label>
+      <label class="text-xs cc-nw" title="También los que no tienen cliente probable, con el motivo">
+        <input type="checkbox" [(ngModel)]="verTodos" (ngModelChange)="cargarSugerencias()"> Ver todos los no identificados
+      </label>
       <span class="text-xs text-muted" *ngIf="cargandoSug">Buscando…</span>
     </div>
     <div class="text-xs cc-nota" *ngIf="resumen">
@@ -59,24 +62,31 @@
               <td class="text-xs font-mono">{{ d.folio || '—' }}</td>
               <td class="text-xs font-mono">{{ d.numeroAutorizacion || '—' }}</td>
               <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}</td>
-              <td class="text-xs"><span class="cc-tipo">{{ etiquetaTipo[d.huella.tipo] }}</span> <span class="font-mono">{{ d.huella.valor }}</span></td>
               <td class="text-xs">
-                {{ d.candidatos[0]?.nombre || d.candidatos[0]?.rfc }}
-                <span class="text-muted" *ngIf="d.candidatos.length > 1"> +{{ d.candidatos.length - 1 }} más</span>
-                <div class="text-muted">{{ d.candidatos[0]?.depositos }} pago{{ d.candidatos[0]?.depositos === 1 ? '' : 's' }} desde esa cuenta</div>
+                <ng-container *ngIf="d.huella as hu; else sinHuella"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></ng-container>
+                <ng-template #sinHuella><span class="text-muted">—</span></ng-template>
               </td>
               <td class="text-xs">
-                <ng-container *ngIf="d.ventaSugerida as v; else sinCalc">
+                <ng-container *ngIf="d.candidatos.length; else sinCand">
+                  {{ d.candidatos[0].nombre || d.candidatos[0].rfc }}
+                  <span class="text-muted" *ngIf="d.candidatos.length > 1"> +{{ d.candidatos.length - 1 }} más</span>
+                  <div class="text-muted">{{ d.candidatos[0].depositos }} pago{{ d.candidatos[0].depositos === 1 ? '' : 's' }} desde esa cuenta</div>
+                </ng-container>
+                <ng-template #sinCand><span class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span></ng-template>
+              </td>
+              <td class="text-xs">
+                <span *ngIf="!d.candidatos.length" class="text-muted">—</span>
+                <ng-container *ngIf="d.candidatos.length && d.ventaSugerida as v; else sinCalc">
                   <div *ngIf="v.tipo" class="cc-venta">
                     <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}</div>
                     <div class="text-muted">{{ comoCuadra[v.tipo] }}<span class="cc-mal" *ngIf="v.alternativas"> · ⚠ +{{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }}</span></div>
                   </div>
                   <span *ngIf="!v.tipo" class="text-muted">Ninguna cuadra<span class="cc-mal" *ngIf="v.advertencia"> ⚠</span></span>
                 </ng-container>
-                <ng-template #sinCalc><span class="text-muted">Por calcular</span></ng-template>
+                <ng-template #sinCalc><span class="text-muted" *ngIf="d.candidatos.length">Por calcular</span></ng-template>
               </td>
             </tr>
-            <tr *ngIf="!cargandoSug && !depositosVisibles.length"><td colspan="8" class="text-xs text-muted">No hay depósitos no identificados con cliente probable.</td></tr>
+            <tr *ngIf="!cargandoSug && !depositosVisibles.length"><td colspan="8" class="text-xs text-muted">{{ verTodos ? 'No hay depósitos no identificados.' : 'No hay depósitos no identificados con cliente probable.' }}</td></tr>
           </tbody>
         </table>
       </div>
@@ -192,10 +202,19 @@
       <div><span class="text-muted">Folio</span><b class="font-mono">{{ d.folio || '—' }}</b></div>
       <div><span class="text-muted">Autorización</span><b class="font-mono">{{ d.numeroAutorizacion || '—' }}</b></div>
       <div><span class="text-muted">Depósito</span><b>{{ d.deposito | currency:'MXN':'symbol-narrow' }}</b></div>
-      <div><span class="text-muted">Quién pagó</span><b><span class="cc-tipo">{{ etiquetaTipo[d.huella.tipo] }}</span> <span class="font-mono">{{ d.huella.valor }}</span></b></div>
+      <div><span class="text-muted">Quién pagó</span>
+        <b *ngIf="d.huella as hu; else qpNo"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></b>
+        <ng-template #qpNo><b class="text-muted">No viene en el concepto</b></ng-template>
+      </div>
     </div>
     <div class="text-xs text-muted cc-concepto">{{ d.concepto }}</div>
 
+    <div *ngIf="!d.candidatos.length" class="cc-sin-cand">
+      Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
+      <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+    </div>
+
+    <ng-container *ngIf="d.candidatos.length">
     <!-- Venta sugerida -->
     <div class="cc-sec">Venta sugerida</div>
     <ng-container *ngIf="d.ventaSugerida as v; else ventaPend">
@@ -268,9 +287,13 @@
       </ng-container>
     </ng-container>
 
+    </ng-container>
+
     <!-- Historial de la cuenta -->
-    <div class="cc-sec">📜 Historial de la cuenta {{ d.huella.valor }}</div>
-    <ng-container *ngTemplateOutlet="tplHistorial; context: { clave: claveHuella(d.huella.tipo, d.huella.valor), resaltar: d.id }"></ng-container>
+    <ng-container *ngIf="d.huella as hu">
+      <div class="cc-sec">📜 Historial de la cuenta {{ hu.valor }}</div>
+      <ng-container *ngTemplateOutlet="tplHistorial; context: { clave: claveHuella(hu.tipo, hu.valor), resaltar: d.id }"></ng-container>
+    </ng-container>
 
     <div modal-footer>
       <button class="btn btn-secondary btn-sm" (click)="cerrarDetalle()">Cerrar</button>
@@ -343,5 +366,7 @@
   .cc-pill--no { background:#fee2e2; color:#991b1b; }
   .cc-venta { background:#dcfce7; border-radius:6px; padding:.25rem .4rem; color:#14532d; }
   .cc-venta--grande { font-size:.82rem; padding:.5rem .7rem; border:1px solid #86efac; }
+  .cc-motivo { color:#64748b; font-style:italic; }
+  .cc-sin-cand { margin-top:.8rem; font-size:.8rem; background:#f1f5f9; border:1px solid var(--gray-200); border-radius:6px; padding:.5rem .7rem; color:#334155; }
   .num { text-align:right; }
 </style>

@@ -36,8 +36,11 @@ export interface DepositoSugerido {
   concepto:   string;
   folio:      string | null;
   numeroAutorizacion: string | null;
-  huella:     { tipo: TipoHuella; valor: string };
+  /** null cuando el concepto no trae quién pagó */
+  huella:     { tipo: TipoHuella; valor: string } | null;
   candidatos: ClienteDeCuenta[];
+  /** Solo con "ver todos": por qué no hay cliente probable */
+  motivo?:    'sin_dato' | 'sin_historial';
   /** Precalculada (cada 2 h): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
   ventaSugerida: VentaSugerida | null;
 }
@@ -104,8 +107,8 @@ export class CuentasClientesService {
     return this.api.get(`${this.path}/cuentas`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}) });
   }
 
-  sugerencias(banco: string): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
-    return this.api.get(`${this.path}/sugerencias`, banco ? { banco } : {});
+  sugerencias(banco: string, todos = false): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
+    return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}) });
   }
 
   pendientes(nombre: string): Observable<PendientesCliente> {
