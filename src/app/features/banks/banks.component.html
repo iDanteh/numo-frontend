@@ -79,11 +79,16 @@
 
         <!-- 3.6 Netpay — permiso propio banks:netpay. Consolidación 2026-09-29: un solo
              botón para el panel con 3 pestañas (Consulta/Matching/Reportes) — Reportes ya
-             no tiene su propio botón/sidebar acá. -->
-        <button *ngIf="auth.hasPermission('banks:netpay')"
+             no tiene su propio botón/sidebar acá. Shopify (PR3, design.md): el mismo panel
+             ahora también cubre la conciliación de payouts de Shopify Payments dentro de la
+             pestaña Reportes (ver netpay-panel.component#fuenteReportes) — gatea el botón con
+             banks:netpay OR banks:shopify para que un usuario que SOLO tiene banks:shopify
+             pueda abrir el panel (netpay-panel.component.ts ya oculta Consulta/Matching/
+             Comisiones y fuerza tab="reportes"/fuente="shopify" para ese caso). -->
+        <button *ngIf="auth.hasPermission('banks:netpay') || auth.hasPermission('banks:shopify')"
                 class="btn-icon btn-icon-netpay"
                 (click)="openNetpayPanel()"
-                title="Netpay — consulta, matching y reportes">
+                title="Netpay / Shopify — consulta, matching y reportes de liquidación">
           <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
                stroke="currentColor" stroke-width="2.2">
             <rect x="2" y="4" width="16" height="12" rx="1.5"/>

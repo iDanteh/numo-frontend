@@ -1,0 +1,189 @@
+<!-- Sin wrapper .np-sidebar/head propios — netpay-panel.component (o quien monte este panel)
+     ya provee el sidebar/head/tabs; este componente solo cubre el contenido de la fuente
+     "Shopify" dentro de la pestaña Reportes. -->
+<ng-container>
+
+  <!-- ══ Vista LISTA ══════════════════════════════════════════════════════ -->
+  <ng-container *ngIf="view === 'lista'">
+    <div class="spr-upload">
+      <label class="spr-dropzone" [class.drag-over]="isDragging" [class.has-file]="selectedFile"
+             (dragover)="onDragOver($event)" (dragleave)="onDragLeave()" (drop)="onDrop($event)">
+        <input type="file" accept=".csv" style="display:none" (change)="onFileSelected($event)">
+
+        <ng-container *ngIf="!selectedFile">
+          <div class="spr-drop-label">Arrastra aquí el export de Shopify Payments o haz clic para seleccionar</div>
+          <div class="spr-drop-hint">.csv</div>
+        </ng-container>
+
+        <ng-container *ngIf="selectedFile">
+          <div class="spr-drop-label">{{ selectedFile.name }}</div>
+          <div class="spr-drop-hint">{{ (selectedFile.size / 1024).toFixed(0) }} KB</div>
+        </ng-container>
+      </label>
+
+      <div *ngIf="uploadError" class="spr-state spr-state-error">{{ uploadError }}</div>
+      <div *ngIf="uploading" class="spr-state">
+        <div class="spinner spinner-sm"></div> Subiendo y procesando el archivo…
+      </div>
+
+      <!-- Resultado de la carga síncrona (design.md "Upload: sync 200") — sin jobs ni socket,
+           llega completo en la misma respuesta HTTP. -->
+      <div *ngIf="uploadResultado as r" class="spr-upload-resultado">
+        <div class="spr-upload-resumen">
+          {{ r.resumen.total }} payout(s) · {{ r.resumen.creados }} nuevo(s) ·
+          {{ r.resumen.yaCargados }} ya cargado(s) · {{ r.resumen.conflictos }} conflicto(s) ·
+          {{ r.resumen.errores }} con error
+        </div>
+        <div class="spr-upload-item" *ngFor="let p of r.payouts">
+          <span class="spr-badge" [ngClass]="'spr-badge--carga-' + p.estatusCarga">{{ p.estatusCarga }}</span>
+          <span class="spr-upload-item-payout">{{ p.payoutId }}</span>
+          <span class="spr-upload-item-monto">{{ p.montoNeto | currency:'MXN' }}</span>
+          <span class="spr-upload-item-error" *ngIf="p.error">{{ p.error }}</span>
+        </div>
+        <div class="spr-pendientes" *ngIf="r.pendientes.total > 0">
+          {{ r.pendientes.total }} fila(s) sin Payout ID o en estatus "pending" (informativo,
+          no se cargaron como payout) — monto neto: {{ r.pendientes.montoNeto | currency:'MXN' }}
+        </div>
+      </div>
+    </div>
+
+    <div class="spr-chip-row">
+      <button class="spr-chip" [class.spr-chip--on]="filtroEstatus === ''" (click)="cambiarFiltro('')">Todos</button>
+      <button class="spr-chip" [class.spr-chip--on]="filtroEstatus === 'confirmado_automatico'" (click)="cambiarFiltro('confirmado_automatico')">Confirmado automático</button>
+      <button class="spr-chip" [class.spr-chip--on]="filtroEstatus === 'discrepancia'" (click)="cambiarFiltro('discrepancia')">Discrepancia</button>
+      <button class="spr-chip" [class.spr-chip--on]="filtroEstatus === 'resuelto_manual'" (click)="cambiarFiltro('resuelto_manual')">Resuelto manual</button>
+      <button class="spr-chip" [class.spr-chip--on]="filtroEstatus === 'rechazado'" (click)="cambiarFiltro('rechazado')">Rechazado</button>
+    </div>
+    <label class="spr-ocultos-toggle">
+      <input type="checkbox" [checked]="mostrarOcultos" (change)="toggleMostrarOcultos()" />
+      Mostrar ocultos
+    </label>
+
+    <div class="spr-filtros-fila">
+      <app-date-range-popover
+        [fechaInicio]="fechaDesde"
+        [fechaFin]="fechaHasta"
+        [disabled]="loadingLista"
+        variant="field"
+        placeholder="Rango de fechas"
+        (rangeChange)="cambiarRangoFechas($event)">
+      </app-date-range-popover>
+      <input class="spr-buscador" type="text" placeholder="Buscar por Payout ID…"
+             [ngModel]="search" (ngModelChange)="onBuscarChange($event)" />
+    </div>
+
+    <div class="spr-lista-body">
+      <div *ngIf="loadingLista" class="spr-state">
+        <div class="spinner spinner-sm"></div> Cargando…
+      </div>
+
+      <div *ngIf="listaError" class="spr-state spr-state-error">
+        {{ listaError }}
+        <button class="spr-retry" (click)="cargarLista()">Reintentar</button>
+      </div>
+
+      <ng-container *ngIf="reportes && !loadingLista">
+        <div *ngIf="reportes.length === 0" class="spr-empty">
+          No hay payouts de Shopify cargados para este filtro.
+        </div>
+
+        <div class="spr-fila" *ngFor="let r of reportes" (click)="abrirDetalle(r)">
+          <span class="spr-badge" [ngClass]="'spr-badge--' + r.estatus">{{ r.estatus }}</span>
+          <span class="spr-fila-payout">{{ r.payoutId }}</span>
+          <span class="spr-fila-fecha">{{ r.payoutDate | date:'dd/MM/yyyy':'America/Mexico_City' }}</span>
+          <span class="spr-fila-monto">{{ r.montoNeto | currency:'MXN' }}</span>
+          <span class="spr-fila-eliminado" *ngIf="r.eliminado">Oculto</span>
+        </div>
+      </ng-container>
+    </div>
+  </ng-container>
+
+  <!-- ══ Vista DETALLE ════════════════════════════════════════════════════ -->
+  <ng-container *ngIf="view === 'detalle' && reporteActivo as rep">
+    <div class="spr-detalle-head">
+      <button class="spr-volver" (click)="volver()">← Volver</button>
+      <div class="spr-detalle-titulo">
+        <span class="spr-badge" [ngClass]="'spr-badge--' + rep.estatus">{{ rep.estatus }}</span>
+        Payout {{ rep.payoutId }}
+      </div>
+    </div>
+
+    <div class="spr-detalle-body">
+      <div class="spr-detalle-campo"><strong>Fecha de payout:</strong> {{ rep.payoutDate | date:'dd/MM/yyyy':'America/Mexico_City' }}</div>
+      <div class="spr-detalle-campo"><strong>Monto neto:</strong> {{ rep.montoNeto | currency:'MXN' }}</div>
+      <div class="spr-detalle-campo" *ngIf="rep.montoBruto !== null"><strong>Monto bruto:</strong> {{ rep.montoBruto | currency:'MXN' }}</div>
+      <div class="spr-detalle-campo" *ngIf="rep.feeTotal !== null"><strong>Fee total:</strong> {{ rep.feeTotal | currency:'MXN' }} <span *ngIf="rep.tieneFeeEstimado">(estimado)</span></div>
+      <div class="spr-detalle-campo" *ngIf="rep.motivoDiscrepancia"><strong>Motivo:</strong> {{ rep.motivoDiscrepancia }}</div>
+      <div class="spr-detalle-campo" *ngIf="rep.justificacion"><strong>Justificación:</strong> {{ rep.justificacion }}</div>
+      <div class="spr-detalle-campo" *ngIf="rep.descartadoMotivo"><strong>Motivo de rechazo:</strong> {{ rep.descartadoMotivo }}</div>
+
+      <table class="spr-items" *ngIf="rep.items.length > 0">
+        <thead>
+          <tr><th>Tipo</th><th>Orden</th><th>Monto</th><th>Fee</th><th>Neto</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let it of rep.items">
+            <td>{{ it.type }}</td>
+            <td>{{ it.order }}</td>
+            <td>{{ it.amount | currency:'MXN' }}</td>
+            <td>{{ it.fee | currency:'MXN' }}<span *ngIf="it.feeEstimado">*</span></td>
+            <td>{{ it.net | currency:'MXN' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="spr-acciones">
+        <button class="spr-btn" (click)="reevaluar()" [disabled]="reevaluando">Reevaluar</button>
+        <ng-container *ngIf="rep.estatus === 'discrepancia'">
+          <button class="spr-btn" (click)="abrirResolver()">Resolver</button>
+          <button class="spr-btn spr-btn--danger" (click)="abrirRechazar()">Rechazar</button>
+        </ng-container>
+        <button class="spr-btn" *ngIf="!rep.eliminado" (click)="togglePedirOcultar()">Ocultar</button>
+        <button class="spr-btn" *ngIf="rep.eliminado" (click)="restaurar()" [disabled]="restaurando">Restaurar</button>
+      </div>
+      <div *ngIf="reevaluarError" class="spr-state spr-state-error">{{ reevaluarError }}</div>
+      <div *ngIf="restaurarError" class="spr-state spr-state-error">{{ restaurarError }}</div>
+
+      <div class="spr-confirm" *ngIf="pideOcultar">
+        <input type="text" placeholder="Motivo (opcional)" [(ngModel)]="motivoOcultar" />
+        <button class="spr-btn spr-btn--danger" (click)="confirmarOcultar()" [disabled]="ocultando">Confirmar ocultar</button>
+        <button class="spr-btn" (click)="togglePedirOcultar()">Cancelar</button>
+        <div *ngIf="ocultarError" class="spr-state spr-state-error">{{ ocultarError }}</div>
+      </div>
+
+      <!-- ── Resolver — justificación obligatoria, a lo sumo 1 movimiento ────────────── -->
+      <div class="spr-dialog" *ngIf="resolviendo">
+        <div class="spr-dialog-titulo">Resolver manualmente</div>
+        <textarea placeholder="Justificación (obligatoria)" [(ngModel)]="resolverJustificacion"></textarea>
+
+        <div *ngIf="resolverCandidatosLoading" class="spr-state"><div class="spinner spinner-sm"></div> Buscando candidatos…</div>
+        <div *ngIf="resolverCandidatosError" class="spr-state spr-state-error">{{ resolverCandidatosError }}</div>
+        <div class="spr-candidato" *ngFor="let c of resolverCandidatos" (click)="toggleSeleccionCandidato(c._id)"
+             [class.spr-candidato--on]="resolverSeleccion.has(c._id)">
+          <span>{{ c.banco }}</span>
+          <span>{{ c.fecha | date:'dd/MM/yyyy':'America/Mexico_City' }}</span>
+          <span>{{ c.deposito | currency:'MXN' }}</span>
+          <span *ngIf="c.diferencia !== undefined">dif: {{ c.diferencia | currency:'MXN' }}</span>
+          <span *ngIf="c.conceptoShopify">✓ concepto Shopify</span>
+        </div>
+
+        <div class="spr-dialog-acciones">
+          <button class="spr-btn" (click)="confirmarResolver()" [disabled]="!puedeResolver()">Confirmar</button>
+          <button class="spr-btn" (click)="cerrarResolver()">Cancelar</button>
+        </div>
+        <div *ngIf="resolverError" class="spr-state spr-state-error">{{ resolverError }}</div>
+      </div>
+
+      <!-- ── Rechazar — motivo OBLIGATORIO (deviation vs. Netpay) ────────────────────── -->
+      <div class="spr-dialog" *ngIf="rechazando">
+        <div class="spr-dialog-titulo">Rechazar payout</div>
+        <textarea placeholder="Motivo (obligatorio)" [(ngModel)]="rechazarMotivo"></textarea>
+        <div class="spr-dialog-acciones">
+          <button class="spr-btn spr-btn--danger" (click)="confirmarRechazar()" [disabled]="!puedeRechazar()">Confirmar rechazo</button>
+          <button class="spr-btn" (click)="cerrarRechazar()">Cancelar</button>
+        </div>
+        <div *ngIf="rechazarError" class="spr-state spr-state-error">{{ rechazarError }}</div>
+      </div>
+    </div>
+  </ng-container>
+</ng-container>

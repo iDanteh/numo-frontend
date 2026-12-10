@@ -37,6 +37,7 @@ import { TransferenciasCajaPanelComponent } from './components/transferencias-ca
 import { FichaPendientePanelComponent }     from './components/ficha-pendiente-panel/ficha-pendiente-panel.component';
 import { NetpayPanelComponent }             from './components/netpay-panel/netpay-panel.component';
 import { NetpayReportePanelComponent }      from './components/netpay-reporte-panel/netpay-reporte-panel.component';
+import { ShopifyReportePanelComponent }     from './components/shopify-reporte-panel/shopify-reporte-panel.component';
 import { NetpayRecordatorioComponent }      from './components/netpay-recordatorio/netpay-recordatorio.component';
 import { ConciliacionRealPanelComponent }   from './components/conciliacion-real-panel/conciliacion-real-panel.component';
 
@@ -63,6 +64,7 @@ import { ConciliacionRealPanelComponent }   from './components/conciliacion-real
     FichaPendientePanelComponent,
     NetpayPanelComponent,
     NetpayReportePanelComponent,
+    ShopifyReportePanelComponent,
     NetpayRecordatorioComponent,
     ConciliacionRealPanelComponent,
   ],
