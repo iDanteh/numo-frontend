@@ -475,6 +475,10 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   showReportPanel             = false;
   showTransferenciasCajaPanel = false;
   showNetpayPanel              = false;
+  // Conciliación Bancaria contra Estado de Cuenta Real (Fase 6, topic Engram
+  // sdd/conciliacion-bancaria-estado-cuenta-real) — mismo patrón show*Panel que los 3
+  // sidebars de arriba (Reportes/Transferencias entre cajas/Netpay).
+  showConciliacionRealPanel    = false;
   // "Volver a Netpay" (2026-10-07, pedido explícito del usuario): trackea desde qué reporte
   // Netpay se navegó al movimiento actual (ver onVerMovimientoNetpay/volverANetpay) para poder
   // reabrir el panel directo en ESE reporte en vez de la lista. null cuando no se llegó así.
@@ -1526,6 +1530,9 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   // ── Panel de Netpay — consolidación 2026-09-29: un solo panel con 3 pestañas
   // (Consulta/Matching/Reportes), ver netpay-panel.component.ts. Reportes ya no tiene
   // su propio botón/sidebar acá.
+  openConciliacionRealPanel(): void { this.showConciliacionRealPanel = true; }
+  closeConciliacionRealPanel(): void { this.showConciliacionRealPanel = false; }
+
   openNetpayPanel(): void { this.showNetpayPanel = true; }
   // closeNetpayPanel() limpia netpayReporteOrigenId a propósito (2026-10-07) — un cierre
   // explícito del panel (el usuario lo cerró sin navegar a ningún movimiento) no debe dejar

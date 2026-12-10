@@ -38,6 +38,7 @@ import { FichaPendientePanelComponent }     from './components/ficha-pendiente-p
 import { NetpayPanelComponent }             from './components/netpay-panel/netpay-panel.component';
 import { NetpayReportePanelComponent }      from './components/netpay-reporte-panel/netpay-reporte-panel.component';
 import { NetpayRecordatorioComponent }      from './components/netpay-recordatorio/netpay-recordatorio.component';
+import { ConciliacionRealPanelComponent }   from './components/conciliacion-real-panel/conciliacion-real-panel.component';
 
 @NgModule({
   declarations: [
@@ -63,6 +64,7 @@ import { NetpayRecordatorioComponent }      from './components/netpay-recordator
     NetpayPanelComponent,
     NetpayReportePanelComponent,
     NetpayRecordatorioComponent,
+    ConciliacionRealPanelComponent,
   ],
   imports: [
     CommonModule,
