@@ -69,6 +69,13 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // para cada erpLink real) y en toggleCxC() (CxC nueva de esta sesión). Público: leído por
   // el template vía getAbonoPreview().
   abonoPreview            = new Map<string, AbonoPreviewState>();
+  // Fix UX (sticky footer + colapsable, 2026-12-10, pedido explícito del usuario): con
+  // muchas CxC vinculadas (o CxC con muchos abonos/movimientos) el bloque de cada una
+  // (Revisar/corregir selección, sugerido por Kore, warning, Actualizar) empujaba el pie
+  // del modal fuera de vista. Vive SOLO en el componente (nunca persiste, nunca viaja al
+  // backend) — initModal() lo vacía en cada apertura (ver ahí), así una CxC nunca arranca
+  // colapsada para un usuario que todavía no tocó el toggle de esta sesión.
+  collapsedCxcIds         = new Set<string>();
   // Pedido explícito del usuario (2026-11-30): evitar reconsultar Kore si ya se tiene el
   // preview de esta CxC — guarda el _id del movimiento para el que abonoPreview está
   // poblado, así initModal() solo vacía el cache cuando el modal realmente cambia de
@@ -341,6 +348,9 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.showErpCloseConfirm = false;
     this._clienteMarcarTodosOverride = null;
     this.netpayReporte = null;
+    // Colapsado por CxC: nunca persiste entre aperturas del modal (ver comentario de la
+    // declaración arriba) — se vacía siempre, incluso al reabrir el MISMO movimiento.
+    this.collapsedCxcIds = new Set<string>();
     // Pedido 2026-10-12: antes acá se llamaba loadErpCuentas(1) apenas se abría el modal,
     // trayendo TODO el mes sin ningún filtro (hasta 12,833 cuentas en un rango chico, ver
     // comentario del backend en erp.routes.js) — esa era la causa real de la lentitud al
@@ -1257,6 +1267,33 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
 
   getAbonoPreview(erpId: string): AbonoPreviewState | undefined {
     return this.abonoPreview.get(erpId);
+  }
+
+  // ── Colapsar/expandir por CxC (view-only, ver comentario de collapsedCxcIds) ──────────
+  isCxcCollapsed(erpId: string): boolean {
+    return this.collapsedCxcIds.has(erpId);
+  }
+
+  toggleCxcCollapse(erpId: string): void {
+    if (this.collapsedCxcIds.has(erpId)) this.collapsedCxcIds.delete(erpId);
+    else this.collapsedCxcIds.add(erpId);
+  }
+
+  // "Colapsar todo / Expandir todo" — par con muchas CxC vinculadas, el caso real que
+  // motiva este control (ver erp-linked-bar en el template). Expandido cuenta como estado
+  // por default: con 0 vinculadas, o si falta colapsar aunque sea una, el botón ofrece
+  // "Colapsar todo".
+  get allCxcCollapsed(): boolean {
+    const ids = this.erpIdsReales();
+    return ids.length > 0 && ids.every(id => this.collapsedCxcIds.has(id));
+  }
+
+  toggleCollapsarTodo(): void {
+    if (this.allCxcCollapsed) {
+      this.collapsedCxcIds.clear();
+    } else {
+      this.collapsedCxcIds = new Set(this.erpIdsReales());
+    }
   }
 
   toggleSelectorManual(erpId: string): void {

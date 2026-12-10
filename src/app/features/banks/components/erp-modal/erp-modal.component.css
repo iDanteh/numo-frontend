@@ -14,9 +14,19 @@
 .modal-box {
   position: relative;
   background: #fff; border-radius: 14px; width: 100%; max-width: 520px;
-  max-height: 90vh; overflow-y: auto;
+  max-height: 90vh; overflow: hidden;
   box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.08), 0 28px 72px rgba(0,0,0,.2);
   display: flex; flex-direction: column;
+}
+/* Fix UX (sticky footer, 2026-12-10, pedido explícito del usuario): antes era .modal-box
+   el que scrolleaba entero (overflow-y:auto arriba) — con muchas CxC vinculadas (o CxC con
+   muchos abonos/movimientos) eso arrastraba .modal-foot (Cancelar/Guardar) fuera de vista
+   junto con el resto del contenido. Ahora .modal-box solo recorta (overflow:hidden, header
+   y pie siguen siendo flex children normales con flex-shrink:0) y ÚNICAMENTE esta zona
+   intermedia scrollea — mismo criterio de columna flex que ya usaba .modal-box, solo que
+   ahora el scroll vive un nivel más adentro. */
+.erp-modal-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
 }
 .modal-head {
   display: flex; align-items: flex-start; justify-content: space-between;
@@ -164,6 +174,18 @@
   padding: 0; transition: background .1s, color .1s;
 }
 .erp-linked-empty { font-size: .74rem; color: #94a3b8; font-style: italic; }
+/* "Colapsar todo / Expandir todo" (sticky footer + colapsable, 2026-12-10) — vive al final
+   de .erp-linked-bar (display:flex), empujado a la derecha; mismo criterio visual ghost que
+   .erp-marcar-todos-btn de la lista de búsqueda, sin su acento índigo (esto no selecciona
+   nada, solo cambia la vista). */
+.erp-collapsar-todo-btn {
+  flex-shrink: 0; margin-left: auto;
+  border: 1px solid #e2e8f0; background: #fff; color: #64748b;
+  border-radius: 6px; padding: .3rem .65rem; font-size: .7rem; font-weight: 600;
+  cursor: pointer; font-family: inherit; white-space: nowrap;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.erp-collapsar-todo-btn:hover { background: #f1f5f9; border-color: #cbd5e1; color: #374151; }
 /* Chip de erpLink sintético de transferencia entre cajas — misma paleta ámbar que
    .erp-chip-traspaso en banks.component.css (mismo concepto: movimiento entre cuentas
    propias, no una CxC de cliente). */
@@ -394,6 +416,18 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   min-width: 0; flex-shrink: 1;
 }
+/* Toggle colapsar/expandir por CxC (sticky footer + colapsable, 2026-12-10) — mismo
+   patrón visual que .corte-panel-toggle-btn/.corte-panel-toggle-chevron de
+   bank-corte-panel.component.css (acá el chevron rota -90°, no 180° como allá). */
+.erp-abono-collapse-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; flex-shrink: 0;
+  background: none; border: none; color: #64748b; cursor: pointer;
+  border-radius: 4px; padding: 0; transition: background .1s, color .1s;
+}
+.erp-abono-collapse-btn:hover { background: #e2e8f0; color: #334155; }
+.erp-abono-collapse-chevron { transition: transform .15s ease; }
+.erp-abono-collapse-chevron.is-colapsado { transform: rotate(-90deg); }
 .erp-abono-loading { font-size: .74rem; color: #94a3b8; font-weight: 400; }
 .erp-abono-link-btn { flex-shrink: 0; }
 .erp-abono-refrescar-btn { margin-left: auto; }
@@ -447,6 +481,18 @@
 .erp-abono-mismatch {
   display: flex; align-items: center; gap: .4rem;
   margin-top: .35rem; font-size: .74rem; color: #b45309;
+}
+
+/* Resumen compacto cuando la CxC está colapsada (sticky footer + colapsable, 2026-12-10) —
+   conserva la señal de "Sugerido por Kore" y el warning de descuadre (abonoMismatch) sin
+   mostrar el resto del bloque (selector, estados, Actualizar). */
+.erp-abono-resumen-colapsado {
+  display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+  font-size: .76rem; color: #15803d; margin-top: .2rem;
+}
+.erp-abono-resumen-sin-monto { color: #94a3b8; font-style: italic; }
+.erp-abono-resumen-warning {
+  display: inline-flex; align-items: center; color: #b45309;
 }
 
 /* ── Lista de CxC ────────────────────────────────────────────────────────── */
