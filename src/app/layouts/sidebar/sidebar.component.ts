@@ -66,6 +66,7 @@ export class SidebarComponent {
         { label: 'Por facturar', icon: 'receipt-text', route: '/reportes/por-facturar', permissions: ['reportes:por-facturar'] },
         { label: 'Estadística por facturar', icon: 'percent', route: '/reportes/estadistica-por-facturar', permissions: ['reportes:por-facturar'] },
         { label: 'Fichas de efectivo', icon: 'hand-coins', route: '/reportes/fichas-efectivo', permissions: ['reportes:fichas-efectivo'] },
+        { label: 'Cuentas y clientes', icon: 'users', route: '/reportes/cuentas-clientes', permissions: ['reportes:cuentas-clientes'] },
         { label: 'Cierre de Mes', icon: 'lock', route: '/reportes/cierre-de-mes', permissions: ['visor:reports'] },
       ],
     },
