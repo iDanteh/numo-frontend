@@ -33,7 +33,7 @@
       <button class="btn btn-primary btn-sm" [disabled]="buscandoHistorial" (click)="buscarHistorial()">{{ buscandoHistorial ? 'Buscando…' : '🔎 Buscar' }}</button>
     </div>
     <div class="fe-tabla" *ngIf="historial">
-      <table class="cfdi-table">
+      <table class="cfdi-table fe-historial">
         <thead>
           <tr>
             <th>Folio</th><th>Sucursal</th><th>Periodo</th><th>Banco</th><th class="num">Total</th><th>Estado</th><th>Guardó</th><th></th>
@@ -53,11 +53,11 @@
               </td>
               <td class="text-xs">{{ h.creadoPor.nombre || '—' }}<div class="text-muted">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div>
                 <div *ngIf="h.actualizadaEn" class="text-muted" [title]="'Actualizada por ' + (h.actualizadaPor?.nombre || '—')">↻ {{ h.actualizadaPor?.nombre || '—' }} {{ h.actualizadaEn | date:'dd/MM/yy HH:mm' }}</div></td>
-              <td class="text-xs fe-nowrap">
+              <td class="text-xs fe-acciones-hist"><div>
                 <button class="btn btn-secondary btn-sm" (click)="abrir(h)">Ver</button>
                 <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm" (click)="actualizar(h)" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻ Actualizar</button>
                 <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm fe-btn-peligro" (click)="cancelar(h)">Cancelar</button>
-              </td>
+              </div></td>
             </tr>
             <tr *ngIf="h.coincidencias?.length" class="fe-coincide">
               <td></td>
@@ -412,6 +412,11 @@
   .fe-tab { border: 1px solid #cbd5e1; background: #fff; border-radius: .5rem; padding: .35rem .9rem; font-size: .85rem; cursor: pointer; }
   .fe-tab--on { background: #4f46e5; color: #fff; border-color: #4f46e5; }
   .fe-nowrap { white-space: nowrap; }
+  /* Historial (2026-12-10): con ↻ Actualizar no cabían los 3 botones y cfdi-table recorta cada
+     celda → Cancelar se ocultaba. Ancho automático, sin recorte; los botones bajan de línea. */
+  .fe-historial { table-layout: auto; min-width: 960px; }
+  .fe-historial td, .fe-historial th { overflow: visible; text-overflow: clip; }
+  .fe-acciones-hist > div { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; min-width: 230px; }
   .fe-btn-peligro { color: #b91c1c; }
   .fe-cancelada td { color: #94a3b8; text-decoration: line-through; }
   .fe-cancelada td:nth-child(6), .fe-cancelada td:last-child { text-decoration: none; }
