@@ -39,7 +39,15 @@ export interface DepositoSugerido {
   /** no_identificado | nuevo (recién cargado, aún sin identificar) */
   status?:    string | null;
   /** Lo que ya tiene ligado en Bancos aunque siga sin identificar (la sugerencia es sobre lo que resta) */
-  yaLigado?:  { facturas: string[]; aplicado: number; resta: number } | null;
+  yaLigado?:  {
+    facturas: string[]; aplicado: number; resta: number;
+    /** resta ≤ $50: sobrante chico (redondeo/comisión), no algo por aplicar */
+    variacion: boolean;
+    /** Con cuánto se liquidó cada factura contra su total */
+    detalle: { remision: string; total: number | null; liquidaCon: number }[];
+  } | null;
+  /** Banco desde el que se transfirió (BanCoppel, Mercado Pago…), aunque no traiga cuenta */
+  bancoOrigen?: string | null;
   /** null cuando el concepto no trae quién pagó */
   huella:     { tipo: TipoHuella; valor: string } | null;
   candidatos: ClienteDeCuenta[];
@@ -82,7 +90,7 @@ export interface HistorialCuenta {
   depositos: {
     id: string; banco: string; fecha: string; deposito: number; folio: string | null;
     numeroAutorizacion: string | null; status: string | null;
-    ligas: { factura: string | null; rfc: string | null; cliente: string | null; monto: number | null }[];
+    ligas: { factura: string | null; rfc: string | null; cliente: string | null; monto: number | null; total: number | null }[];
   }[];
   ligados:   number;
   sinLigar:  number;
