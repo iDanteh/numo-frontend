@@ -131,6 +131,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   motivoCancelacion = '';
   cancelando = false;
 
+  // Actualizar ficha guardada (2026-12-10): recalcula con los datos actuales y guarda quién.
+  actualizarTarget: { id: string; folio: number } | null = null;
+  actualizandoFicha = false;
+
   // Historial
   buscandoHistorial = false;
   historial: FichaGuardadaResumen[] | null = null;
@@ -399,6 +403,42 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
         if (this.historial) this.buscarHistorial();
       },
       error: err => { this.cancelando = false; this.toast.error(err?.error?.message || 'No se pudo cancelar la ficha'); },
+    });
+  }
+
+  // ── Actualizar ficha guardada (2026-12-10) ────────────────────────────────
+  actualizar(h: { id: string; folio: number }): void {
+    this.actualizarTarget = { id: h.id, folio: h.folio };
+  }
+
+  cerrarActualizar(): void {
+    if (this.actualizandoFicha) return;
+    this.actualizarTarget = null;
+  }
+
+  confirmarActualizar(): void {
+    const rfc = this.rfc;
+    const h = this.actualizarTarget;
+    if (!rfc || !h) return;
+    this.actualizandoFicha = true;
+    this.svc.actualizarFicha(rfc, h.id).subscribe({
+      next: g => {
+        this.actualizandoFicha = false;
+        this.actualizarTarget = null;
+        const ultima = g.actualizaciones?.[g.actualizaciones.length - 1];
+        const cambio = ultima && ultima.totalAntes != null && ultima.totalDespues != null && Math.abs(ultima.totalAntes - ultima.totalDespues) >= 0.005
+          ? ` — total ${ultima.totalAntes.toFixed(2)} → ${ultima.totalDespues.toFixed(2)}` : ' — el total no cambió';
+        this.toast.success(`Ficha ${this.folioTexto(g.folio)} actualizada${cambio}`);
+        // Si esa ficha está abierta se refresca; desde el historial no se cambia de vista.
+        if (this.ficha?.folio === g.folio) {
+          const vista = this.vistaActual;
+          this.mostrarGuardada(g);
+          this.vistaActual = vista;
+          this.ficha!.advertencias = g.advertencias ?? null;
+        }
+        if (this.historial) this.buscarHistorial();
+      },
+      error: err => { this.actualizandoFicha = false; this.toast.error(err?.error?.message || 'No se pudo actualizar la ficha'); },
     });
   }
 

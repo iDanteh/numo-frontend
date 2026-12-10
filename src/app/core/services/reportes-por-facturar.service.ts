@@ -268,6 +268,11 @@ export class ReportesPorFacturarService {
     return this.api.post<FichaGuardada & { resultadoActualizar: ResultadoActualizarAnexo }>(`${this.path}/fichas/guardadas/${id}/actualizar-anexo`, { rfc });
   }
 
+  /** Actualizar ficha guardada (2026-12-10): la recalcula con los datos actuales, mismo folio. Solo admin. */
+  actualizarFicha(rfc: string, id: string): Observable<FichaGuardada & { advertencias?: string[] | null }> {
+    return this.api.post<FichaGuardada & { advertencias?: string[] | null }>(`${this.path}/fichas/guardadas/${id}/actualizar`, { rfc });
+  }
+
   cancelarFicha(rfc: string, id: string, motivo: string): Observable<FichaGuardada> {
     return this.api.post<FichaGuardada>(`${this.path}/fichas/guardadas/${id}/cancelar`, { rfc, motivo });
   }
@@ -433,6 +438,9 @@ export interface FichaGuardadaResumen {
   createdAt:     string;
   canceladaEn?:  string | null;
   motivoCancelacion?: string | null;
+  /** Última vez que se actualizó (botón Actualizar, 2026-12-10) y quién. */
+  actualizadaEn?:  string | null;
+  actualizadaPor?: UsuarioFicha | null;
   /** Renglones que coinciden con la búsqueda (remisión / factura). */
   coincidencias?: DetalleFicha[];
 }
@@ -448,6 +456,7 @@ export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'c
   anexoActualizadoEn?: string | null;
   canceladaPor?:  UsuarioFicha | null;
   retiroEfectivoInformativo?: boolean;
+  actualizaciones?: { en: string; por: UsuarioFicha; totalAntes: number | null; totalDespues: number | null }[];
 }
 
 // ── Estadística por facturar ──────────────────────────────────────────────────
