@@ -25,8 +25,6 @@ export class CuentasClientesComponent implements OnInit {
   resumen: ResumenSugerencias | null = null;
   soloConVenta = false;
   depositos: DepositoSugerido[] = [];
-  /** depósito id → nombre del cliente abierto */
-  abierto: Record<string, string> = {};
   /** nombre del cliente → pendientes (o 'cargando') */
   pendientes: Record<string, PendientesCliente | 'cargando' | 'error'> = {};
 
@@ -37,17 +35,18 @@ export class CuentasClientesComponent implements OnInit {
   cuentas: CuentaConClientes[] | null = null;
   totalCuentas = 0;
   actualizadoEn: string | null = null;
-  facturasAbiertas: Record<string, boolean> = {};
 
   recalculando = false;
   descargando = false;
 
   /** clave de la cuenta → historial (o estado de carga) */
   historiales: Record<string, HistorialCuenta | 'cargando' | 'error'> = {};
-  /** Cuentas (pestaña Cuentas → clientes) con su historial abierto */
-  historialAbierto: Record<string, boolean> = {};
-  /** Depósitos (pestaña sugerencias) con el historial de su cuenta abierto */
-  historialDeposito: Record<string, boolean> = {};
+
+  /** Ventana flotante: depósito no identificado abierto y el cliente que se está viendo */
+  detalle: DepositoSugerido | null = null;
+  clienteDetalle: string | null = null;
+  /** Ventana flotante: cuenta (pestaña Cuentas → clientes) abierta */
+  cuentaDetalle: CuentaConClientes | null = null;
 
   readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor' };
 
@@ -70,10 +69,27 @@ export class CuentasClientesComponent implements OnInit {
     });
   }
 
-  verPendientes(d: DepositoSugerido, nombre: string | null): void {
-    if (!nombre) return;
-    if (this.abierto[d.id] === nombre) { delete this.abierto[d.id]; return; }
-    this.abierto[d.id] = nombre;
+  /** Abre la ventana del depósito: venta sugerida, facturas con saldo del cliente e historial de la cuenta. */
+  abrirDeposito(d: DepositoSugerido): void {
+    this.detalle = d;
+    this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
+    this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
+  }
+
+  elegirCliente(nombre: string | null): void {
+    this.clienteDetalle = nombre;
+    if (nombre) this.cargarPendientes(nombre);
+  }
+
+  abrirCuenta(c: CuentaConClientes): void {
+    this.cuentaDetalle = c;
+    this.cargarHistorial(c.clave);
+  }
+
+  cerrarDetalle(): void { this.detalle = null; this.clienteDetalle = null; }
+  cerrarCuenta(): void { this.cuentaDetalle = null; }
+
+  private cargarPendientes(nombre: string): void {
     const p = this.pendientes[nombre];
     if (p && p !== 'error') return;
     this.pendientes[nombre] = 'cargando';
@@ -81,6 +97,11 @@ export class CuentasClientesComponent implements OnInit {
       next: r => { this.pendientes[nombre] = r; },
       error: err => { this.pendientes[nombre] = 'error'; this.toast.error(err?.error?.message || 'Kore no respondió'); },
     });
+  }
+
+  reintentarPendientes(nombre: string): void {
+    delete this.pendientes[nombre];
+    this.cargarPendientes(nombre);
   }
 
   pendientesDe(nombre: string): PendientesCliente | null {
@@ -121,14 +142,12 @@ export class CuentasClientesComponent implements OnInit {
     });
   }
 
-  claveFacturas(clave: string, rfc: string): string { return `${clave}|${rfc}`; }
-
   /** Clave de la huella (igual que en el backend) a partir del tipo y valor. */
   claveHuella(tipo: TipoHuella, valor: string): string {
     return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : `EMISOR:${valor}`;
   }
 
-  private cargarHistorial(clave: string): void {
+  cargarHistorial(clave: string): void {
     const h = this.historiales[clave];
     if (h && h !== 'error') return;
     this.historiales[clave] = 'cargando';
@@ -136,16 +155,6 @@ export class CuentasClientesComponent implements OnInit {
       next: r => { this.historiales[clave] = r; },
       error: err => { this.historiales[clave] = 'error'; this.toast.error(err?.error?.message || 'No se pudo traer el historial'); },
     });
-  }
-
-  toggleHistorialCuenta(clave: string): void {
-    this.historialAbierto[clave] = !this.historialAbierto[clave];
-    if (this.historialAbierto[clave]) this.cargarHistorial(clave);
-  }
-
-  toggleHistorialDeposito(d: DepositoSugerido): void {
-    this.historialDeposito[d.id] = !this.historialDeposito[d.id];
-    if (this.historialDeposito[d.id]) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
   }
 
   historialDe(clave: string): HistorialCuenta | null {
