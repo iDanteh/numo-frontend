@@ -80,7 +80,13 @@
         ({{ resumen.montoConSugerencia | currency:'MXN':'symbol-narrow' }}).
         <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
       </span>
+      <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta"> Solo con venta sugerida</label>
       <span class="text-xs text-muted" *ngIf="cargandoSug">Buscando…</span>
+    </div>
+    <div class="text-xs cc-nota" *ngIf="resumen">
+      <span class="cc-ok">✅ {{ resumen.conVenta }} con venta sugerida</span>
+      <span class="text-muted" *ngIf="resumen.ventasCalculadasEn"> · calculadas el {{ resumen.ventasCalculadasEn | date:'dd/MM/yy HH:mm' }} (se recalculan cada 2 h)</span>
+      <span class="text-muted" *ngIf="!resumen.ventasCalculadasEn"> · aún no se calculan; se calculan cada 2 h o con ↻ Recalcular</span>
     </div>
     <div class="text-xs text-muted cc-nota">
       Solo es sugerencia: la liga se hace en Bancos. Clic en el cliente → sus facturas con saldo en Kore (últimos 6 meses):
@@ -93,10 +99,10 @@
       <div class="cc-scroll">
         <table class="data-table cc-tabla">
           <thead>
-            <tr><th>Fecha</th><th>Banco</th><th>Folio</th><th class="num">Depósito</th><th>Quién pagó</th><th>Cliente probable</th></tr>
+            <tr><th>Fecha</th><th>Banco</th><th>Folio</th><th class="num">Depósito</th><th>Quién pagó</th><th>Cliente probable</th><th>Venta sugerida</th></tr>
           </thead>
           <tbody>
-            <ng-container *ngFor="let d of depositos">
+            <ng-container *ngFor="let d of depositosVisibles">
               <tr>
                 <td class="text-xs cc-nw">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
                 <td class="text-xs">{{ d.banco }}</td>
@@ -119,9 +125,26 @@
                       · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
                   </div>
                 </td>
+                <td class="text-xs">
+                  <ng-container *ngIf="d.ventaSugerida as v; else sinCalc">
+                    <div *ngIf="v.tipo" class="cc-venta">
+                      <div *ngFor="let k of v.cuentas" class="cc-nw">
+                        ✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}
+                        <span class="text-muted" *ngIf="k.factura && k.remision">({{ k.remision }})</span>
+                      </div>
+                      <div class="text-muted">{{ comoCuadra[v.tipo] }}<ng-container *ngIf="d.candidatos.length > 1 || v.nombre !== d.candidatos[0]?.nombre"> · {{ v.nombre }}</ng-container></div>
+                      <div class="cc-mal" *ngIf="v.alternativas">⚠ hay {{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }} más que también cuadra{{ v.alternativas === 1 ? '' : 'n' }}</div>
+                    </div>
+                    <div *ngIf="!v.tipo" class="text-muted">
+                      Ninguna cuadra
+                      <div class="cc-mal" *ngIf="v.advertencia">⚠ {{ v.advertencia }}</div>
+                    </div>
+                  </ng-container>
+                  <ng-template #sinCalc><span class="text-muted">Por calcular</span></ng-template>
+                </td>
               </tr>
               <tr *ngIf="abierto[d.id] as nom" class="cc-detalle">
-                <td colspan="6">
+                <td colspan="7">
                   <div *ngIf="estado(nom) === 'cargando'" class="text-xs text-muted">⏳ Consultando en Kore las facturas de {{ nom }} (unos segundos)…</div>
                   <div *ngIf="estado(nom) === 'error'" class="text-xs cc-mal">Kore no respondió; vuelve a intentarlo.</div>
                   <ng-container *ngIf="pendientesDe(nom) as p">
@@ -130,14 +153,14 @@
                     <ng-container *ngIf="p.cuentas.length">
                       <div class="text-xs cc-hist-tit">
                         Facturas de <b>{{ nom }}</b> con saldo: {{ p.cuentas.length }} ({{ p.saldoTotal | currency:'MXN':'symbol-narrow' }}) —
-                        <span *ngIf="cuantasSugeridas(p, d.deposito) as n; else ninguna" class="cc-ok">{{ n }} cuadra{{ n === 1 ? '' : 'n' }} con el depósito de {{ d.deposito | currency:'MXN':'symbol-narrow' }}</span>
+                        <span *ngIf="cuantasSugeridas(p, d) as n; else ninguna" class="cc-ok">{{ n }} cuadra{{ n === 1 ? '' : 'n' }} con el depósito de {{ d.deposito | currency:'MXN':'symbol-narrow' }}</span>
                         <ng-template #ninguna><span class="text-muted">ninguna cuadra exacto con {{ d.deposito | currency:'MXN':'symbol-narrow' }}; puede ser abono o pago de varias</span></ng-template>
                       </div>
                       <table class="data-table cc-sub">
                         <thead><tr><th></th><th>Remisión</th><th>Factura</th><th>Fecha</th><th>Almacén</th><th>Tipo</th><th class="num">Total</th><th class="num">Saldo</th><th>Depósitos ya ligados en Bancos</th></tr></thead>
                         <tbody>
-                          <tr *ngFor="let k of p.cuentas" [class.cc-cuadra]="sugerida(k, d.deposito)">
-                            <td class="cc-nw">{{ sugerida(k, d.deposito) ? '✅ Sugerida' : '' }}</td>
+                          <tr *ngFor="let k of p.cuentas" [class.cc-cuadra]="sugerida(k, d)">
+                            <td class="cc-nw">{{ sugerida(k, d) ? '✅ Sugerida' : '' }}</td>
                             <td class="font-mono">{{ k.remision || '—' }}</td>
                             <td class="font-mono">{{ k.factura || 'sin factura' }}</td>
                             <td>{{ k.fecha | date:'dd/MM/yy' }}</td>
@@ -163,12 +186,12 @@
                 </td>
               </tr>
               <tr *ngIf="historialDeposito[d.id]" class="cc-detalle">
-                <td colspan="6">
+                <td colspan="7">
                   <ng-container *ngTemplateOutlet="tplHistorial; context: { clave: claveHuella(d.huella.tipo, d.huella.valor), resaltar: d.id }"></ng-container>
                 </td>
               </tr>
             </ng-container>
-            <tr *ngIf="!cargandoSug && !depositos.length"><td colspan="6" class="text-xs text-muted">No hay depósitos no identificados con cliente probable.</td></tr>
+            <tr *ngIf="!cargandoSug && !depositosVisibles.length"><td colspan="7" class="text-xs text-muted">No hay depósitos no identificados con cliente probable.</td></tr>
           </tbody>
         </table>
       </div>
@@ -279,5 +302,6 @@
   .cc-pill--si { background:#dcfce7; color:#166534; }
   .cc-pill--no { background:#fee2e2; color:#991b1b; }
   .cc-leyenda--verde { background:#dcfce7; padding:0 4px; border-radius:4px; font-weight:600; color:#166534; }
+  .cc-venta { background:#dcfce7; border-radius:6px; padding:.25rem .4rem; color:#14532d; }
   .num { text-align:right; }
 </style>

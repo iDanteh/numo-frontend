@@ -38,6 +38,19 @@ export interface DepositoSugerido {
   numeroAutorizacion: string | null;
   huella:     { tipo: TipoHuella; valor: string };
   candidatos: ClienteDeCuenta[];
+  /** Precalculada (cada 2 h): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
+  ventaSugerida: VentaSugerida | null;
+}
+
+export interface VentaSugerida {
+  /** saldo = saldo exacto · total = total exacto · suma = varias facturas · null = ninguna cuadra */
+  tipo:         'saldo' | 'total' | 'suma' | null;
+  rfc:          string | null;
+  nombre:       string | null;
+  cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null }[];
+  alternativas: number;
+  advertencia:  string | null;
+  calculadoEn:  string;
 }
 
 export interface CuentaPendienteKore {
@@ -77,6 +90,11 @@ export interface PendientesCliente {
   advertencia: string | null;
 }
 
+export interface ResumenSugerencias {
+  noIdentificados: number; conHuella: number; conSugerencia: number; montoConSugerencia: number;
+  conVenta: number; ventasCalculadasEn: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CuentasClientesService {
   private readonly path = '/cuentas-clientes';
@@ -86,7 +104,7 @@ export class CuentasClientesService {
     return this.api.get(`${this.path}/cuentas`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}) });
   }
 
-  sugerencias(banco: string): Observable<{ resumen: { noIdentificados: number; conHuella: number; conSugerencia: number; montoConSugerencia: number }; depositos: DepositoSugerido[] }> {
+  sugerencias(banco: string): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
     return this.api.get(`${this.path}/sugerencias`, banco ? { banco } : {});
   }
 
