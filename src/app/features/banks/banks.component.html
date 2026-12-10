@@ -1869,9 +1869,6 @@
         <select class="filter-sel" [(ngModel)]="activeStatus" [ngModelOptions]="{standalone:true}"
                 (ngModelChange)="loadMovements(1)">
           <option value="">Todos los estados</option>
-          <!-- 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): sin restricción de rol, mismo
-               criterio que no_identificado/identificado. -->
-          <option value="nuevo">Nuevo</option>
           <option value="no_identificado">No identificado</option>
           <option value="identificado">Identificado</option>
           <option *ngIf="!auth.hasRole('cobranza')" value="otros">Otros</option>

@@ -16,7 +16,7 @@ import { SocketService } from '../../core/services/socket.service';
 type ViewMode  = 'cards' | 'detail';
 type SortDir   = 'asc' | 'desc';
 type SortField = 'fecha' | 'banco' | 'deposito' | 'retiro' | 'diferencia' | 'saldo-erp';
-type StatusKey = 'nuevo' | 'no_identificado' | 'identificado' | 'otros' | 'reclasificado';
+type StatusKey = 'no_identificado' | 'identificado' | 'otros' | 'reclasificado';
 
 @Component({
   standalone: false,
@@ -82,9 +82,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     { value: 'otros',           label: 'Otros' },
     { value: 'reclasificado',   label: 'Por conciliar' },
     { value: 'no_identificado', label: 'No identificado' },
-    // 'nuevo' (2026-12-01, Conciliación Bancaria fase 1): default real de un movimiento
-    // recién importado, hasta que el cron lo reclasifique — ver BankMovement.model.js.
-    { value: 'nuevo',           label: 'Nuevo' },
   ];
 
   /** "Otros" solo es seleccionable/visible para banks:config, igual que en el resto de la vista. */
@@ -1751,7 +1748,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusLabel(s: BankStatus | string): string {
     const m: Record<string, string> = {
-      nuevo:           'Nuevo',
       no_identificado: 'No identificado',
       identificado:    'Identificado',
       otros:           'Otros',
@@ -1762,7 +1758,6 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusClass(s: BankStatus | string): string {
     const m: Record<string, string> = {
-      nuevo:           'st-nuevo',
       no_identificado: 'st-pending',
       identificado:    'st-done',
       otros:           'st-other',

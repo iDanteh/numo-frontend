@@ -39,10 +39,7 @@ export class ReportPanelComponent implements OnInit, OnChanges, OnDestroy {
   @Output() closed       = new EventEmitter<void>();
 
   // ── Constantes ──────────────────────────────────────────────────────────
-  // 'nuevo' (2026-12-01, Conciliación Bancaria fase 1) agregado al final — el resto de la
-  // lógica de este componente (reportAllStatusesChecked, el envío de `status:undefined`
-  // cuando están todos marcados) se deriva de REPORT_ALL_STATUSES.length, sin más cambios.
-  readonly REPORT_ALL_STATUSES = ['no_identificado', 'identificado', 'otros', 'reclasificado', 'nuevo'];
+  readonly REPORT_ALL_STATUSES = ['no_identificado', 'identificado', 'otros', 'reclasificado'];
   readonly REPORT_ALL_TIPOS    = ['deposito', 'retiro'];
   readonly COL_KEYS: string[]  = ['saldoErp', 'folioFiscal', 'formaPago', 'retencion', 'ficha', 'regla', 'fechaImportacion', 'puntos'];
   readonly COL_LABELS: Record<string, string> = {
