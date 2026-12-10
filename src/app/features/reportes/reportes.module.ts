@@ -11,6 +11,7 @@ import { CierreMesComponent } from './cierre-mes/cierre-mes.component';
 import { PorFacturarComponent } from './por-facturar/por-facturar.component';
 import { EstadisticaPorFacturarComponent } from './estadistica-por-facturar/estadistica-por-facturar.component';
 import { FichasEfectivoComponent } from './fichas-efectivo/fichas-efectivo.component';
+import { CuentasClientesComponent } from './cuentas-clientes/cuentas-clientes.component';
 import { PermissionGuard } from '../../core/guards/permission.guard';
 
 // Cada reporte exige su permiso: "Por facturar" tiene uno propio y asignable
@@ -18,7 +19,7 @@ import { PermissionGuard } from '../../core/guards/permission.guard';
 const VISOR_REPORTS = { canActivate: [PermissionGuard], data: { permissions: ['visor:reports'] } };
 
 @NgModule({
-  declarations: [ReportesHubComponent, PagosBancoComponent, DepositoIngresosComponent, SugerenciasConciliacionPanelComponent, CierreMesComponent, PorFacturarComponent, EstadisticaPorFacturarComponent, FichasEfectivoComponent],
+  declarations: [ReportesHubComponent, PagosBancoComponent, DepositoIngresosComponent, SugerenciasConciliacionPanelComponent, CierreMesComponent, PorFacturarComponent, EstadisticaPorFacturarComponent, FichasEfectivoComponent, CuentasClientesComponent],
   imports: [
     CommonModule,
     ReactiveFormsModule,
@@ -35,6 +36,8 @@ const VISOR_REPORTS = { canActivate: [PermissionGuard], data: { permissions: ['v
       { path: 'estadistica-por-facturar', component: EstadisticaPorFacturarComponent, canActivate: [PermissionGuard], data: { permissions: ['reportes:por-facturar'] } },
       // 2026-11-04: fichas de efectivo — permiso propio que solo el administrador asigna.
       { path: 'fichas-efectivo', component: FichasEfectivoComponent, canActivate: [PermissionGuard], data: { permissions: ['reportes:fichas-efectivo'] } },
+      // 2026-12-10: rastro cuenta → cliente y sugerencias de no identificados.
+      { path: 'cuentas-clientes', component: CuentasClientesComponent, canActivate: [PermissionGuard], data: { permissions: ['reportes:cuentas-clientes'] } },
     ]),
   ],
 })
