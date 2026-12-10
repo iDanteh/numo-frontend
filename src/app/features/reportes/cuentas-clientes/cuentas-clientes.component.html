@@ -32,6 +32,10 @@
         <option value="Banamex">Banamex</option>
         <option value="Azteca">Azteca</option>
       </select>
+      <select class="form-control form-control-sm" style="width:170px" [(ngModel)]="origen" title="Banco desde el que transfirieron">
+        <option value="">Cualquier banco de origen</option>
+        <option *ngFor="let o of origenes" [value]="o">De {{ o }}</option>
+      </select>
       <span class="text-xs" *ngIf="resumen">
         <b>{{ resumen.conSugerencia }}</b> de {{ resumen.noIdentificados }} depósitos no identificados tienen cliente probable
         ({{ resumen.montoConSugerencia | currency:'MXN':'symbol-narrow' }}).
@@ -63,10 +67,14 @@
               <td class="text-xs font-mono">{{ d.folio || '—' }}<div *ngIf="d.status === 'nuevo'"><span class="cc-pill cc-pill--nuevo">Nuevo</span></div></td>
               <td class="text-xs font-mono">{{ d.numeroAutorizacion || '—' }}</td>
               <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}
-                <div *ngIf="d.yaLigado as y" class="cc-ligado">ligado {{ y.aplicado | currency:'MXN':'symbol-narrow' }}<br>resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</div></td>
+                <ng-container *ngIf="d.yaLigado as y">
+                  <div *ngIf="y.variacion"><span class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span></div>
+                  <div *ngIf="!y.variacion" class="cc-ligado">ligado {{ y.aplicado | currency:'MXN':'symbol-narrow' }}<br>resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</div>
+                </ng-container></td>
               <td class="text-xs">
                 <ng-container *ngIf="d.huella as hu; else sinHuella"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></ng-container>
-                <ng-template #sinHuella><span class="text-muted">—</span></ng-template>
+                <ng-template #sinHuella><span class="text-muted">{{ d.bancoOrigen ? '' : '—' }}</span></ng-template>
+                <div *ngIf="d.bancoOrigen" class="text-muted">desde {{ d.bancoOrigen }}<ng-container *ngIf="!d.huella"> · sin cuenta</ng-container></div>
               </td>
               <td class="text-xs">
                 <ng-container *ngIf="d.candidatos.length; else sinCand">
@@ -169,7 +177,7 @@
       </div>
       <div class="cc-modal-scroll">
         <table class="data-table cc-sub">
-          <thead><tr><th>Fecha</th><th>Banco</th><th>Folio</th><th>Autorización</th><th class="num">Depósito</th><th>Estado</th><th>Factura</th><th>Cliente</th><th class="num">Aplicado</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Banco</th><th>Folio</th><th>Autorización</th><th class="num">Depósito</th><th>Estado</th><th>Factura</th><th>Cliente</th><th class="num">Total</th><th class="num">Liquida con</th></tr></thead>
           <tbody>
             <ng-container *ngFor="let d of h.depositos">
               <tr *ngIf="!d.ligas.length" [class.cc-actual]="d.id === resaltar">
@@ -179,7 +187,7 @@
                 <td class="font-mono">{{ d.numeroAutorizacion || '—' }}</td>
                 <td class="num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}</td>
                 <td><span class="cc-pill cc-pill--no">{{ etiquetaStatus[d.status || ''] || d.status || '—' }}</span></td>
-                <td colspan="3" class="text-muted">{{ d.id === resaltar ? '← este depósito' : 'Sin ligar' }}</td>
+                <td colspan="4" class="text-muted">{{ d.id === resaltar ? '← este depósito' : 'Sin ligar' }}</td>
               </tr>
               <tr *ngFor="let l of d.ligas; let i = index" [class.cc-actual]="d.id === resaltar">
                 <ng-container *ngIf="i === 0">
@@ -192,10 +200,11 @@
                 </ng-container>
                 <td class="font-mono">{{ l.factura || '—' }}</td>
                 <td>{{ l.cliente || '—' }}</td>
-                <td class="num">{{ l.monto != null ? (l.monto | currency:'MXN':'symbol-narrow') : '—' }}</td>
+                <td class="num">{{ l.total != null ? (l.total | currency:'MXN':'symbol-narrow') : '—' }}</td>
+                <td class="num" [class.cc-mal]="l.total != null && l.monto != null && l.total - l.monto > 0.05">{{ l.monto != null ? (l.monto | currency:'MXN':'symbol-narrow') : '—' }}</td>
               </tr>
             </ng-container>
-            <tr *ngIf="!h.depositos.length"><td colspan="9" class="text-muted">Sin depósitos.</td></tr>
+            <tr *ngIf="!h.depositos.length"><td colspan="10" class="text-muted">Sin depósitos.</td></tr>
           </tbody>
         </table>
       </div>
@@ -210,15 +219,41 @@
       <div><span class="text-muted">Folio</span><b class="font-mono">{{ d.folio || '—' }}</b></div>
       <div><span class="text-muted">Autorización</span><b class="font-mono">{{ d.numeroAutorizacion || '—' }}</b></div>
       <div><span class="text-muted">Depósito</span><b>{{ d.deposito | currency:'MXN':'symbol-narrow' }}</b></div>
+      <div *ngIf="d.bancoOrigen"><span class="text-muted">Banco de origen</span><b>{{ d.bancoOrigen }}</b></div>
       <div *ngIf="d.yaLigado as y" class="cc-datos-ligado"><span class="text-muted">Ya ligado en Bancos</span>
-        <b>{{ y.facturas.join(', ') }} · {{ y.aplicado | currency:'MXN':'symbol-narrow' }}</b>
-        <span>resta por aplicar <b>{{ y.resta | currency:'MXN':'symbol-narrow' }}</b></span></div>
+        <b>{{ y.aplicado | currency:'MXN':'symbol-narrow' }} en {{ y.facturas.length }} factura{{ y.facturas.length === 1 ? '' : 's' }}</b>
+        <span *ngIf="y.variacion" class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
+        <span *ngIf="!y.variacion && y.resta > 0.05">resta por aplicar <b>{{ y.resta | currency:'MXN':'symbol-narrow' }}</b></span></div>
       <div><span class="text-muted">Quién pagó</span>
         <b *ngIf="d.huella as hu; else qpNo"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></b>
         <ng-template #qpNo><b class="text-muted">No viene en el concepto</b></ng-template>
       </div>
     </div>
     <div class="text-xs text-muted cc-concepto">{{ d.concepto }}</div>
+
+    <ng-container *ngIf="d.yaLigado as y">
+      <div class="cc-sec">Ya ligado en Bancos</div>
+      <table class="data-table cc-sub">
+        <thead><tr><th>Remisión</th><th class="num">Total</th><th class="num">Liquida con</th><th class="num">Diferencia</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let x of y.detalle">
+            <td class="font-mono">{{ x.remision }}</td>
+            <td class="num">{{ x.total != null ? (x.total | currency:'MXN':'symbol-narrow') : '—' }}</td>
+            <td class="num font-semibold">{{ x.liquidaCon | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ x.total != null ? ((x.total - x.liquidaCon) | currency:'MXN':'symbol-narrow') : '—' }}</td>
+            <td><span *ngIf="x.total != null && x.total - x.liquidaCon > 0.05" class="cc-pill cc-pill--var">menos que el total (descuento o abono)</span></td>
+          </tr>
+          <tr class="cc-tot">
+            <td>Depósito {{ d.deposito | currency:'MXN':'symbol-narrow' }}</td><td></td>
+            <td class="num">{{ y.aplicado | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num" colspan="2">
+              <span *ngIf="y.variacion" class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
+              <span *ngIf="!y.variacion && y.resta > 0.05">resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </ng-container>
 
     <div *ngIf="!d.candidatos.length" class="cc-sin-cand">
       Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
@@ -400,5 +435,6 @@
   .cc-ligado { font-size:.65rem; font-weight:600; color:#1e40af; }
   .cc-datos > div.cc-datos-ligado { background:#eff6ff; border-color:#bfdbfe; grid-column:span 2; }
   .cc-sec-nota { font-weight:400; color:#64748b; font-size:.7rem; margin-left:.4rem; }
+  .cc-pill--var { background:#fef3c7; color:#92400e; }
   .num { text-align:right; }
 </style>
