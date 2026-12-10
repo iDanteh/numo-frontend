@@ -74,6 +74,33 @@
     </div>
   </div>
 
+  <!-- Ventanas de Actualizar / Cancelar FUERA de las vistas (2026-12-10): dentro de "Nueva ficha" no
+       aparecían al usar los botones desde Fichas guardadas (el historial). -->
+  <!-- Actualizar ficha guardada (2026-12-10) -->
+  <app-modal *ngIf="actualizarTarget as at" [title]="'Actualizar ficha ' + folioTexto(at.folio)" size="sm" (close)="cerrarActualizar()">
+    <p class="text-sm">Se vuelve a calcular la ficha con los datos actuales de Kore y NUMO, con el mismo folio {{ folioTexto(at.folio) }} y los mismos días. Queda registrado quién la actualizó y el total de antes y después.</p>
+    <p class="text-xs text-muted" *ngIf="actualizandoFicha">⏳ Consultando en Kore la caja de cada día…</p>
+    <div modal-footer>
+      <button class="btn btn-ghost" type="button" (click)="cerrarActualizar()" [disabled]="actualizandoFicha">Regresar</button>
+      <button class="btn btn-primary" type="button" (click)="confirmarActualizar()" [disabled]="actualizandoFicha">
+        {{ actualizandoFicha ? 'Actualizando…' : '↻ Actualizar ficha' }}
+      </button>
+    </div>
+  </app-modal>
+
+  <!-- Cancelar ficha: ventana homologada (2026-11-05, antes window.prompt) -->
+  <app-modal *ngIf="cancelarTarget as ct" [title]="'Cancelar ficha ' + folioTexto(ct.folio)" size="sm" (close)="cerrarCancelar()">
+    <p class="text-sm">Los días de esta ficha quedan libres para hacer otra. El folio {{ folioTexto(ct.folio) }} no se vuelve a usar.</p>
+    <label class="form-label-sm">Motivo de la cancelación</label>
+    <textarea class="form-control-sm fe-motivo" rows="3" maxlength="300" [(ngModel)]="motivoCancelacion" placeholder="Escribe el motivo (mínimo 5 caracteres)"></textarea>
+    <div modal-footer>
+      <button class="btn btn-ghost" type="button" (click)="cerrarCancelar()" [disabled]="cancelando">Regresar</button>
+      <button class="btn btn-danger" type="button" (click)="confirmarCancelar()" [disabled]="cancelando || motivoCancelacion.trim().length < 5">
+        {{ cancelando ? 'Cancelando…' : 'Cancelar ficha' }}
+      </button>
+    </div>
+  </app-modal>
+
   <ng-container *ngIf="vistaActual === 'nueva'">
   <!-- Ficha guardada abierta -->
   <div class="fe-guardada fe-no-imprimir" *ngIf="soloLectura && ficha as f" [class.fe-guardada--cancelada]="f.estado === 'cancelada'">
@@ -115,30 +142,6 @@
     <div class="text-xs text-muted fe-nota" *ngIf="generando">⏳ Consultando en Kore la caja de cada día…</div>
   </div>
 
-  <!-- Actualizar ficha guardada (2026-12-10) -->
-  <app-modal *ngIf="actualizarTarget as at" [title]="'Actualizar ficha ' + folioTexto(at.folio)" size="sm" (close)="cerrarActualizar()">
-    <p class="text-sm">Se vuelve a calcular la ficha con los datos actuales de Kore y NUMO, con el mismo folio {{ folioTexto(at.folio) }} y los mismos días. Queda registrado quién la actualizó y el total de antes y después.</p>
-    <p class="text-xs text-muted" *ngIf="actualizandoFicha">⏳ Consultando en Kore la caja de cada día…</p>
-    <div modal-footer>
-      <button class="btn btn-ghost" type="button" (click)="cerrarActualizar()" [disabled]="actualizandoFicha">Regresar</button>
-      <button class="btn btn-primary" type="button" (click)="confirmarActualizar()" [disabled]="actualizandoFicha">
-        {{ actualizandoFicha ? 'Actualizando…' : '↻ Actualizar ficha' }}
-      </button>
-    </div>
-  </app-modal>
-
-  <!-- Cancelar ficha: ventana homologada (2026-11-05, antes window.prompt) -->
-  <app-modal *ngIf="cancelarTarget as ct" [title]="'Cancelar ficha ' + folioTexto(ct.folio)" size="sm" (close)="cerrarCancelar()">
-    <p class="text-sm">Los días de esta ficha quedan libres para hacer otra. El folio {{ folioTexto(ct.folio) }} no se vuelve a usar.</p>
-    <label class="form-label-sm">Motivo de la cancelación</label>
-    <textarea class="form-control-sm fe-motivo" rows="3" maxlength="300" [(ngModel)]="motivoCancelacion" placeholder="Escribe el motivo (mínimo 5 caracteres)"></textarea>
-    <div modal-footer>
-      <button class="btn btn-ghost" type="button" (click)="cerrarCancelar()" [disabled]="cancelando">Regresar</button>
-      <button class="btn btn-danger" type="button" (click)="confirmarCancelar()" [disabled]="cancelando || motivoCancelacion.trim().length < 5">
-        {{ cancelando ? 'Cancelando…' : 'Cancelar ficha' }}
-      </button>
-    </div>
-  </app-modal>
 
   <!-- Ficha -->
   <ng-container *ngIf="ficha as f">
