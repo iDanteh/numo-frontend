@@ -62,7 +62,8 @@
               <td class="text-xs">{{ d.banco }}</td>
               <td class="text-xs font-mono">{{ d.folio || '—' }}<div *ngIf="d.status === 'nuevo'"><span class="cc-pill cc-pill--nuevo">Nuevo</span></div></td>
               <td class="text-xs font-mono">{{ d.numeroAutorizacion || '—' }}</td>
-              <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}</td>
+              <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}
+                <div *ngIf="d.yaLigado as y" class="cc-ligado">ligado {{ y.aplicado | currency:'MXN':'symbol-narrow' }}<br>resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</div></td>
               <td class="text-xs">
                 <ng-container *ngIf="d.huella as hu; else sinHuella"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></ng-container>
                 <ng-template #sinHuella><span class="text-muted">—</span></ng-template>
@@ -209,6 +210,9 @@
       <div><span class="text-muted">Folio</span><b class="font-mono">{{ d.folio || '—' }}</b></div>
       <div><span class="text-muted">Autorización</span><b class="font-mono">{{ d.numeroAutorizacion || '—' }}</b></div>
       <div><span class="text-muted">Depósito</span><b>{{ d.deposito | currency:'MXN':'symbol-narrow' }}</b></div>
+      <div *ngIf="d.yaLigado as y" class="cc-datos-ligado"><span class="text-muted">Ya ligado en Bancos</span>
+        <b>{{ y.facturas.join(', ') }} · {{ y.aplicado | currency:'MXN':'symbol-narrow' }}</b>
+        <span>resta por aplicar <b>{{ y.resta | currency:'MXN':'symbol-narrow' }}</b></span></div>
       <div><span class="text-muted">Quién pagó</span>
         <b *ngIf="d.huella as hu; else qpNo"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></b>
         <ng-template #qpNo><b class="text-muted">No viene en el concepto</b></ng-template>
@@ -223,7 +227,11 @@
 
     <ng-container *ngIf="d.candidatos.length">
     <!-- Venta sugerida -->
-    <div class="cc-sec">Venta sugerida</div>
+    <div class="cc-sec">Venta sugerida
+      <span *ngIf="d.yaLigado" class="cc-sec-nota">(sobre lo que resta: {{ monto(d) | currency:'MXN':'symbol-narrow' }})</span>
+      <span *ngIf="recalculandoVenta" class="cc-sec-nota">⏳ actualizando con Kore…</span>
+      <span *ngIf="!recalculandoVenta && d.ventaSugerida?.calculadoEn" class="cc-sec-nota">al {{ d.ventaSugerida?.calculadoEn | date:'dd/MM HH:mm' }}</span>
+    </div>
     <ng-container *ngIf="d.ventaSugerida as v; else ventaPend">
       <div *ngIf="v.tipo" class="cc-venta cc-venta--grande">
         <div *ngFor="let k of v.cuentas">
@@ -245,7 +253,7 @@
         </div>
       </div>
       <div *ngIf="!v.tipo && !v.aproximadas?.length" class="text-xs">
-        Ninguna factura con saldo de los clientes probables cuadra con {{ d.deposito | currency:'MXN':'symbol-narrow' }}
+        Ninguna factura con saldo de los clientes probables cuadra con {{ monto(d) | currency:'MXN':'symbol-narrow' }}
         (ni sola ni sumando 2 a 4) ni se acerca. Puede ser un abono, un pago con ajuste, o una venta a nombre de otro cliente.
         <div class="cc-mal" *ngIf="v.advertencia">⚠ {{ v.advertencia }}</div>
       </div>
@@ -279,7 +287,8 @@
               <tbody>
                 <tr *ngFor="let k of p.cuentas" [class.cc-cuadra]="sugerida(k, d)" [class.cc-cerca]="aproximada(k, d)">
                   <td class="cc-nw">{{ sugerida(k, d) ? '✅ Sugerida' : aproximada(k, d) ? '≈ Aproximada' : '' }}
-                    <div *ngIf="aproximada(k, d)" class="text-muted">dif {{ (d.deposito - k.saldo) | currency:'MXN':'symbol-narrow' }}</div></td>
+                    <div *ngIf="aproximada(k, d)" class="text-muted">dif {{ (monto(d) - k.saldo) | currency:'MXN':'symbol-narrow' }}</div>
+                    <div *ngIf="d.yaLigado?.facturas?.includes(k.remision || '')" class="cc-ligado">ya ligada a este depósito</div></td>
                   <td class="font-mono">{{ k.factura || 'sin factura' }}</td>
                   <td class="font-mono">{{ k.remision || '—' }}</td>
                   <td class="cc-nw">{{ k.fecha | date:'dd/MM/yy' }}</td>
@@ -388,5 +397,8 @@
   .cc-aprox { background:#fef3c7; border-radius:6px; padding:.25rem .4rem; color:#78350f; }
   .cc-cerca td { background:#fef3c7 !important; }
   .cc-pill--nuevo { background:#dbeafe; color:#1e40af; }
+  .cc-ligado { font-size:.65rem; font-weight:600; color:#1e40af; }
+  .cc-datos > div.cc-datos-ligado { background:#eff6ff; border-color:#bfdbfe; grid-column:span 2; }
+  .cc-sec-nota { font-weight:400; color:#64748b; font-size:.7rem; margin-left:.4rem; }
   .num { text-align:right; }
 </style>
