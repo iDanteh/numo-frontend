@@ -327,7 +327,9 @@
   .cc-chip { border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:8px; padding:.25rem .55rem; font-size:.75rem; cursor:pointer; text-align:left; display:flex; flex-direction:column; }
   .cc-chip--on { background:#1d4ed8; color:#fff; border-color:#1d4ed8; }
   .cc-chip-sub { font-size:.65rem; opacity:.8; }
-  .cc-modal-scroll { max-height:320px; overflow:auto; }
+  /* Sin alto máximo: las tablas se ven completas y solo se desplaza la ventana (antes quedaban en un cuadro de 320 px). */
+  .cc-modal-scroll { overflow-x:auto; }
+  .cc-modal-scroll .cc-sub { min-width:900px; }
   .cc-hist-tit { font-size:.75rem; margin:.1rem 0 .3rem; }
   .cc-sub { font-size:.72rem; background:#fff; width:100%; }
   .cc-sub td, .cc-sub th { padding:.3rem .5rem; vertical-align:top; }
