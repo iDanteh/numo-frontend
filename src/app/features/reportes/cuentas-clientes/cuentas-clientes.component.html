@@ -1,0 +1,175 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Cuentas y clientes</div>
+      <div class="page-subtitle">Qué cuenta, CLABE o emisor ha pagado facturas de qué cliente — y a quién pueden ser los depósitos no identificados</div>
+    </div>
+    <div class="cc-header-der">
+      <span class="text-xs text-muted" *ngIf="actualizadoEn">Rastro al {{ actualizadoEn | date:'dd/MM/yy HH:mm' }}</span>
+      <button class="btn btn-secondary btn-sm" (click)="recalcular()" [disabled]="recalculando"
+              title="Se arma solo cada noche; esto lo vuelve a armar ahora con los depósitos ya ligados">
+        {{ recalculando ? 'Recalculando…' : '↻ Recalcular rastro' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="cc-tabs">
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias'" (click)="cambiar('sugerencias')">🔎 No identificados con sugerencia</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'cuentas'" (click)="cambiar('cuentas')">🏦 Cuentas → clientes</button>
+  </div>
+
+  <!-- ── No identificados con sugerencia ─────────────────────────────── -->
+  <ng-container *ngIf="vista === 'sugerencias'">
+    <div class="table-card cc-barra">
+      <select class="form-control form-control-sm" style="width:160px" [(ngModel)]="banco" (ngModelChange)="cargarSugerencias()">
+        <option value="">Todos los bancos</option>
+        <option value="BBVA">BBVA</option>
+        <option value="Santander">Santander</option>
+        <option value="Banamex">Banamex</option>
+      </select>
+      <span class="text-xs" *ngIf="resumen">
+        <b>{{ resumen.conSugerencia }}</b> de {{ resumen.noIdentificados }} depósitos no identificados tienen cliente probable
+        ({{ resumen.montoConSugerencia | currency:'MXN':'symbol-narrow' }}).
+        <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
+      </span>
+      <span class="text-xs text-muted" *ngIf="cargandoSug">Buscando…</span>
+    </div>
+    <div class="text-xs text-muted cc-nota">Solo es sugerencia: la liga se hace en Bancos. Los pendientes salen de Kore (cuentas con saldo de los últimos 6 meses); en verde las que cuadran con el depósito.</div>
+
+    <div class="table-card">
+      <div class="cc-scroll">
+        <table class="data-table cc-tabla">
+          <thead>
+            <tr><th>Fecha</th><th>Banco</th><th>Folio</th><th class="num">Depósito</th><th>Quién pagó</th><th>Cliente probable</th></tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let d of depositos">
+              <tr>
+                <td class="text-xs cc-nw">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
+                <td class="text-xs">{{ d.banco }}</td>
+                <td class="text-xs font-mono">{{ d.folio || '—' }}</td>
+                <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}</td>
+                <td class="text-xs" [title]="d.concepto">
+                  <span class="cc-tipo">{{ etiquetaTipo[d.huella.tipo] }}</span> <span class="font-mono">{{ d.huella.valor }}</span>
+                </td>
+                <td class="text-xs">
+                  <div *ngFor="let c of d.candidatos" class="cc-cand">
+                    <button class="btn btn-sm cc-cand-btn" [class.cc-cand-btn--on]="abierto[d.id] === c.nombre" (click)="verPendientes(d, c.nombre)"
+                            title="Ver sus cuentas por cobrar con saldo en Kore">
+                      {{ c.nombre || c.rfc }}
+                    </button>
+                    <span class="text-muted">{{ c.rfc }} · {{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }} desde ahí · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
+                  </div>
+                </td>
+              </tr>
+              <tr *ngIf="abierto[d.id] as nom" class="cc-detalle">
+                <td colspan="6">
+                  <div *ngIf="estado(nom) === 'cargando'" class="text-xs text-muted">⏳ Consultando en Kore las cuentas de {{ nom }} (unos segundos)…</div>
+                  <div *ngIf="estado(nom) === 'error'" class="text-xs cc-mal">Kore no respondió; vuelve a intentarlo.</div>
+                  <ng-container *ngIf="pendientesDe(nom) as p">
+                    <div class="text-xs cc-mal" *ngIf="p.advertencia">⚠ {{ p.advertencia }}</div>
+                    <div class="text-xs" *ngIf="!p.cuentas.length">{{ nom }} no tiene cuentas por cobrar con saldo en Kore en los últimos {{ p.meses }} meses.</div>
+                    <table class="data-table cc-sub" *ngIf="p.cuentas.length">
+                      <thead><tr><th>Remisión</th><th>Factura</th><th>Fecha</th><th>Almacén</th><th>Tipo</th><th class="num">Total</th><th class="num">Saldo</th></tr></thead>
+                      <tbody>
+                        <tr *ngFor="let k of p.cuentas" [class.cc-cuadra]="cuadra(k.saldo, d.deposito) || cuadra(k.total, d.deposito)">
+                          <td class="font-mono">{{ k.remision || '—' }}</td>
+                          <td class="font-mono">{{ k.factura || 'sin factura' }}</td>
+                          <td>{{ k.fecha | date:'dd/MM/yy' }}</td>
+                          <td>{{ k.almacen || '—' }}</td>
+                          <td>{{ k.tipoPago || '—' }}</td>
+                          <td class="num">{{ k.total | currency:'MXN':'symbol-narrow' }}</td>
+                          <td class="num font-semibold">{{ k.saldo | currency:'MXN':'symbol-narrow' }}</td>
+                        </tr>
+                        <tr class="cc-tot"><td colspan="6">Saldo total del cliente</td><td class="num">{{ p.saldoTotal | currency:'MXN':'symbol-narrow' }}</td></tr>
+                      </tbody>
+                    </table>
+                  </ng-container>
+                </td>
+              </tr>
+            </ng-container>
+            <tr *ngIf="!cargandoSug && !depositos.length"><td colspan="6" class="text-xs text-muted">No hay depósitos no identificados con cliente probable.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- ── Cuentas → clientes ───────────────────────────────────────────── -->
+  <ng-container *ngIf="vista === 'cuentas'">
+    <div class="table-card cc-barra">
+      <input type="search" class="form-control form-control-sm cc-buscar" [(ngModel)]="q" (keyup.enter)="buscarCuentas()"
+             placeholder="Cuenta, CLABE, nombre del emisor, cliente o RFC">
+      <select class="form-control form-control-sm" style="width:150px" [(ngModel)]="tipo" (ngModelChange)="buscarCuentas()">
+        <option value="">Todos</option>
+        <option value="cuenta">Cuenta BBVA</option>
+        <option value="clabe">CLABE</option>
+        <option value="emisor">Emisor (Banamex)</option>
+      </select>
+      <button class="btn btn-primary btn-sm" (click)="buscarCuentas()" [disabled]="cargandoCtas">{{ cargandoCtas ? 'Buscando…' : 'Buscar' }}</button>
+      <span class="text-xs text-muted" *ngIf="cuentas">{{ totalCuentas }} cuenta{{ totalCuentas === 1 ? '' : 's' }}{{ totalCuentas > cuentas.length ? ' (se muestran ' + cuentas.length + ')' : '' }}</span>
+    </div>
+
+    <div class="table-card">
+      <div class="cc-scroll">
+        <table class="data-table cc-tabla">
+          <thead>
+            <tr><th>Quién pagó</th><th>Banco</th><th>Cliente</th><th class="num">Depósitos</th><th class="num">Total</th><th>Primer / último pago</th><th>Facturas</th></tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let c of cuentas || []">
+              <tr *ngFor="let cl of c.clientes; let i = index" [class.cc-ambigua]="c.clientes.length > 1">
+                <td class="text-xs" *ngIf="i === 0" [attr.rowspan]="c.clientes.length">
+                  <span class="cc-tipo">{{ etiquetaTipo[c.tipo] }}</span> <span class="font-mono">{{ c.valor }}</span>
+                  <div *ngIf="c.clientes.length > 1" class="cc-mal">⚠ {{ c.clientes.length }} clientes</div>
+                </td>
+                <td class="text-xs" *ngIf="i === 0" [attr.rowspan]="c.clientes.length">{{ c.banco || '—' }}</td>
+                <td class="text-xs">{{ cl.nombre || '—' }}<div class="text-muted font-mono">{{ cl.rfc }}</div></td>
+                <td class="text-xs num">{{ cl.depositos }}</td>
+                <td class="text-xs num">{{ cl.total | currency:'MXN':'symbol-narrow' }}</td>
+                <td class="text-xs cc-nw">{{ cl.primerPago | date:'dd/MM/yy':'UTC' }} — {{ cl.ultimoPago | date:'dd/MM/yy':'UTC' }}</td>
+                <td class="text-xs">
+                  <ng-container *ngIf="facturasAbiertas[claveFacturas(c.clave, cl.rfc)]; else pocas">
+                    <span class="font-mono">{{ cl.facturas.join(', ') }}</span>
+                  </ng-container>
+                  <ng-template #pocas>
+                    <span class="font-mono">{{ cl.facturas.slice(0, 3).join(', ') }}</span>
+                    <button *ngIf="cl.facturas.length > 3" class="cc-mas" (click)="facturasAbiertas[claveFacturas(c.clave, cl.rfc)] = true">+{{ cl.facturas.length - 3 }}</button>
+                  </ng-template>
+                </td>
+              </tr>
+            </ng-container>
+            <tr *ngIf="cuentas && !cuentas.length"><td colspan="7" class="text-xs text-muted">Sin resultados.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </ng-container>
+</div>
+
+<style>
+  .cc-header-der { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
+  .cc-tabs { display:flex; gap:4px; border-bottom:2px solid var(--gray-200); margin-bottom:.75rem; flex-wrap:wrap; }
+  .cc-tab { background:none; border:none; padding:.45rem .9rem; font-size:.82rem; font-weight:600; color:var(--gray-500); cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-2px; }
+  .cc-tab--on { color:#1d4ed8; border-bottom-color:#3b82f6; }
+  .cc-barra { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; padding:.6rem .8rem; margin-bottom:.5rem; }
+  .cc-buscar { min-width:280px; flex:1; max-width:420px; }
+  .cc-nota { margin:.1rem 0 .5rem; }
+  .cc-scroll { overflow-x:auto; }
+  .cc-tabla { min-width:900px; }
+  .cc-tabla td, .cc-tabla th { vertical-align:top; }
+  .cc-nw { white-space:nowrap; }
+  .cc-tipo { display:inline-block; font-size:.65rem; font-weight:700; padding:1px 6px; border-radius:6px; background:#eef2ff; color:#3730a3; }
+  .cc-cand { margin-bottom:.25rem; }
+  .cc-cand-btn { font-size:.72rem; padding:.1rem .45rem; border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:6px; margin-right:.35rem; }
+  .cc-cand-btn--on { background:#1d4ed8; color:#fff; }
+  .cc-detalle td { background:#f8fafc; }
+  .cc-sub { font-size:.72rem; background:#fff; margin-top:.3rem; }
+  .cc-sub td, .cc-sub th { padding:.3rem .5rem; }
+  .cc-cuadra td { background:#dcfce7 !important; font-weight:600; }
+  .cc-tot td { font-weight:700; border-top:2px solid var(--gray-200); }
+  .cc-mal { color:#b45309; }
+  .cc-ambigua td { background:#fffbeb; }
+  .cc-mas { border:none; background:none; color:#1d4ed8; cursor:pointer; font-size:.7rem; }
+  .num { text-align:right; }
+</style>

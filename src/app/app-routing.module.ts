@@ -96,7 +96,7 @@ const routes: Routes = [
     canActivate: [AuthGuard, PermissionGuard],
     // 'reportes:por-facturar' también entra (solo a su reporte — cada ruta hija
     // exige su propio permiso, ver ReportesModule).
-    data: { permissions: ['visor:reports', 'reportes:por-facturar', 'reportes:fichas-efectivo'] },
+    data: { permissions: ['visor:reports', 'reportes:por-facturar', 'reportes:fichas-efectivo', 'reportes:cuentas-clientes'] },
     loadChildren: () => import('./features/reportes/reportes.module').then(m => m.ReportesModule),
   },
   {

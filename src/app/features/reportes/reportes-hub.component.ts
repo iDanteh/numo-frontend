@@ -30,6 +30,11 @@ import { AuthService } from '../../core/services/auth.service';
           <div class="report-card__title">Fichas de efectivo</div>
           <div class="report-card__desc">Elige facturas globales del periodo y genera la ficha con el efectivo de la caja de ese día: facturado, por facturar, cobranza y abonos.</div>
         </a>
+        <a *ngIf="puede('reportes:cuentas-clientes')" routerLink="cuentas-clientes" class="report-card">
+          <div class="report-card__icon">🏦</div>
+          <div class="report-card__title">Cuentas y clientes</div>
+          <div class="report-card__desc">Qué cuenta, CLABE o emisor ha pagado facturas de qué cliente, y a quién pueden ser los depósitos no identificados (con sus pendientes en Kore).</div>
+        </a>
         <a *ngIf="puede('visor:reports')" routerLink="cierre-de-mes" class="report-card">
           <div class="report-card__icon">🔒</div>
           <div class="report-card__title">Cierre de Mes</div>
