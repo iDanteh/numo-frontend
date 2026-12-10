@@ -12,13 +12,21 @@
 
   <div class="crp-sidebar-body">
 
-    <!-- Selector banco/año/mes — gobierna tanto el historial como la corrida nueva -->
+    <!-- Selector banco/año/mes — gobierna tanto el historial como la corrida nueva.
+         Fix 4(a): deshabilitado mientras hay un request en vuelo (subiendo/detalleLoading/
+         revirtiendo) — mismo criterio que el botón "Correr conciliación" de abajo — para que
+         el usuario no pueda disparar una condición de carrera cambiando el filtro a mitad de
+         un request (la comparación de _sigueVigente() en el componente es la defensa en
+         profundidad para cuando esto igual ocurre, p.ej. un cambio ya en curso al hacer click). -->
     <div class="crp-filtros">
-      <select class="crp-select" [(ngModel)]="banco" (ngModelChange)="onFiltroChange()">
+      <select class="crp-select" [(ngModel)]="banco" (ngModelChange)="onFiltroChange()"
+              [disabled]="subiendo || detalleLoading || revirtiendo">
         <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
       </select>
-      <input type="number" class="crp-input-year" [(ngModel)]="year" (ngModelChange)="onFiltroChange()" placeholder="Año" />
-      <select class="crp-select" [(ngModel)]="month" (ngModelChange)="onFiltroChange()">
+      <input type="number" class="crp-input-year" [(ngModel)]="year" (ngModelChange)="onFiltroChange()" placeholder="Año"
+             [disabled]="subiendo || detalleLoading || revirtiendo" />
+      <select class="crp-select" [(ngModel)]="month" (ngModelChange)="onFiltroChange()"
+              [disabled]="subiendo || detalleLoading || revirtiendo">
         <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
       </select>
     </div>
@@ -58,6 +66,9 @@
     <div class="crp-resultado" *ngIf="corridaResultado as run">
       <div class="crp-resultado-head">
         <span class="crp-estado" [ngClass]="'crp-estado-' + run.estado">{{ run.estado }}</span>
+        <!-- Fix 4: a qué banco/año/mes pertenece el run mostrado — el usuario puede
+             verificarlo visualmente contra el filtro seleccionado arriba. -->
+        <span class="crp-run-filtro">{{ run.banco }} · {{ mesLabel(run.month) }} {{ run.year }}</span>
         <span class="crp-archivo" *ngIf="run.archivo?.nombre">{{ run.archivo.nombre }}</span>
         <button class="btn-revertir"
                 *ngIf="puedeRevertir(run)"

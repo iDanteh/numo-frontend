@@ -1,7 +1,7 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 
 import { ConciliacionRealPanelComponent } from './conciliacion-real-panel.component';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
@@ -328,5 +328,228 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
     component.cerrar();
 
     expect(spy).toHaveBeenCalled();
+  });
+
+  // ── Fix 1 (BLOCKER): timeout + cancelación en correr() ──────────────────────────────────
+  describe('Fix 1 (BLOCKER) — correr() con timeout', () => {
+    beforeEach(() => {
+      component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
+      component.banco = 'BBVA';
+      component.year = 2026;
+      component.month = 11;
+    });
+
+    it('si el backend nunca responde, el timeout corta la espera, muestra error claro y permite reintentar', fakeAsync(() => {
+      const nuncaResponde$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.correr.and.returnValue(nuncaResponde$.asObservable());
+
+      component.correr();
+      expect(component.subiendo).toBe(true);
+
+      // Justo antes del timeout: todavía no debe haberse resuelto.
+      tick(299999);
+      expect(component.subiendo).toBe(true);
+      expect(component.correrError).toBeNull();
+
+      tick(1); // cruza el umbral de TIMEOUT_CORRER_MS (300000ms)
+
+      expect(component.subiendo).toBe(false);
+      expect(component.correrError).toContain('tardó demasiado');
+      // Reintentable: el pdf no se limpió y subiendo quedó en false (el botón vuelve a habilitarse).
+      expect(component.pdfFile).not.toBeNull();
+
+      nuncaResponde$.complete();
+    }));
+  });
+
+  // ── Fix 2 (CRITICAL): cancelación de requests en vuelo (cierre/destroy) ─────────────────
+  describe('Fix 2 (CRITICAL) — cancela correr()/verCorrida()/revertir() en vuelo al cerrar o destruirse', () => {
+    it('cerrar(): una respuesta tardía de correr() ya no pisa el estado tras el cierre explícito', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.correr.and.returnValue(run$.asObservable());
+      component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
+      component.banco = 'BBVA'; component.year = 2026; component.month = 11;
+
+      component.correr();
+      component.cerrar(); // el usuario cierra el panel ANTES de que responda el backend
+
+      run$.next(fakeRun());
+      run$.complete();
+
+      expect(component.corridaResultado).toBeNull();
+    });
+
+    it('visible pasa a false por el backdrop (sin pasar por cerrar()) también cancela la respuesta en vuelo', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.correr.and.returnValue(run$.asObservable());
+      component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
+
+      component.correr();
+
+      // banks.component.html cierra el panel por el backdrop sin invocar cerrar()/closed —
+      // solo cambia el Input `visible` a false (ver banks.component.html:2680).
+      component.visible = false;
+      component.ngOnChanges({
+        visible: { currentValue: false, previousValue: true, firstChange: false, isFirstChange: () => false },
+      });
+
+      run$.next(fakeRun());
+
+      expect(component.corridaResultado).toBeNull();
+    });
+
+    it('ngOnDestroy(): cancela una verCorrida() en vuelo — la respuesta tardía ya ni se procesa', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.obtenerCorrida.and.returnValue(run$.asObservable());
+
+      component.verCorrida({ runId: 'run-1' } as ConciliacionRealRunListItem);
+      expect(component.detalleLoading).toBe(true);
+
+      component.ngOnDestroy();
+      run$.next(fakeRun());
+
+      // La suscripción fue cortada por takeUntil ANTES de que next() pudiera entregarse —
+      // ni siquiera se apaga detalleLoading, porque el callback nunca se ejecuta.
+      expect(component.detalleLoading).toBe(true);
+      expect(component.corridaResultado).toBeNull();
+    });
+
+    it('ngOnDestroy(): cancela un revertir() en vuelo', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.revertirCorrida.and.returnValue(run$.asObservable());
+      const run = fakeRun({ estado: 'aplicada' });
+
+      component.revertir(run);
+      expect(component.revirtiendo).toBe(true);
+
+      component.ngOnDestroy();
+      run$.next({ ...run, estado: 'revertida' });
+
+      expect(component.revirtiendo).toBe(true);
+      expect(component.corridaResultado).toBeNull();
+    });
+  });
+
+  // ── Fix 3 (CRITICAL): revertir() reconcilia el estado real ante error de red ────────────
+  describe('Fix 3 (CRITICAL) — revertir(): reconciliación de estado ante error no estructurado', () => {
+    it('error de negocio estructurado (err.error.error presente): NO re-consulta, muestra el mensaje directo', () => {
+      const run = fakeRun({ estado: 'aplicada' });
+      component.corridaResultado = run;
+      serviceSpy.revertirCorrida.and.returnValue(
+        throwError(() => ({ error: { error: "Solo se puede revertir la corrida 'aplicada' más reciente" } })),
+      );
+
+      component.revertir(run);
+
+      expect(serviceSpy.obtenerCorrida).not.toHaveBeenCalled();
+      expect(component.revertError).toBe("Solo se puede revertir la corrida 'aplicada' más reciente");
+      expect(component.corridaResultado).toBe(run);
+    });
+
+    it('error de red genérico (sin err.error.error): re-consulta el estado real y lo refleja en pantalla', () => {
+      const run = fakeRun({ estado: 'aplicada' });
+      component.corridaResultado = run;
+      serviceSpy.revertirCorrida.and.returnValue(throwError(() => ({ status: 0 })));
+      const estadoReal = { ...run, estado: 'revertida' as const };
+      serviceSpy.obtenerCorrida.and.returnValue(of(estadoReal));
+
+      component.revertir(run);
+
+      expect(serviceSpy.obtenerCorrida).toHaveBeenCalledWith('run-1');
+      expect(component.corridaResultado).toEqual(estadoReal);
+      expect(component.revertError).toContain('revertida');
+    });
+
+    it('si la re-consulta TAMBIÉN falla: dice explícitamente que el estado es INCIERTO, sin asumir éxito ni fallo', () => {
+      const run = fakeRun({ estado: 'aplicada' });
+      component.corridaResultado = run;
+      serviceSpy.revertirCorrida.and.returnValue(throwError(() => ({ status: 0 })));
+      serviceSpy.obtenerCorrida.and.returnValue(throwError(() => ({ status: 0 })));
+
+      component.revertir(run);
+
+      expect(component.revertError).toContain('INCIERTO');
+      // No se asume ni éxito ni fallo: el estado previo no se reemplaza por una suposición.
+      expect(component.corridaResultado).toBe(run);
+    });
+  });
+
+  // ── Fix 4 (CRITICAL): condición de carrera filtro vs. request en vuelo ──────────────────
+  describe('Fix 4 (CRITICAL) — descarta respuestas que ya no pertenecen al filtro actual', () => {
+    it('correr(): si el banco cambia mientras el request está en vuelo, la respuesta tardía se descarta', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.correr.and.returnValue(run$.asObservable());
+      component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
+      component.banco = 'BBVA'; component.year = 2026; component.month = 11;
+
+      component.correr();
+      component.banco = 'Banamex'; // el usuario cambia el filtro antes de que responda
+
+      run$.next(fakeRun({ banco: 'BBVA' }));
+
+      expect(component.corridaResultado).toBeNull();
+      expect(component.subiendo).toBe(false); // igual se apaga el loading, solo se descarta el resultado
+    });
+
+    it('verCorrida(): descarta la respuesta si el año cambia mientras estaba en vuelo', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.obtenerCorrida.and.returnValue(run$.asObservable());
+
+      component.verCorrida({ runId: 'run-1' } as ConciliacionRealRunListItem);
+      component.year = component.year + 1;
+
+      run$.next(fakeRun());
+
+      expect(component.corridaResultado).toBeNull();
+      expect(component.detalleLoading).toBe(false);
+    });
+
+    it('revertir(): descarta la respuesta si el mes cambia mientras estaba en vuelo', () => {
+      const run$ = new Subject<ConciliacionRealRun>();
+      serviceSpy.revertirCorrida.and.returnValue(run$.asObservable());
+      const run = fakeRun({ estado: 'aplicada' });
+
+      component.revertir(run);
+      component.month = component.month === 12 ? 1 : component.month + 1;
+
+      run$.next({ ...run, estado: 'revertida' });
+
+      expect(component.corridaResultado).toBeNull();
+      expect(component.revirtiendo).toBe(false);
+    });
+
+    // `[disabled]` combinado con `[(ngModel)]` en el mismo elemento lo consume la propia
+    // directiva NgModel (no es un binding DOM directo) — su `setDisabledState()` real se
+    // aplica dentro de un microtask interno de Angular Forms, así que hace falta esperar esa
+    // estabilización antes de leer `.disabled` (mismo gotcha ya documentado en
+    // banks.component.spec.ts:577-593, "selects de año/mes quedan deshabilitados...").
+    it('el template deshabilita banco/año/mes mientras subiendo/detalleLoading/revirtiendo', async () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      abrir();
+      fixture.detectChanges();
+
+      component.subiendo = true;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const select = (fixture.nativeElement as HTMLElement).querySelector('.crp-select') as HTMLSelectElement;
+      const input  = (fixture.nativeElement as HTMLElement).querySelector('.crp-input-year') as HTMLInputElement;
+      expect(select.disabled).toBe(true);
+      expect(input.disabled).toBe(true);
+    });
+
+    it('el header de resultado muestra el banco/año/mes del run mostrado (verificación visual)', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      abrir();
+      component.corridaResultado = fakeRun({ banco: 'BBVA', year: 2026, month: 11 });
+
+      expect(() => fixture.detectChanges()).not.toThrow();
+
+      const texto = (fixture.nativeElement as HTMLElement).textContent ?? '';
+      expect(texto).toContain('BBVA');
+      expect(texto).toContain('Noviembre');
+      expect(texto).toContain('2026');
+    });
   });
 });
