@@ -4151,6 +4151,7 @@ body {
 ══════════════════════════════════════════════════════════════════════════ */
 .page-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   border-bottom: 2px solid var(--gray-200);
   margin-bottom: 1.25rem;
