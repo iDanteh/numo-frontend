@@ -76,8 +76,23 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   /** Abre la ventana del depósito: venta sugerida, facturas con saldo del cliente e historial de la cuenta. */
+  /** Importe que falta aplicar del depósito (lo que resta si ya tiene algo ligado). */
+  monto(d: DepositoSugerido): number {
+    return d.yaLigado ? d.yaLigado.resta : d.deposito;
+  }
+
+  recalculandoVenta = false;
+
   abrirDeposito(d: DepositoSugerido): void {
     this.detalle = d;
+    // La venta sugerida guardada puede ser de hace horas: se recalcula en vivo al abrir.
+    if (d.candidatos.length) {
+      this.recalculandoVenta = true;
+      this.svc.recalcularVenta(d.id).subscribe({
+        next: r => { this.recalculandoVenta = false; if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida; },
+        error: () => { this.recalculandoVenta = false; },
+      });
+    }
     this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
     if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
   }
@@ -177,7 +192,8 @@ export class CuentasClientesComponent implements OnInit {
   /** La cuenta por cobrar que el sistema sugiere para el depósito: su saldo (o su total) cuadra, o es parte de la suma sugerida. */
   sugerida(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
     if (d.ventaSugerida?.cuentas.some(c => c.id === String(k.id))) return true;
-    return this.cuadra(k.saldo, d.deposito) || this.cuadra(k.total, d.deposito);
+    if (d.yaLigado?.facturas.includes(k.remision || '')) return false;
+    return this.cuadra(k.saldo, this.monto(d)) || this.cuadra(k.total, this.monto(d));
   }
 
   get depositosVisibles(): DepositoSugerido[] {
@@ -189,8 +205,10 @@ export class CuentasClientesComponent implements OnInit {
   /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
   aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
     if (this.sugerida(k, d)) return false;
-    const tope = Math.min(d.deposito * 0.10, 2000);
-    return k.saldo > 0 && Math.abs(k.saldo - d.deposito) <= tope;
+    if (d.yaLigado?.facturas.includes(k.remision || '')) return false;
+    const m = this.monto(d);
+    const tope = Math.min(m * 0.10, 2000);
+    return k.saldo > 0 && Math.abs(k.saldo - m) <= tope;
   }
 
   /** Cuántas cuentas por cobrar del cliente cuadran con el depósito (para el aviso). */
