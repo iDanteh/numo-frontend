@@ -6,7 +6,7 @@
       <div class="page-title">CFDIs</div>
       <div class="page-subtitle">Visualiza los documentos del periodo seleccionado</div>
     </div>
-    <div class="flex gap-2 align-items-center">
+    <div class="flex gap-2 align-items-center" style="flex-wrap:wrap;">
       <span *ngIf="enriquecerMsg" class="text-xs text-muted">{{ enriquecerMsg }}</span>
       <button (click)="abrirModalExcel()" [disabled]="downloadingExcel" class="btn btn-secondary btn-sm">
         {{ downloadingExcel ? 'Generando...' : '↓ Exportar Excel' }}
@@ -36,7 +36,7 @@
   </div>
 
   <!-- Tabs ERP / SAT / GLOBALES -->
-  <div style="display:flex; gap:0; margin-bottom:.5rem; border-bottom:2px solid var(--gray-100);">
+  <div class="cfdi-tabs" style="display:flex; gap:0; margin-bottom:.5rem; border-bottom:2px solid var(--gray-100);">
     <button (click)="switchTab('ERP')"
       style="padding:.35rem 1rem; font-size:.8rem; font-weight:600; border:none; cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-2px; background:transparent;"
       [style.border-bottom-color]="activeTab === 'ERP' ? '#3b82f6' : 'transparent'"
@@ -70,7 +70,7 @@
   </div>
 
   <!-- Export ZIP y Reporte mensual — solo pestaña Recibidos -->
-  <div *ngIf="activeTab === 'RECIBIDOS'" class="flex gap-2 align-items-center" style="margin-bottom:.5rem; justify-content:flex-end;">
+  <div *ngIf="activeTab === 'RECIBIDOS'" class="flex gap-2 align-items-center" style="margin-bottom:.5rem; justify-content:flex-end; flex-wrap:wrap;">
     <button (click)="descargarZipRecibidos()" [disabled]="descargandoZipRecibidos || !periodoActual" class="btn btn-secondary btn-sm">
       {{ descargandoZipRecibidos ? 'Generando ZIP...' : '⬇ Exportar ZIP del mes' }}
     </button>
@@ -106,7 +106,7 @@
       <span>Cargando CFDIs...</span>
     </div>
 
-    <div class="table-card-body" [style.opacity]="loading && cfdis.length ? .55 : 1">
+    <div class="table-card-body cfdi-list-scroll" [style.opacity]="loading && cfdis.length ? .55 : 1">
 
       <!-- ── Tabla ERP ── -->
       <table *ngIf="activeTab === 'ERP'" class="data-table cfdi-table">
