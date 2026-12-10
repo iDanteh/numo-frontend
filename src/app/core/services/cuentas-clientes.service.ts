@@ -13,6 +13,10 @@ export interface ClienteDeCuenta {
   primerPago?: string | null;
   ultimoPago: string | null;
   facturas:   string[];
+  /** % de los depósitos de la cuenta que fueron para este cliente */
+  participacion?: number;
+  /** El cliente habitual de la cuenta (único o ≥ 80 % de los pagos) */
+  principal?: boolean;
 }
 
 export interface CuentaConClientes {
@@ -47,6 +51,21 @@ export interface CuentaPendienteKore {
   tipoPago:    string | null;
   almacen:     string | null;
   cliente:     string;
+  /** Depósitos de Bancos ya ligados a esta cuenta por cobrar */
+  depositosLigados: { banco: string; fecha: string; folio: string | null; deposito: number; aplicado: number | null }[];
+}
+
+export interface HistorialCuenta {
+  clave:     string;
+  depositos: {
+    id: string; banco: string; fecha: string; deposito: number; folio: string | null;
+    numeroAutorizacion: string | null; status: string | null;
+    ligas: { factura: string | null; rfc: string | null; cliente: string | null; monto: number | null }[];
+  }[];
+  ligados:   number;
+  sinLigar:  number;
+  total:     number;
+  truncado:  boolean;
 }
 
 export interface PendientesCliente {
@@ -73,6 +92,14 @@ export class CuentasClientesService {
 
   pendientes(nombre: string): Observable<PendientesCliente> {
     return this.api.get(`${this.path}/pendientes`, { nombre });
+  }
+
+  historial(clave: string): Observable<HistorialCuenta> {
+    return this.api.get(`${this.path}/historial`, { clave });
+  }
+
+  excel(q: string, tipo: TipoHuella | '', banco: string): Observable<Blob> {
+    return this.api.downloadBlob(`${this.path}/excel`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}), ...(banco ? { banco } : {}) });
   }
 
   reconstruir(): Observable<{ movimientos: number; huellas: number; relaciones: number; segundos: number; actualizadoEn: string }> {
