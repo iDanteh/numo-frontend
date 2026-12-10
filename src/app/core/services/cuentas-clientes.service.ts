@@ -36,6 +36,8 @@ export interface DepositoSugerido {
   concepto:   string;
   folio:      string | null;
   numeroAutorizacion: string | null;
+  /** no_identificado | nuevo (recién cargado, aún sin identificar) */
+  status?:    string | null;
   /** null cuando el concepto no trae quién pagó */
   huella:     { tipo: TipoHuella; valor: string } | null;
   candidatos: ClienteDeCuenta[];
@@ -52,6 +54,8 @@ export interface VentaSugerida {
   nombre:       string | null;
   cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null }[];
   alternativas: number;
+  /** Sin coincidencia exacta: las que se acercan (≤ 10 %, máx. $2,000); dif = depósito − saldo */
+  aproximadas:  { cuenta: VentaSugerida['cuentas'][number]; dif: number }[];
   advertencia:  string | null;
   calculadoEn:  string;
 }

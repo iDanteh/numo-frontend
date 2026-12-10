@@ -186,6 +186,13 @@ export class CuentasClientesComponent implements OnInit {
 
   readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos' };
 
+  /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
+  aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
+    if (this.sugerida(k, d)) return false;
+    const tope = Math.min(d.deposito * 0.10, 2000);
+    return k.saldo > 0 && Math.abs(k.saldo - d.deposito) <= tope;
+  }
+
   /** Cuántas cuentas por cobrar del cliente cuadran con el depósito (para el aviso). */
   cuantasSugeridas(p: PendientesCliente, d: DepositoSugerido): number {
     return p.cuentas.filter(k => this.sugerida(k, d)).length;
@@ -208,6 +215,6 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   readonly etiquetaStatus: Record<string, string> = {
-    identificado: 'Identificado', no_identificado: 'No identificado', parcial: 'Parcial',
+    identificado: 'Identificado', no_identificado: 'No identificado', parcial: 'Parcial', nuevo: 'Nuevo',
   };
 }
