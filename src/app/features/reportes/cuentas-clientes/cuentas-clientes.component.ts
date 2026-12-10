@@ -24,6 +24,12 @@ export class CuentasClientesComponent implements OnInit {
   cargandoSug = false;
   resumen: ResumenSugerencias | null = null;
   soloConVenta = false;
+  /** Mostrar todos los no identificados (también los que no tienen cliente probable, con su motivo) */
+  verTodos = false;
+  readonly etiquetaMotivo: Record<string, string> = {
+    sin_dato: 'El concepto no trae quién pagó (cuenta, CLABE ni emisor)',
+    sin_historial: 'Esa cuenta nunca se ha ligado a una factura (pagador nuevo)',
+  };
   depositos: DepositoSugerido[] = [];
   /** nombre del cliente → pendientes (o 'cargando') */
   pendientes: Record<string, PendientesCliente | 'cargando' | 'error'> = {};
@@ -63,7 +69,7 @@ export class CuentasClientesComponent implements OnInit {
 
   cargarSugerencias(): void {
     this.cargandoSug = true;
-    this.svc.sugerencias(this.banco).subscribe({
+    this.svc.sugerencias(this.banco, this.verTodos).subscribe({
       next: r => { this.cargandoSug = false; this.resumen = r.resumen; this.depositos = r.depositos; },
       error: err => { this.cargandoSug = false; this.toast.error(err?.error?.message || 'No se pudieron traer las sugerencias'); },
     });
@@ -73,7 +79,7 @@ export class CuentasClientesComponent implements OnInit {
   abrirDeposito(d: DepositoSugerido): void {
     this.detalle = d;
     this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
-    this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
+    if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
   }
 
   elegirCliente(nombre: string | null): void {
