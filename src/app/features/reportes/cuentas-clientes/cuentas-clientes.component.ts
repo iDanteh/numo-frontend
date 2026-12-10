@@ -1,7 +1,8 @@
 import { Component, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
-  CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente, TipoHuella,
+  CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
+  ResumenSugerencias, TipoHuella,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -21,7 +22,8 @@ export class CuentasClientesComponent implements OnInit {
   // Sugerencias
   banco = '';
   cargandoSug = false;
-  resumen: { noIdentificados: number; conHuella: number; conSugerencia: number; montoConSugerencia: number } | null = null;
+  resumen: ResumenSugerencias | null = null;
+  soloConVenta = false;
   depositos: DepositoSugerido[] = [];
   /** depósito id → nombre del cliente abierto */
   abierto: Record<string, string> = {};
@@ -111,7 +113,7 @@ export class CuentasClientesComponent implements OnInit {
       next: r => {
         this.recalculando = false;
         this.actualizadoEn = r.actualizadoEn;
-        this.toast.success(`Rastro actualizado: ${r.relaciones} relaciones de ${r.huellas} cuentas (${r.segundos} s)`);
+        this.toast.success(`Rastro actualizado: ${r.relaciones} relaciones de ${r.huellas} cuentas. Las ventas sugeridas se recalculan en unos minutos.`);
         this.cargarSugerencias();
         if (this.cuentas) this.buscarCuentas();
       },
@@ -157,14 +159,21 @@ export class CuentasClientesComponent implements OnInit {
     return h === 'cargando' || h === 'error' ? h : 'ok';
   }
 
-  /** La cuenta por cobrar que el sistema sugiere para el depósito: su saldo (o su total) cuadra. */
-  sugerida(k: CuentaPendienteKore, deposito: number): boolean {
-    return this.cuadra(k.saldo, deposito) || this.cuadra(k.total, deposito);
+  /** La cuenta por cobrar que el sistema sugiere para el depósito: su saldo (o su total) cuadra, o es parte de la suma sugerida. */
+  sugerida(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
+    if (d.ventaSugerida?.cuentas.some(c => c.id === String(k.id))) return true;
+    return this.cuadra(k.saldo, d.deposito) || this.cuadra(k.total, d.deposito);
   }
 
+  get depositosVisibles(): DepositoSugerido[] {
+    return this.soloConVenta ? this.depositos.filter(d => d.ventaSugerida?.tipo) : this.depositos;
+  }
+
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos' };
+
   /** Cuántas cuentas por cobrar del cliente cuadran con el depósito (para el aviso). */
-  cuantasSugeridas(p: PendientesCliente, deposito: number): number {
-    return p.cuentas.filter(k => this.sugerida(k, deposito)).length;
+  cuantasSugeridas(p: PendientesCliente, d: DepositoSugerido): number {
+    return p.cuentas.filter(k => this.sugerida(k, d)).length;
   }
 
   descargarExcel(): void {
