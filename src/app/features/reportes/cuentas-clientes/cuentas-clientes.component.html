@@ -351,7 +351,7 @@
   .cc-chip--on { background:#1d4ed8; color:#fff; border-color:#1d4ed8; }
   .cc-chip-sub { font-size:.65rem; opacity:.8; }
   /* Sin alto máximo: las tablas se ven completas y solo se desplaza la ventana (antes quedaban en un cuadro de 320 px). */
-  .cc-modal-scroll { overflow-x:auto; }
+  .cc-modal-scroll { overflow-x:auto; flex-shrink:0; } /* .modal-body es flex en columna: sin esto se encogía a 1-2 filas */
   .cc-modal-scroll .cc-sub { min-width:900px; }
   .cc-hist-tit { font-size:.75rem; margin:.1rem 0 .3rem; }
   .cc-sub { font-size:.72rem; background:#fff; width:100%; }
