@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
-  CuentasClientesService, CuentaConClientes, DepositoSugerido, PendientesCliente, TipoHuella,
+  CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente, TipoHuella,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -38,6 +38,14 @@ export class CuentasClientesComponent implements OnInit {
   facturasAbiertas: Record<string, boolean> = {};
 
   recalculando = false;
+  descargando = false;
+
+  /** clave de la cuenta → historial (o estado de carga) */
+  historiales: Record<string, HistorialCuenta | 'cargando' | 'error'> = {};
+  /** Cuentas (pestaña Cuentas → clientes) con su historial abierto */
+  historialAbierto: Record<string, boolean> = {};
+  /** Depósitos (pestaña sugerencias) con el historial de su cuenta abierto */
+  historialDeposito: Record<string, boolean> = {};
 
   readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor' };
 
@@ -112,4 +120,70 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   claveFacturas(clave: string, rfc: string): string { return `${clave}|${rfc}`; }
+
+  /** Clave de la huella (igual que en el backend) a partir del tipo y valor. */
+  claveHuella(tipo: TipoHuella, valor: string): string {
+    return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : `EMISOR:${valor}`;
+  }
+
+  private cargarHistorial(clave: string): void {
+    const h = this.historiales[clave];
+    if (h && h !== 'error') return;
+    this.historiales[clave] = 'cargando';
+    this.svc.historial(clave).subscribe({
+      next: r => { this.historiales[clave] = r; },
+      error: err => { this.historiales[clave] = 'error'; this.toast.error(err?.error?.message || 'No se pudo traer el historial'); },
+    });
+  }
+
+  toggleHistorialCuenta(clave: string): void {
+    this.historialAbierto[clave] = !this.historialAbierto[clave];
+    if (this.historialAbierto[clave]) this.cargarHistorial(clave);
+  }
+
+  toggleHistorialDeposito(d: DepositoSugerido): void {
+    this.historialDeposito[d.id] = !this.historialDeposito[d.id];
+    if (this.historialDeposito[d.id]) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
+  }
+
+  historialDe(clave: string): HistorialCuenta | null {
+    const h = this.historiales[clave];
+    return h && h !== 'cargando' && h !== 'error' ? h : null;
+  }
+
+  estadoHistorial(clave: string): 'cargando' | 'error' | 'ok' | null {
+    const h = this.historiales[clave];
+    if (!h) return null;
+    return h === 'cargando' || h === 'error' ? h : 'ok';
+  }
+
+  /** La cuenta por cobrar que el sistema sugiere para el depósito: su saldo (o su total) cuadra. */
+  sugerida(k: CuentaPendienteKore, deposito: number): boolean {
+    return this.cuadra(k.saldo, deposito) || this.cuadra(k.total, deposito);
+  }
+
+  /** Cuántas cuentas por cobrar del cliente cuadran con el depósito (para el aviso). */
+  cuantasSugeridas(p: PendientesCliente, deposito: number): number {
+    return p.cuentas.filter(k => this.sugerida(k, deposito)).length;
+  }
+
+  descargarExcel(): void {
+    this.descargando = true;
+    this.svc.excel(this.q.trim(), this.tipo, this.banco).subscribe({
+      next: blob => {
+        this.descargando = false;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cuentas-y-clientes-${new Date().toISOString().slice(0, 10)}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => { this.descargando = false; this.toast.error('No se pudo generar el Excel'); },
+    });
+  }
+
+  readonly etiquetaStatus: Record<string, string> = {
+    identificado: 'Identificado', no_identificado: 'No identificado', parcial: 'Parcial',
+  };
 }
