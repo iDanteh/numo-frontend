@@ -30,6 +30,7 @@
         <option value="BBVA">BBVA</option>
         <option value="Santander">Santander</option>
         <option value="Banamex">Banamex</option>
+        <option value="Azteca">Azteca</option>
       </select>
       <span class="text-xs" *ngIf="resumen">
         <b>{{ resumen.conSugerencia }}</b> de {{ resumen.noIdentificados }} depósitos no identificados tienen cliente probable
@@ -59,7 +60,7 @@
             <tr *ngFor="let d of depositosVisibles" class="cc-fila" (click)="abrirDeposito(d)" title="Ver detalle">
               <td class="text-xs cc-nw">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
               <td class="text-xs">{{ d.banco }}</td>
-              <td class="text-xs font-mono">{{ d.folio || '—' }}</td>
+              <td class="text-xs font-mono">{{ d.folio || '—' }}<div *ngIf="d.status === 'nuevo'"><span class="cc-pill cc-pill--nuevo">Nuevo</span></div></td>
               <td class="text-xs font-mono">{{ d.numeroAutorizacion || '—' }}</td>
               <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}</td>
               <td class="text-xs">
@@ -81,7 +82,13 @@
                     <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}</div>
                     <div class="text-muted">{{ comoCuadra[v.tipo] }}<span class="cc-mal" *ngIf="v.alternativas"> · ⚠ +{{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }}</span></div>
                   </div>
-                  <span *ngIf="!v.tipo" class="text-muted">Ninguna cuadra<span class="cc-mal" *ngIf="v.advertencia"> ⚠</span></span>
+                  <ng-container *ngIf="!v.tipo">
+                    <div *ngIf="v.aproximadas?.length; else ningunaCelda" class="cc-aprox">
+                      <div *ngFor="let a of v.aproximadas" class="cc-nw">≈ <b class="font-mono">{{ a.cuenta.factura || a.cuenta.remision }}</b> {{ a.cuenta.saldo | currency:'MXN':'symbol-narrow' }} <span class="text-muted">dif {{ a.dif | currency:'MXN':'symbol-narrow' }}</span></div>
+                      <div class="text-muted">aproximada{{ v.aproximadas.length === 1 ? '' : 's' }}</div>
+                    </div>
+                    <ng-template #ningunaCelda><span class="text-muted">Ninguna cuadra<span class="cc-mal" *ngIf="v.advertencia"> ⚠</span></span></ng-template>
+                  </ng-container>
                 </ng-container>
                 <ng-template #sinCalc><span class="text-muted" *ngIf="d.candidatos.length">Por calcular</span></ng-template>
               </td>
@@ -228,9 +235,18 @@
         <div class="text-xs">{{ v.nombre }} · cuadra por {{ comoCuadra[v.tipo] }}</div>
         <div class="text-xs cc-mal" *ngIf="v.alternativas">⚠ Hay {{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }} más que también cuadra{{ v.alternativas === 1 ? '' : 'n' }}: revisa la lista de abajo.</div>
       </div>
-      <div *ngIf="!v.tipo" class="text-xs">
+      <div *ngIf="!v.tipo && v.aproximadas?.length" class="cc-aprox cc-venta--grande">
+        <div class="text-xs">Ninguna cuadra exacto; las más cercanas de {{ v.nombre }}:</div>
+        <div *ngFor="let a of v.aproximadas">
+          ≈ <b class="font-mono">{{ a.cuenta.factura || 'sin factura' }}</b>
+          <span class="text-muted" *ngIf="a.cuenta.remision"> remisión {{ a.cuenta.remision }}</span>
+          · saldo <b>{{ a.cuenta.saldo | currency:'MXN':'symbol-narrow' }}</b>
+          · diferencia <b>{{ a.dif | currency:'MXN':'symbol-narrow' }}</b>
+        </div>
+      </div>
+      <div *ngIf="!v.tipo && !v.aproximadas?.length" class="text-xs">
         Ninguna factura con saldo de los clientes probables cuadra con {{ d.deposito | currency:'MXN':'symbol-narrow' }}
-        (ni sola ni sumando 2 a 4). Puede ser un abono, un pago con ajuste, o una venta a nombre de otro cliente.
+        (ni sola ni sumando 2 a 4) ni se acerca. Puede ser un abono, un pago con ajuste, o una venta a nombre de otro cliente.
         <div class="cc-mal" *ngIf="v.advertencia">⚠ {{ v.advertencia }}</div>
       </div>
     </ng-container>
@@ -255,14 +271,15 @@
           <div class="text-xs cc-hist-tit">
             {{ p.cuentas.length }} factura{{ p.cuentas.length === 1 ? '' : 's' }} con saldo ({{ p.saldoTotal | currency:'MXN':'symbol-narrow' }}) —
             <span *ngIf="cuantasSugeridas(p, d) as n; else ninguna" class="cc-ok">{{ n }} sugerida{{ n === 1 ? '' : 's' }} en verde</span>
-            <ng-template #ninguna><span class="text-muted">ninguna cuadra con el depósito</span></ng-template>
+            <ng-template #ninguna><span class="text-muted">ninguna cuadra con el depósito; en amarillo las que se acercan</span></ng-template>
           </div>
           <div class="cc-modal-scroll">
             <table class="data-table cc-sub">
               <thead><tr><th></th><th>Factura</th><th>Remisión</th><th>Fecha</th><th>Almacén</th><th>Tipo</th><th class="num">Total</th><th class="num">Saldo</th><th>Depósitos ya ligados en Bancos</th></tr></thead>
               <tbody>
-                <tr *ngFor="let k of p.cuentas" [class.cc-cuadra]="sugerida(k, d)">
-                  <td class="cc-nw">{{ sugerida(k, d) ? '✅ Sugerida' : '' }}</td>
+                <tr *ngFor="let k of p.cuentas" [class.cc-cuadra]="sugerida(k, d)" [class.cc-cerca]="aproximada(k, d)">
+                  <td class="cc-nw">{{ sugerida(k, d) ? '✅ Sugerida' : aproximada(k, d) ? '≈ Aproximada' : '' }}
+                    <div *ngIf="aproximada(k, d)" class="text-muted">dif {{ (d.deposito - k.saldo) | currency:'MXN':'symbol-narrow' }}</div></td>
                   <td class="font-mono">{{ k.factura || 'sin factura' }}</td>
                   <td class="font-mono">{{ k.remision || '—' }}</td>
                   <td class="cc-nw">{{ k.fecha | date:'dd/MM/yy' }}</td>
@@ -368,5 +385,8 @@
   .cc-venta--grande { font-size:.82rem; padding:.5rem .7rem; border:1px solid #86efac; }
   .cc-motivo { color:#64748b; font-style:italic; }
   .cc-sin-cand { margin-top:.8rem; font-size:.8rem; background:#f1f5f9; border:1px solid var(--gray-200); border-radius:6px; padding:.5rem .7rem; color:#334155; }
+  .cc-aprox { background:#fef3c7; border-radius:6px; padding:.25rem .4rem; color:#78350f; }
+  .cc-cerca td { background:#fef3c7 !important; }
+  .cc-pill--nuevo { background:#dbeafe; color:#1e40af; }
   .num { text-align:right; }
 </style>
