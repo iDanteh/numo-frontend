@@ -38,6 +38,8 @@ export interface DepositoSugerido {
   numeroAutorizacion: string | null;
   /** no_identificado | nuevo (recién cargado, aún sin identificar) */
   status?:    string | null;
+  /** Lo que ya tiene ligado en Bancos aunque siga sin identificar (la sugerencia es sobre lo que resta) */
+  yaLigado?:  { facturas: string[]; aplicado: number; resta: number } | null;
   /** null cuando el concepto no trae quién pagó */
   huella:     { tipo: TipoHuella; valor: string } | null;
   candidatos: ClienteDeCuenta[];
@@ -113,6 +115,11 @@ export class CuentasClientesService {
 
   sugerencias(banco: string, todos = false): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
     return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}) });
+  }
+
+  /** Recalcula en vivo la venta sugerida de un depósito (al abrirlo) y la guarda. */
+  recalcularVenta(id: string): Observable<{ ventaSugerida: VentaSugerida | null }> {
+    return this.api.post(`${this.path}/sugerencias/${id}/recalcular`, {});
   }
 
   pendientes(nombre: string): Observable<PendientesCliente> {
