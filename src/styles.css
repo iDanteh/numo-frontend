@@ -3237,6 +3237,19 @@ body {
 .pol-th--estado  { width: 130px; }
 .pol-th--cfdi    { width: 70px; text-align: center; }
 .pol-th--actions { width: 110px; text-align: right; }
+/* Pantallas chicas: la tabla ya no se corta por la derecha (se perdían los
+   botones Cancelar/Contabilizar/Actualizar); hay barra horizontal y la columna
+   de botones queda fija a la derecha (2026-12-10). */
+.pol-tabla-scroll { overflow-x: auto; }
+.pol-tabla { min-width: 760px; }
+.pol-tabla th.pol-th--actions,
+.pol-tabla td.pol-td--actions {
+  position: sticky; right: 0; z-index: 1;
+  background: #fff; white-space: nowrap;
+  box-shadow: -6px 0 6px -6px rgba(0,0,0,.18);
+}
+.pol-tabla th.pol-th--actions { background: var(--gray-50); }
+.pol-tabla .pol-row--cancelada td.pol-td--actions { background: #f5f3ff; }
 
 /* Cancelada */
 .pol-row--cancelada { background: #f5f3ff; }
