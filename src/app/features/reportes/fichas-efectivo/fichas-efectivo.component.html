@@ -51,9 +51,11 @@
                 {{ h.estado === 'vigente' ? 'Vigente' : 'Cancelada' }}
                 <div *ngIf="h.motivoCancelacion" class="text-muted">{{ h.motivoCancelacion }}</div>
               </td>
-              <td class="text-xs">{{ h.creadoPor.nombre || '—' }}<div class="text-muted">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div></td>
+              <td class="text-xs">{{ h.creadoPor.nombre || '—' }}<div class="text-muted">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div>
+                <div *ngIf="h.actualizadaEn" class="text-muted" [title]="'Actualizada por ' + (h.actualizadaPor?.nombre || '—')">↻ {{ h.actualizadaPor?.nombre || '—' }} {{ h.actualizadaEn | date:'dd/MM/yy HH:mm' }}</div></td>
               <td class="text-xs fe-nowrap">
                 <button class="btn btn-secondary btn-sm" (click)="abrir(h)">Ver</button>
+                <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm" (click)="actualizar(h)" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻ Actualizar</button>
                 <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm fe-btn-peligro" (click)="cancelar(h)">Cancelar</button>
               </td>
             </tr>
@@ -76,9 +78,11 @@
   <!-- Ficha guardada abierta -->
   <div class="fe-guardada fe-no-imprimir" *ngIf="soloLectura && ficha as f" [class.fe-guardada--cancelada]="f.estado === 'cancelada'">
     <span>📌 Ficha <b>{{ folioTexto(f.folio) }}</b> guardada {{ f.guardada?.createdAt | date:'dd/MM/yy HH:mm' }} por {{ f.guardada?.creadoPor?.nombre || '—' }} ·
-      <b>{{ f.estado === 'cancelada' ? 'CANCELADA' : 'Vigente' }}</b>{{ f.guardada?.motivoCancelacion ? ' — ' + f.guardada?.motivoCancelacion : '' }}</span>
+      <b>{{ f.estado === 'cancelada' ? 'CANCELADA' : 'Vigente' }}</b>{{ f.guardada?.motivoCancelacion ? ' — ' + f.guardada?.motivoCancelacion : '' }}
+      <ng-container *ngIf="f.guardada?.actualizadaEn"> · actualizada {{ f.guardada?.actualizadaEn | date:'dd/MM/yy HH:mm' }} por {{ f.guardada?.actualizadaPor?.nombre || '—' }}</ng-container></span>
     <span class="fe-guardada__btns">
       <button class="btn btn-secondary btn-sm" (click)="imprimir()">🖨 Reimprimir</button>
+      <button *ngIf="esAdmin && f.estado === 'vigente' && f.guardada" class="btn btn-secondary btn-sm" (click)="actualizar({ id: f.guardada.id, folio: f.folio! })" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻ Actualizar</button>
       <button *ngIf="esAdmin && f.estado === 'vigente' && f.guardada" class="btn btn-secondary btn-sm fe-btn-peligro" (click)="cancelar({ id: f.guardada.id, folio: f.folio! })">Cancelar ficha</button>
       <button class="btn btn-primary btn-sm" (click)="nuevaFicha()">＋ Nueva ficha</button>
     </span>
@@ -110,6 +114,18 @@
     <div class="text-xs text-muted fe-nota">Máximo 10 días. Suma el efectivo de la caja de la sucursal (corte de caja de Kore) en cada día del rango.</div>
     <div class="text-xs text-muted fe-nota" *ngIf="generando">⏳ Consultando en Kore la caja de cada día…</div>
   </div>
+
+  <!-- Actualizar ficha guardada (2026-12-10) -->
+  <app-modal *ngIf="actualizarTarget as at" [title]="'Actualizar ficha ' + folioTexto(at.folio)" size="sm" (close)="cerrarActualizar()">
+    <p class="text-sm">Se vuelve a calcular la ficha con los datos actuales de Kore y NUMO, con el mismo folio {{ folioTexto(at.folio) }} y los mismos días. Queda registrado quién la actualizó y el total de antes y después.</p>
+    <p class="text-xs text-muted" *ngIf="actualizandoFicha">⏳ Consultando en Kore la caja de cada día…</p>
+    <div modal-footer>
+      <button class="btn btn-ghost" type="button" (click)="cerrarActualizar()" [disabled]="actualizandoFicha">Regresar</button>
+      <button class="btn btn-primary" type="button" (click)="confirmarActualizar()" [disabled]="actualizandoFicha">
+        {{ actualizandoFicha ? 'Actualizando…' : '↻ Actualizar ficha' }}
+      </button>
+    </div>
+  </app-modal>
 
   <!-- Cancelar ficha: ventana homologada (2026-11-05, antes window.prompt) -->
   <app-modal *ngIf="cancelarTarget as ct" [title]="'Cancelar ficha ' + folioTexto(ct.folio)" size="sm" (close)="cerrarCancelar()">
