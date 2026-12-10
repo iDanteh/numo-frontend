@@ -9,7 +9,7 @@
       <div class="page-title">Pólizas Traspasos C.P.</div>
       <div class="page-subtitle">Póliza CONTPAQ para traspasos entre cuentas propias</div>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2" style="flex-wrap:wrap; justify-content:flex-end;">
       <app-date-range-picker [(fechaInicio)]="fechaInicio" [(fechaFin)]="fechaFin" [disabled]="generando"
         title="Rango de fechas a incluir en la póliza"></app-date-range-picker>
       <button class="btn btn-secondary btn-sm" [disabled]="!fechaInicio || !fechaFin || generando"
