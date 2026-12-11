@@ -67,8 +67,8 @@
     </div>
     <div class="text-xs cc-nota" *ngIf="resumen">
       <span class="cc-ok">✅ {{ resumen.conVenta }} con venta sugerida</span>
-      <span class="text-muted" *ngIf="resumen.ventasCalculadasEn"> · calculadas el {{ resumen.ventasCalculadasEn | date:'dd/MM/yy HH:mm' }} (los nuevos cada 2 h, todos cada noche)</span>
-      <span class="text-muted" *ngIf="!resumen.ventasCalculadasEn"> · aún no se calculan (los nuevos cada 2 h, todos cada noche)</span>
+      <span class="text-muted" *ngIf="resumen.ventasCalculadasEn"> · calculadas el {{ resumen.ventasCalculadasEn | date:'dd/MM/yy HH:mm' }} (se recalculan cada noche; al abrir un depósito se recalcula ese)</span>
+      <span class="text-muted" *ngIf="!resumen.ventasCalculadasEn"> · aún no se calculan (se recalculan cada noche; al abrir un depósito se recalcula ese)</span>
       <span class="text-muted"> · Clic en un depósito para ver el detalle. Solo es sugerencia: la liga se hace en Bancos.</span>
     </div>
 
