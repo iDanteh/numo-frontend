@@ -57,6 +57,11 @@ export interface DepositoSugerido {
   candidatos: ClienteDeCuenta[];
   /** Solo con "ver todos": por qué no hay cliente probable */
   motivo?:    'sin_dato' | 'sin_historial';
+  clase?:     ClaseDeposito;
+  /** Plataforma (Shopify…), tipo de efectivo, motivo de "otros" o el sobrante de la variación */
+  claseDetalle?: string | null;
+  /** Depósito en efectivo: fichas de efectivo de los días previos y la suma del día en ese banco */
+  efectivo?:  { sumaDia: number; fichas: FichaCercana[] } | null;
   /** Precalculada (cada 2 h): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
   ventaSugerida: VentaSugerida | null;
 }
@@ -125,7 +130,13 @@ export interface EstadoCatalogo { total: number; cargadoEn: string | null; carga
 export interface ResumenSugerencias {
   noIdentificados: number; conHuella: number; conSugerencia: number; montoConSugerencia: number;
   conVenta: number; ventasCalculadasEn: string | null;
+  porClase?: Partial<Record<ClaseDeposito, { n: number; monto: number }>>;
 }
+
+/** Qué es el no identificado: ya ligado con variación, efectivo, plataforma, otros o de un cliente. */
+export type ClaseDeposito = 'variacion' | 'efectivo' | 'plataforma' | 'otros' | 'cliente';
+
+export interface FichaCercana { folio: number; sucursal: string | null; dia: string; total: number; objetivo: number; cuadra: 'deposito' | 'suma_dia' | null; }
 
 @Injectable({ providedIn: 'root' })
 export class CuentasClientesService {

@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
-  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo,
+  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo, ClaseDeposito, FichaCercana,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -24,6 +24,22 @@ export class CuentasClientesComponent implements OnInit {
   cargandoSug = false;
   resumen: ResumenSugerencias | null = null;
   soloConVenta = false;
+  /** Filtro por clase (con variación, efectivo, plataformas, otros, de cliente) */
+  clase: ClaseDeposito | '' = '';
+  readonly clases: { clave: ClaseDeposito; etiqueta: string }[] = [
+    { clave: 'cliente', etiqueta: '👤 De cliente' },
+    { clave: 'variacion', etiqueta: '✔ Con variación' },
+    { clave: 'efectivo', etiqueta: '💵 Efectivo' },
+    { clave: 'plataforma', etiqueta: '🛒 Plataformas' },
+    { clave: 'otros', etiqueta: '· Otros (no es cliente)' },
+  ];
+
+  /** Aproximada con diferencia de centavos/pesos (≤ $50): se muestra como variación. */
+  esVariacion(dif: number): boolean { return Math.abs(dif) <= 50; }
+
+  fichaQueCuadra(d: DepositoSugerido): FichaCercana | null {
+    return d.efectivo?.fichas.find(f => f.cuadra) ?? null;
+  }
   /** Mostrar todos los no identificados (también los que no tienen cliente probable, con su motivo) */
   verTodos = false;
   readonly etiquetaMotivo: Record<string, string> = {
@@ -256,7 +272,8 @@ export class CuentasClientesComponent implements OnInit {
 
   get depositosVisibles(): DepositoSugerido[] {
     return this.depositos.filter(d =>
-      (!this.soloConVenta || d.ventaSugerida?.tipo) && (!this.origen || d.bancoOrigen === this.origen));
+      (!this.soloConVenta || d.ventaSugerida?.tipo) && (!this.origen || d.bancoOrigen === this.origen)
+      && (!this.clase || d.clase === this.clase));
   }
 
   readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago' };
