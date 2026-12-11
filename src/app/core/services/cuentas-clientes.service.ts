@@ -1,0 +1,148 @@
+import { Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { ApiService } from './api.service';
+
+/** Reportes › Cuentas y clientes (2026-12-10): rastro cuenta → cliente y sugerencias de no identificados. */
+export type TipoHuella = 'cuenta' | 'clabe' | 'emisor';
+
+export interface ClienteDeCuenta {
+  rfc:        string;
+  nombre:     string | null;
+  depositos:  number;
+  total:      number;
+  primerPago?: string | null;
+  ultimoPago: string | null;
+  facturas:   string[];
+  /** % de los depósitos de la cuenta que fueron para este cliente */
+  participacion?: number;
+  /** El cliente habitual de la cuenta (único o ≥ 80 % de los pagos) */
+  principal?: boolean;
+}
+
+export interface CuentaConClientes {
+  clave:      string;
+  tipo:       TipoHuella;
+  valor:      string;
+  banco:      string | null;
+  ultimoPago: string | null;
+  clientes:   ClienteDeCuenta[];
+}
+
+export interface DepositoSugerido {
+  id:         string;
+  banco:      string;
+  fecha:      string;
+  deposito:   number;
+  concepto:   string;
+  folio:      string | null;
+  numeroAutorizacion: string | null;
+  /** no_identificado | nuevo (recién cargado, aún sin identificar) */
+  status?:    string | null;
+  /** Lo que ya tiene ligado en Bancos aunque siga sin identificar (la sugerencia es sobre lo que resta) */
+  yaLigado?:  {
+    facturas: string[]; aplicado: number; resta: number;
+    /** resta ≤ $50: sobrante chico (redondeo/comisión), no algo por aplicar */
+    variacion: boolean;
+    /** Con cuánto se liquidó cada factura contra su total */
+    detalle: { remision: string; total: number | null; liquidaCon: number }[];
+  } | null;
+  /** Banco desde el que se transfirió (BanCoppel, Mercado Pago…), aunque no traiga cuenta */
+  bancoOrigen?: string | null;
+  /** null cuando el concepto no trae quién pagó */
+  huella:     { tipo: TipoHuella; valor: string } | null;
+  candidatos: ClienteDeCuenta[];
+  /** Solo con "ver todos": por qué no hay cliente probable */
+  motivo?:    'sin_dato' | 'sin_historial';
+  /** Precalculada (cada 2 h): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
+  ventaSugerida: VentaSugerida | null;
+}
+
+export interface VentaSugerida {
+  /** saldo = saldo exacto · total = total exacto · suma = varias facturas · null = ninguna cuadra */
+  tipo:         'saldo' | 'total' | 'suma' | null;
+  rfc:          string | null;
+  nombre:       string | null;
+  cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null }[];
+  alternativas: number;
+  /** Sin coincidencia exacta: las que se acercan (≤ 10 %, máx. $2,000); dif = depósito − saldo */
+  aproximadas:  { cuenta: VentaSugerida['cuentas'][number]; dif: number }[];
+  advertencia:  string | null;
+  calculadoEn:  string;
+}
+
+export interface CuentaPendienteKore {
+  id:          string;
+  remision:    string | null;
+  factura:     string | null;
+  folioFiscal: string | null;
+  fecha:       string | null;
+  total:       number;
+  saldo:       number;
+  tipoPago:    string | null;
+  almacen:     string | null;
+  cliente:     string;
+  /** Depósitos de Bancos ya ligados a esta cuenta por cobrar */
+  depositosLigados: { banco: string; fecha: string; folio: string | null; deposito: number; aplicado: number | null }[];
+}
+
+export interface HistorialCuenta {
+  clave:     string;
+  depositos: {
+    id: string; banco: string; fecha: string; deposito: number; folio: string | null;
+    numeroAutorizacion: string | null; status: string | null;
+    ligas: { factura: string | null; rfc: string | null; cliente: string | null; monto: number | null; total: number | null }[];
+  }[];
+  ligados:   number;
+  sinLigar:  number;
+  total:     number;
+  truncado:  boolean;
+}
+
+export interface PendientesCliente {
+  nombre:      string;
+  palabra:     string;
+  meses:       number;
+  cuentas:     CuentaPendienteKore[];
+  saldoTotal:  number;
+  advertencia: string | null;
+}
+
+export interface ResumenSugerencias {
+  noIdentificados: number; conHuella: number; conSugerencia: number; montoConSugerencia: number;
+  conVenta: number; ventasCalculadasEn: string | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class CuentasClientesService {
+  private readonly path = '/cuentas-clientes';
+  constructor(private api: ApiService) {}
+
+  cuentas(q: string, tipo: TipoHuella | ''): Observable<{ total: number; cuentas: CuentaConClientes[]; actualizadoEn: string | null }> {
+    return this.api.get(`${this.path}/cuentas`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}) });
+  }
+
+  sugerencias(banco: string, todos = false): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
+    return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}) });
+  }
+
+  /** Recalcula en vivo la venta sugerida de un depósito (al abrirlo) y la guarda. */
+  recalcularVenta(id: string): Observable<{ ventaSugerida: VentaSugerida | null }> {
+    return this.api.post(`${this.path}/sugerencias/${id}/recalcular`, {});
+  }
+
+  pendientes(nombre: string): Observable<PendientesCliente> {
+    return this.api.get(`${this.path}/pendientes`, { nombre });
+  }
+
+  historial(clave: string): Observable<HistorialCuenta> {
+    return this.api.get(`${this.path}/historial`, { clave });
+  }
+
+  excel(q: string, tipo: TipoHuella | '', banco: string): Observable<Blob> {
+    return this.api.downloadBlob(`${this.path}/excel`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}), ...(banco ? { banco } : {}) });
+  }
+
+  reconstruir(): Observable<{ movimientos: number; huellas: number; relaciones: number; segundos: number; actualizadoEn: string }> {
+    return this.api.post(`${this.path}/reconstruir`, {});
+  }
+}

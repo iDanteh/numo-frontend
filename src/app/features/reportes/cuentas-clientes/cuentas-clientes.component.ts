@@ -1,0 +1,246 @@
+import { Component, OnInit } from '@angular/core';
+import { ToastService } from '../../../core/services/toast.service';
+import {
+  CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
+  ResumenSugerencias, TipoHuella,
+} from '../../../core/services/cuentas-clientes.service';
+
+/**
+ * Reportes › Cuentas y clientes (2026-12-10, pedido del usuario): rastro de qué cuenta /
+ * CLABE / emisor pagó facturas de qué cliente, y para los depósitos no identificados el
+ * cliente probable con sus cuentas por cobrar con saldo en Kore. Solo sugiere: la liga se
+ * sigue haciendo en Bancos.
+ */
+@Component({
+  standalone: false,
+  selector: 'app-cuentas-clientes',
+  templateUrl: './cuentas-clientes.component.html',
+})
+export class CuentasClientesComponent implements OnInit {
+  vista: 'sugerencias' | 'cuentas' = 'sugerencias';
+
+  // Sugerencias
+  banco = '';
+  cargandoSug = false;
+  resumen: ResumenSugerencias | null = null;
+  soloConVenta = false;
+  /** Mostrar todos los no identificados (también los que no tienen cliente probable, con su motivo) */
+  verTodos = false;
+  readonly etiquetaMotivo: Record<string, string> = {
+    sin_dato: 'El concepto no trae quién pagó (cuenta, CLABE ni emisor)',
+    sin_historial: 'Esa cuenta nunca se ha ligado a una factura (pagador nuevo)',
+  };
+  depositos: DepositoSugerido[] = [];
+  /** nombre del cliente → pendientes (o 'cargando') */
+  pendientes: Record<string, PendientesCliente | 'cargando' | 'error'> = {};
+
+  // Cuentas
+  q = '';
+  tipo: TipoHuella | '' = '';
+  cargandoCtas = false;
+  cuentas: CuentaConClientes[] | null = null;
+  totalCuentas = 0;
+  actualizadoEn: string | null = null;
+
+  recalculando = false;
+  descargando = false;
+
+  /** clave de la cuenta → historial (o estado de carga) */
+  historiales: Record<string, HistorialCuenta | 'cargando' | 'error'> = {};
+
+  /** Ventana flotante: depósito no identificado abierto y el cliente que se está viendo */
+  detalle: DepositoSugerido | null = null;
+  clienteDetalle: string | null = null;
+  /** Ventana flotante: cuenta (pestaña Cuentas → clientes) abierta */
+  cuentaDetalle: CuentaConClientes | null = null;
+
+  readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor' };
+
+  constructor(private svc: CuentasClientesService, private toast: ToastService) {}
+
+  ngOnInit(): void {
+    this.cargarSugerencias();
+  }
+
+  cambiar(v: 'sugerencias' | 'cuentas'): void {
+    this.vista = v;
+    if (v === 'cuentas' && !this.cuentas) this.buscarCuentas();
+  }
+
+  cargarSugerencias(): void {
+    this.cargandoSug = true;
+    this.svc.sugerencias(this.banco, this.verTodos).subscribe({
+      next: r => { this.cargandoSug = false; this.resumen = r.resumen; this.depositos = r.depositos; },
+      error: err => { this.cargandoSug = false; this.toast.error(err?.error?.message || 'No se pudieron traer las sugerencias'); },
+    });
+  }
+
+  /** Abre la ventana del depósito: venta sugerida, facturas con saldo del cliente e historial de la cuenta. */
+  /** Importe que falta aplicar del depósito (lo que resta si ya tiene algo ligado). */
+  monto(d: DepositoSugerido): number {
+    return d.yaLigado ? d.yaLigado.resta : d.deposito;
+  }
+
+  recalculandoVenta = false;
+
+  abrirDeposito(d: DepositoSugerido): void {
+    this.detalle = d;
+    // La venta sugerida guardada puede ser de hace horas: se recalcula en vivo al abrir.
+    if (d.candidatos.length) {
+      this.recalculandoVenta = true;
+      this.svc.recalcularVenta(d.id).subscribe({
+        next: r => { this.recalculandoVenta = false; if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida; },
+        error: () => { this.recalculandoVenta = false; },
+      });
+    }
+    this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
+    if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
+  }
+
+  elegirCliente(nombre: string | null): void {
+    this.clienteDetalle = nombre;
+    if (nombre) this.cargarPendientes(nombre);
+  }
+
+  abrirCuenta(c: CuentaConClientes): void {
+    this.cuentaDetalle = c;
+    this.cargarHistorial(c.clave);
+  }
+
+  cerrarDetalle(): void { this.detalle = null; this.clienteDetalle = null; }
+  cerrarCuenta(): void { this.cuentaDetalle = null; }
+
+  private cargarPendientes(nombre: string): void {
+    const p = this.pendientes[nombre];
+    if (p && p !== 'error') return;
+    this.pendientes[nombre] = 'cargando';
+    this.svc.pendientes(nombre).subscribe({
+      next: r => { this.pendientes[nombre] = r; },
+      error: err => { this.pendientes[nombre] = 'error'; this.toast.error(err?.error?.message || 'Kore no respondió'); },
+    });
+  }
+
+  reintentarPendientes(nombre: string): void {
+    delete this.pendientes[nombre];
+    this.cargarPendientes(nombre);
+  }
+
+  pendientesDe(nombre: string): PendientesCliente | null {
+    const p = this.pendientes[nombre];
+    return p && p !== 'cargando' && p !== 'error' ? p : null;
+  }
+
+  estado(nombre: string): 'cargando' | 'error' | 'ok' | null {
+    const p = this.pendientes[nombre];
+    if (!p) return null;
+    return p === 'cargando' || p === 'error' ? p : 'ok';
+  }
+
+  /** El saldo (o el total) de la cuenta cuadra con el depósito (±$0.05). */
+  cuadra(monto: number, deposito: number): boolean {
+    return Math.abs((monto ?? 0) - (deposito ?? 0)) <= 0.05;
+  }
+
+  buscarCuentas(): void {
+    this.cargandoCtas = true;
+    this.svc.cuentas(this.q.trim(), this.tipo).subscribe({
+      next: r => { this.cargandoCtas = false; this.cuentas = r.cuentas; this.totalCuentas = r.total; this.actualizadoEn = r.actualizadoEn; },
+      error: err => { this.cargandoCtas = false; this.toast.error(err?.error?.message || 'No se pudieron traer las cuentas'); },
+    });
+  }
+
+  recalcular(): void {
+    this.recalculando = true;
+    this.svc.reconstruir().subscribe({
+      next: r => {
+        this.recalculando = false;
+        this.actualizadoEn = r.actualizadoEn;
+        this.toast.success(`Rastro actualizado: ${r.relaciones} relaciones de ${r.huellas} cuentas. Las ventas sugeridas se recalculan en unos minutos.`);
+        this.cargarSugerencias();
+        if (this.cuentas) this.buscarCuentas();
+      },
+      error: err => { this.recalculando = false; this.toast.error(err?.error?.message || 'No se pudo recalcular'); },
+    });
+  }
+
+  /** Clave de la huella (igual que en el backend) a partir del tipo y valor. */
+  claveHuella(tipo: TipoHuella, valor: string): string {
+    return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : `EMISOR:${valor}`;
+  }
+
+  cargarHistorial(clave: string): void {
+    const h = this.historiales[clave];
+    if (h && h !== 'error') return;
+    this.historiales[clave] = 'cargando';
+    this.svc.historial(clave).subscribe({
+      next: r => { this.historiales[clave] = r; },
+      error: err => { this.historiales[clave] = 'error'; this.toast.error(err?.error?.message || 'No se pudo traer el historial'); },
+    });
+  }
+
+  historialDe(clave: string): HistorialCuenta | null {
+    const h = this.historiales[clave];
+    return h && h !== 'cargando' && h !== 'error' ? h : null;
+  }
+
+  estadoHistorial(clave: string): 'cargando' | 'error' | 'ok' | null {
+    const h = this.historiales[clave];
+    if (!h) return null;
+    return h === 'cargando' || h === 'error' ? h : 'ok';
+  }
+
+  /** La cuenta por cobrar que el sistema sugiere para el depósito: su saldo (o su total) cuadra, o es parte de la suma sugerida. */
+  sugerida(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
+    if (d.ventaSugerida?.cuentas.some(c => c.id === String(k.id))) return true;
+    if (d.yaLigado?.facturas.includes(k.remision || '')) return false;
+    return this.cuadra(k.saldo, this.monto(d)) || this.cuadra(k.total, this.monto(d));
+  }
+
+  /** Filtro por banco de origen de la transferencia (BanCoppel, Mercado Pago…) */
+  origen = '';
+
+  get origenes(): string[] {
+    return [...new Set(this.depositos.map(d => d.bancoOrigen).filter((x): x is string => !!x))].sort();
+  }
+
+  get depositosVisibles(): DepositoSugerido[] {
+    return this.depositos.filter(d =>
+      (!this.soloConVenta || d.ventaSugerida?.tipo) && (!this.origen || d.bancoOrigen === this.origen));
+  }
+
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos' };
+
+  /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
+  aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
+    if (this.sugerida(k, d)) return false;
+    if (d.yaLigado?.facturas.includes(k.remision || '')) return false;
+    const m = this.monto(d);
+    const tope = Math.min(m * 0.10, 2000);
+    return k.saldo > 0 && Math.abs(k.saldo - m) <= tope;
+  }
+
+  /** Cuántas cuentas por cobrar del cliente cuadran con el depósito (para el aviso). */
+  cuantasSugeridas(p: PendientesCliente, d: DepositoSugerido): number {
+    return p.cuentas.filter(k => this.sugerida(k, d)).length;
+  }
+
+  descargarExcel(): void {
+    this.descargando = true;
+    this.svc.excel(this.q.trim(), this.tipo, this.banco).subscribe({
+      next: blob => {
+        this.descargando = false;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cuentas-y-clientes-${new Date().toISOString().slice(0, 10)}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => { this.descargando = false; this.toast.error('No se pudo generar el Excel'); },
+    });
+  }
+
+  readonly etiquetaStatus: Record<string, string> = {
+    identificado: 'Identificado', no_identificado: 'No identificado', parcial: 'Parcial', nuevo: 'Nuevo',
+  };
+}

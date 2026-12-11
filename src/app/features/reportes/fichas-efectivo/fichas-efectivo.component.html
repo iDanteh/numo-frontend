@@ -33,7 +33,7 @@
       <button class="btn btn-primary btn-sm" [disabled]="buscandoHistorial" (click)="buscarHistorial()">{{ buscandoHistorial ? 'Buscando…' : '🔎 Buscar' }}</button>
     </div>
     <div class="fe-tabla" *ngIf="historial">
-      <table class="cfdi-table">
+      <table class="cfdi-table fe-historial">
         <thead>
           <tr>
             <th>Folio</th><th>Sucursal</th><th>Periodo</th><th>Banco</th><th class="num">Total</th><th>Estado</th><th>Guardó</th><th></th>
@@ -51,11 +51,13 @@
                 {{ h.estado === 'vigente' ? 'Vigente' : 'Cancelada' }}
                 <div *ngIf="h.motivoCancelacion" class="text-muted">{{ h.motivoCancelacion }}</div>
               </td>
-              <td class="text-xs">{{ h.creadoPor.nombre || '—' }}<div class="text-muted">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div></td>
-              <td class="text-xs fe-nowrap">
+              <td class="text-xs">{{ h.creadoPor.nombre || '—' }}<div class="text-muted">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div>
+                <div *ngIf="h.actualizadaEn" class="text-muted" [title]="'Actualizada por ' + (h.actualizadaPor?.nombre || '—')">↻ {{ h.actualizadaPor?.nombre || '—' }} {{ h.actualizadaEn | date:'dd/MM/yy HH:mm' }}</div></td>
+              <td class="text-xs fe-acciones-hist"><div>
                 <button class="btn btn-secondary btn-sm" (click)="abrir(h)">Ver</button>
+                <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm" (click)="actualizar(h)" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻ Actualizar</button>
                 <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm fe-btn-peligro" (click)="cancelar(h)">Cancelar</button>
-              </td>
+              </div></td>
             </tr>
             <tr *ngIf="h.coincidencias?.length" class="fe-coincide">
               <td></td>
@@ -72,13 +74,42 @@
     </div>
   </div>
 
+  <!-- Ventanas de Actualizar / Cancelar FUERA de las vistas (2026-12-10): dentro de "Nueva ficha" no
+       aparecían al usar los botones desde Fichas guardadas (el historial). -->
+  <!-- Actualizar ficha guardada (2026-12-10) -->
+  <app-modal *ngIf="actualizarTarget as at" [title]="'Actualizar ficha ' + folioTexto(at.folio)" size="sm" (close)="cerrarActualizar()">
+    <p class="text-sm">Se vuelve a calcular la ficha con los datos actuales de Kore y NUMO, con el mismo folio {{ folioTexto(at.folio) }} y los mismos días. Queda registrado quién la actualizó y el total de antes y después.</p>
+    <p class="text-xs text-muted" *ngIf="actualizandoFicha">⏳ Consultando en Kore la caja de cada día…</p>
+    <div modal-footer>
+      <button class="btn btn-ghost" type="button" (click)="cerrarActualizar()" [disabled]="actualizandoFicha">Regresar</button>
+      <button class="btn btn-primary" type="button" (click)="confirmarActualizar()" [disabled]="actualizandoFicha">
+        {{ actualizandoFicha ? 'Actualizando…' : '↻ Actualizar ficha' }}
+      </button>
+    </div>
+  </app-modal>
+
+  <!-- Cancelar ficha: ventana homologada (2026-11-05, antes window.prompt) -->
+  <app-modal *ngIf="cancelarTarget as ct" [title]="'Cancelar ficha ' + folioTexto(ct.folio)" size="sm" (close)="cerrarCancelar()">
+    <p class="text-sm">Los días de esta ficha quedan libres para hacer otra. El folio {{ folioTexto(ct.folio) }} no se vuelve a usar.</p>
+    <label class="form-label-sm">Motivo de la cancelación</label>
+    <textarea class="form-control-sm fe-motivo" rows="3" maxlength="300" [(ngModel)]="motivoCancelacion" placeholder="Escribe el motivo (mínimo 5 caracteres)"></textarea>
+    <div modal-footer>
+      <button class="btn btn-ghost" type="button" (click)="cerrarCancelar()" [disabled]="cancelando">Regresar</button>
+      <button class="btn btn-danger" type="button" (click)="confirmarCancelar()" [disabled]="cancelando || motivoCancelacion.trim().length < 5">
+        {{ cancelando ? 'Cancelando…' : 'Cancelar ficha' }}
+      </button>
+    </div>
+  </app-modal>
+
   <ng-container *ngIf="vistaActual === 'nueva'">
   <!-- Ficha guardada abierta -->
   <div class="fe-guardada fe-no-imprimir" *ngIf="soloLectura && ficha as f" [class.fe-guardada--cancelada]="f.estado === 'cancelada'">
     <span>📌 Ficha <b>{{ folioTexto(f.folio) }}</b> guardada {{ f.guardada?.createdAt | date:'dd/MM/yy HH:mm' }} por {{ f.guardada?.creadoPor?.nombre || '—' }} ·
-      <b>{{ f.estado === 'cancelada' ? 'CANCELADA' : 'Vigente' }}</b>{{ f.guardada?.motivoCancelacion ? ' — ' + f.guardada?.motivoCancelacion : '' }}</span>
+      <b>{{ f.estado === 'cancelada' ? 'CANCELADA' : 'Vigente' }}</b>{{ f.guardada?.motivoCancelacion ? ' — ' + f.guardada?.motivoCancelacion : '' }}
+      <ng-container *ngIf="f.guardada?.actualizadaEn"> · actualizada {{ f.guardada?.actualizadaEn | date:'dd/MM/yy HH:mm' }} por {{ f.guardada?.actualizadaPor?.nombre || '—' }}</ng-container></span>
     <span class="fe-guardada__btns">
       <button class="btn btn-secondary btn-sm" (click)="imprimir()">🖨 Reimprimir</button>
+      <button *ngIf="esAdmin && f.estado === 'vigente' && f.guardada" class="btn btn-secondary btn-sm" (click)="actualizar({ id: f.guardada.id, folio: f.folio! })" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻ Actualizar</button>
       <button *ngIf="esAdmin && f.estado === 'vigente' && f.guardada" class="btn btn-secondary btn-sm fe-btn-peligro" (click)="cancelar({ id: f.guardada.id, folio: f.folio! })">Cancelar ficha</button>
       <button class="btn btn-primary btn-sm" (click)="nuevaFicha()">＋ Nueva ficha</button>
     </span>
@@ -111,18 +142,6 @@
     <div class="text-xs text-muted fe-nota" *ngIf="generando">⏳ Consultando en Kore la caja de cada día…</div>
   </div>
 
-  <!-- Cancelar ficha: ventana homologada (2026-11-05, antes window.prompt) -->
-  <app-modal *ngIf="cancelarTarget as ct" [title]="'Cancelar ficha ' + folioTexto(ct.folio)" size="sm" (close)="cerrarCancelar()">
-    <p class="text-sm">Los días de esta ficha quedan libres para hacer otra. El folio {{ folioTexto(ct.folio) }} no se vuelve a usar.</p>
-    <label class="form-label-sm">Motivo de la cancelación</label>
-    <textarea class="form-control-sm fe-motivo" rows="3" maxlength="300" [(ngModel)]="motivoCancelacion" placeholder="Escribe el motivo (mínimo 5 caracteres)"></textarea>
-    <div modal-footer>
-      <button class="btn btn-ghost" type="button" (click)="cerrarCancelar()" [disabled]="cancelando">Regresar</button>
-      <button class="btn btn-danger" type="button" (click)="confirmarCancelar()" [disabled]="cancelando || motivoCancelacion.trim().length < 5">
-        {{ cancelando ? 'Cancelando…' : 'Cancelar ficha' }}
-      </button>
-    </div>
-  </app-modal>
 
   <!-- Ficha -->
   <ng-container *ngIf="ficha as f">
@@ -393,6 +412,11 @@
   .fe-tab { border: 1px solid #cbd5e1; background: #fff; border-radius: .5rem; padding: .35rem .9rem; font-size: .85rem; cursor: pointer; }
   .fe-tab--on { background: #4f46e5; color: #fff; border-color: #4f46e5; }
   .fe-nowrap { white-space: nowrap; }
+  /* Historial (2026-12-10): con ↻ Actualizar no cabían los 3 botones y cfdi-table recorta cada
+     celda → Cancelar se ocultaba. Ancho automático, sin recorte; los botones bajan de línea. */
+  .fe-historial { table-layout: auto; min-width: 960px; }
+  .fe-historial td, .fe-historial th { overflow: visible; text-overflow: clip; }
+  .fe-acciones-hist > div { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; min-width: 230px; }
   .fe-btn-peligro { color: #b91c1c; }
   .fe-cancelada td { color: #94a3b8; text-decoration: line-through; }
   .fe-cancelada td:nth-child(6), .fe-cancelada td:last-child { text-decoration: none; }

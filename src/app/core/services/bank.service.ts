@@ -20,6 +20,12 @@ import {
   NetpayUploadJobIniciado, NetpayUploadJobEstado,
 } from '../models/netpay-reporte.model';
 import {
+  ShopifyReporteEstatus, ShopifyReporteUploadResultado, ShopifyReporteListaResultado,
+  ShopifyReporteDetalleResultado, ShopifyReporteCandidatosResultado, ShopifyReporteEvaluarResultado,
+  ShopifyReporteResolverPayload, ShopifyReporteResolverResultado, ShopifyReporteRechazarResultado,
+  ShopifyReporteEliminarResultado, ShopifyReporteRestaurarResultado,
+} from '../models/shopify-reporte.model';
+import {
   BankCard, BankStatusStats, UploadResult, BankFilter, BankMovement, BankStatus,
   IdentificadoPorEntry, ErpLink, HistorialVinculacionEntry, BankConfig, BankIdentificador, ErpFormaPago,
   SesionCajaResult, CobroBanco, CobroConcepto, AplicarCobroPayload, AplicarCobroResult,
@@ -753,6 +759,63 @@ export class BankService {
   // movimiento — el caller lo maneja en silencio (ver erp-modal.component.ts).
   obtenerNetpayReportePorMovimiento(movementId: string): Observable<NetpayReporteDetalleResultado> {
     return this.api.get<NetpayReporteDetalleResultado>(`/erp/netpay/reporte/by-movement/${movementId}`);
+  }
+
+  // ── Shopify: conciliación de payouts (PR3, design.md "Shopify Payments payout
+  // reconciliation") — a diferencia de Netpay, el matching es SIEMPRE 1:1 (sin folios,
+  // buckets ni jobs en background): el upload es SÍNCRONO, responde 200 directo con el
+  // resultado completo de cargarReporte() (ver erp.routes.js, nunca 202+jobId). Campo
+  // 'csvFile' (distinto de 'excelFile' de uploadNetpayReporte).
+  uploadShopifyReporte(file: File): Observable<ShopifyReporteUploadResultado> {
+    return this.api.uploadFiles<ShopifyReporteUploadResultado>('/erp/shopify/reporte/upload', [file], 'csvFile');
+  }
+
+  // GET /shopify/reporte?estatus&incluirEliminados&dateFrom&dateTo&search — mismo shape de
+  // filtros que listarNetpayReportes (shopify-reporte.service.js#listar).
+  listarShopifyReportes(
+    estatus?: ShopifyReporteEstatus | '', incluirEliminados?: boolean,
+    dateFrom?: string, dateTo?: string, search?: string,
+  ): Observable<ShopifyReporteListaResultado> {
+    const params: Record<string, unknown> = {};
+    if (estatus) params['estatus'] = estatus;
+    if (incluirEliminados) params['incluirEliminados'] = 'true';
+    if (dateFrom) params['dateFrom'] = dateFrom;
+    if (dateTo) params['dateTo'] = dateTo;
+    if (search) params['search'] = search;
+    return this.api.get<ShopifyReporteListaResultado>('/erp/shopify/reporte', params);
+  }
+
+  obtenerShopifyReporteDetalle(id: string): Observable<ShopifyReporteDetalleResultado> {
+    return this.api.get<ShopifyReporteDetalleResultado>(`/erp/shopify/reporte/${id}`);
+  }
+
+  // design.md "modo=ventana": sin filtro de monto/concepto, ordenado por |diferencia| — para
+  // el diálogo de resolver manual de un payout en discrepancia.
+  buscarCandidatosShopifyReporte(id: string, modo?: 'ventana'): Observable<ShopifyReporteCandidatosResultado> {
+    const params = modo ? { modo } : undefined;
+    return this.api.get<ShopifyReporteCandidatosResultado>(`/erp/shopify/reporte/${id}/candidatos`, params);
+  }
+
+  reevaluarShopifyReporte(id: string): Observable<ShopifyReporteEvaluarResultado> {
+    return this.api.post<ShopifyReporteEvaluarResultado>(`/erp/shopify/reporte/${id}/reevaluar`, {});
+  }
+
+  resolverShopifyReporte(id: string, payload: ShopifyReporteResolverPayload): Observable<ShopifyReporteResolverResultado> {
+    return this.api.post<ShopifyReporteResolverResultado>(`/erp/shopify/reporte/${id}/resolver`, payload);
+  }
+
+  // POST /shopify/reporte/:id/descartar — `motivo` es OBLIGATORIO del lado del backend
+  // (shopify-reporte.service.js#rechazarReporte, deviation vs. Netpay donde es opcional).
+  rechazarShopifyReporte(id: string, motivo: string): Observable<ShopifyReporteRechazarResultado> {
+    return this.api.post<ShopifyReporteRechazarResultado>(`/erp/shopify/reporte/${id}/descartar`, { motivo });
+  }
+
+  eliminarShopifyReporte(id: string, motivo?: string): Observable<ShopifyReporteEliminarResultado> {
+    return this.api.post<ShopifyReporteEliminarResultado>(`/erp/shopify/reporte/${id}/eliminar`, { motivo });
+  }
+
+  restaurarShopifyReporte(id: string): Observable<ShopifyReporteRestaurarResultado> {
+    return this.api.post<ShopifyReporteRestaurarResultado>(`/erp/shopify/reporte/${id}/restaurar`, {});
   }
 
   // Movimientos identificados por transferencia entre cajas pero sin ficha de respaldo

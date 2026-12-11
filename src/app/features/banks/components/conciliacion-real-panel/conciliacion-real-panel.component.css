@@ -1,0 +1,106 @@
+/* ── Sidebar shell (mismo criterio que transferencias-caja-panel/report-panel) ───────── */
+.crp-sidebar {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 460px;
+  background: #fff;
+  box-shadow: -1px 0 0 #E2E8F0, -8px 0 40px rgba(15,23,42,.09);
+  z-index: 1101; display: flex; flex-direction: column;
+  transform: translateX(100%);
+  transition: transform .26s cubic-bezier(.32,0,.08,1);
+}
+.crp-sidebar-open { transform: translateX(0); }
+
+.crp-sidebar-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  padding: 1.1rem 1.2rem .95rem;
+  border-bottom: 1px solid #F1F5F9;
+  flex-shrink: 0;
+}
+.crp-eyebrow {
+  font-size: 9px; font-weight: 700; color: #C7D2FE;
+  text-transform: uppercase; letter-spacing: .09em; margin-bottom: .2rem;
+}
+.crp-sidebar-title { font-size: 14.5px; font-weight: 700; color: #0F172A; letter-spacing: -.015em; }
+.crp-sidebar-sub   { font-size: 11px; color: #94A3B8; margin-top: .2rem; max-width: 340px; }
+
+.crp-sidebar-body {
+  flex: 1; overflow-y: auto; padding: .8rem 1.2rem 1.2rem;
+  display: flex; flex-direction: column; gap: .8rem;
+  scrollbar-width: thin; scrollbar-color: #E2E8F0 transparent;
+}
+
+/* ── Selector banco/año/mes ───────────────────────────────────────────────── */
+.crp-filtros { display: flex; gap: .4rem; }
+.crp-select, .crp-input-year {
+  border: 1px solid #E2E8F0; border-radius: 7px; padding: .35rem .5rem;
+  font-size: 12px; color: #334155; font-family: inherit;
+}
+.crp-select { flex: 1; }
+.crp-input-year { width: 86px; }
+
+/* ── Subida del PDF ────────────────────────────────────────────────────────── */
+.crp-upload { display: flex; flex-direction: column; gap: .4rem; }
+.btn-correr {
+  border: none; border-radius: 7px; padding: .45rem .75rem; background: #4F46E5; color: #fff;
+  font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; gap: .4rem; justify-content: center;
+}
+.btn-correr:disabled { opacity: .55; cursor: default; }
+.crp-sin-permiso { font-size: 11.5px; color: #94A3B8; font-style: italic; }
+
+/* ── Historial ─────────────────────────────────────────────────────────────── */
+.crp-historial { display: flex; flex-direction: column; gap: .3rem; border-top: 1px solid #F1F5F9; padding-top: .6rem; }
+.crp-historial-title { font-size: 9px; font-weight: 700; color: #CBD5E1; text-transform: uppercase; letter-spacing: .09em; }
+.crp-historial-row {
+  display: flex; align-items: center; gap: .5rem; font-size: 11.5px; color: #334155;
+  padding: .4rem .5rem; border-radius: 6px; cursor: pointer;
+}
+.crp-historial-row:hover { background: #F8FAFC; }
+.crp-historial-fecha { color: #94A3B8; font-variant-numeric: tabular-nums; }
+.crp-historial-usuario { margin-left: auto; color: #94A3B8; }
+
+/* ── Estados (corrida) ────────────────────────────────────────────────────── */
+.crp-estado, .crp-historial-estado {
+  font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: .15rem .5rem;
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.crp-estado-aplicada    { color: #166534; background: #DCFCE7; }
+.crp-estado-procesando  { color: #92400E; background: #FEF3C7; }
+.crp-estado-reemplazada { color: #475569; background: #F1F5F9; }
+.crp-estado-revertida   { color: #92400E; background: #FEF3C7; }
+.crp-estado-fallida     { color: #B91C1C; background: #FEE2E2; }
+
+/* ── Resultado ─────────────────────────────────────────────────────────────── */
+.crp-resultado { display: flex; flex-direction: column; gap: .5rem; border-top: 1px solid #F1F5F9; padding-top: .6rem; }
+.crp-resultado-head { display: flex; align-items: center; gap: .5rem; }
+.crp-run-filtro { font-size: 10.5px; font-weight: 600; color: #475569; }
+.crp-archivo { font-size: 11px; color: #64748B; }
+.btn-revertir {
+  margin-left: auto; border: 1px solid #FECACA; border-radius: 7px; padding: .3rem .6rem;
+  background: #FEF2F2; color: #B91C1C; font-size: 11px; font-weight: 600; cursor: pointer;
+  font-family: inherit;
+}
+.btn-revertir:disabled { opacity: .55; cursor: default; }
+
+.crp-tabs { display: flex; flex-wrap: wrap; gap: .3rem; }
+.crp-tab {
+  border: 1px solid #E2E8F0; border-radius: 999px; background: #fff; color: #64748B;
+  font-size: 10.5px; font-weight: 600; padding: .3rem .6rem; cursor: pointer; font-family: inherit;
+}
+.crp-tab--active { background: #4F46E5; border-color: #4F46E5; color: #fff; }
+
+.crp-linea {
+  display: flex; align-items: center; gap: .5rem; font-size: 11.5px; color: #334155;
+  background: #F8FAFC; border-radius: 6px; padding: .35rem .55rem;
+}
+.crp-linea-fecha { color: #94A3B8; white-space: nowrap; }
+.crp-linea-concepto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crp-linea-monto { font-weight: 700; font-variant-numeric: tabular-nums; }
+.crp-linea-diferencia { color: #B91C1C; font-size: 10.5px; }
+
+.crp-state { display: flex; align-items: center; gap: .5rem; font-size: 12px; color: #64748B; padding: .4rem 0; }
+.crp-state-error { color: #B91C1C; }
+.crp-empty { font-size: 12px; color: #94A3B8; padding: .6rem 0; text-align: center; }
+.crp-error {
+  font-size: 11.5px; color: #B91C1C; background: #FEF2F2; border: 1px solid #FECACA;
+  border-radius: 6px; padding: .5rem .65rem;
+}

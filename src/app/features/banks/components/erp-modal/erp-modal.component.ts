@@ -1195,6 +1195,21 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     return (this.movement?.erpLinks ?? []).some((l: ErpLink) => l.erpId === eid && l.origen === 'netpay-reporte');
   }
 
+  // Shopify (PR3, design.md "erp-modal.component.ts | Modify: chip label `Shopify <payoutId>`
+  // when origen starts with shopify-reporte") — a diferencia de Netpay, acá NO hace falta
+  // una consulta aparte al backend: el erpId sintético YA contiene el payoutId completo
+  // (`SHOPIFYRPT-<payoutId>` o `SHOPIFYRPT-<payoutId>-MANUAL`, ver
+  // shopify-reporte.service.js#_erpIdReporte/resolverReporte), así que se extrae por string
+  // directo. `origen` cubre ambos: 'shopify-reporte' (automático) y 'shopify-reporte-manual'.
+  esErpIdShopifyReporte(eid: string): boolean {
+    return (this.movement?.erpLinks ?? [])
+      .some((l: ErpLink) => l.erpId === eid && !!l.origen?.startsWith('shopify-reporte'));
+  }
+
+  private _payoutIdDeErpIdShopify(eid: string): string {
+    return eid.replace(/^SHOPIFYRPT-/, '').replace(/-MANUAL$/, '');
+  }
+
   erpIdsReales(): string[] {
     return (this.movement?.erpIds ?? []).filter(eid => !this.esErpIdTransferenciaCaja(eid));
   }
@@ -1253,6 +1268,10 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     // pasando el mouse por encima (title, ver el html).
     if (this.esErpIdNetpayReporte(eid) && this.netpayReporte) {
       return `Netpay ${this.netpayReporte.claveRastreo}`;
+    }
+
+    if (this.esErpIdShopifyReporte(eid)) {
+      return `Shopify ${this._payoutIdDeErpIdShopify(eid)}`;
     }
 
     return '—';

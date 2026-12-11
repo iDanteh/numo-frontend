@@ -46,6 +46,14 @@ export class NetpayPanelComponent implements OnChanges {
   // ninguno) — no comparten NADA de los filtros de arriba (ver .np-filtros en el HTML).
   tab: 'consulta' | 'matching' | 'reportes' | 'comisiones' = 'consulta';
 
+  // Shopify (PR3, design.md "Frontend"): "Reportes" ahora ofrece 2 fuentes — Netpay (lo de
+  // siempre, <app-netpay-reporte-panel>) y Shopify (<app-shopify-reporte-panel>, matching
+  // 1:1, sin folios/buckets/jobs). Selector puramente de UI — cada fuente llama a su propio
+  // set de endpoints, nunca comparten estado. Consulta/Matching/Comisiones son EXCLUSIVOS de
+  // Netpay (gateadas por banks:netpay — ver tieneNetpay()/tieneShopify() abajo); Reportes es
+  // la ÚNICA pestaña visible para un usuario que solo tiene banks:shopify.
+  fuenteReportes: 'netpay' | 'shopify' = 'netpay';
+
   // Filtros manuales (Fase 1) — el usuario todavía está diseñando el resto del catálogo
   // de parámetros de Kore, por ahora estos 6. terminalID (2026-09-15): primer paso
   // hacia el matching contra BankMovement. status (2026-09-21): filtra por el estatus
@@ -132,10 +140,32 @@ export class NetpayPanelComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && this.visible) {
       this._reset();
-      // 2026-10-07: "Volver a Netpay" — forzar la pestaña "Reportes" para que el detalle que
-      // netpay-reporte-panel va a abrir (ver su propio reporteIdAbrir) sea visible.
-      if (this.reporteIdAbrir) this.tab = 'reportes';
+      // design.md "Netpay tabs gated by banks:netpay. If the user lacks banks:netpay, default
+      // to tab=reportes and fuente=shopify" — sin banks:netpay, Consulta/Matching/Comisiones
+      // ni siquiera se renderizan (ver tieneNetpay() en el html), así que forzar acá evita
+      // arrancar en una pestaña que el usuario no puede ver.
+      if (!this.tieneNetpay()) {
+        this.tab = 'reportes';
+        this.fuenteReportes = 'shopify';
+      } else {
+        this.fuenteReportes = 'netpay';
+      }
+      // 2026-10-07: "Volver a Netpay" — forzar la pestaña "Reportes" (fuente Netpay, el único
+      // origen de reporteIdAbrir) para que el detalle que netpay-reporte-panel va a abrir (ver
+      // su propio reporteIdAbrir) sea visible.
+      if (this.reporteIdAbrir && this.tieneNetpay()) {
+        this.tab = 'reportes';
+        this.fuenteReportes = 'netpay';
+      }
     }
+  }
+
+  // ── Gating por permiso (design.md "Netpay tabs gated by banks:netpay") ─────────────────
+  tieneNetpay(): boolean { return this.auth.hasPermission('banks:netpay'); }
+  tieneShopify(): boolean { return this.auth.hasPermission('banks:shopify'); }
+
+  cambiarFuenteReportes(fuente: 'netpay' | 'shopify'): void {
+    this.fuenteReportes = fuente;
   }
 
   private _reset(): void {
