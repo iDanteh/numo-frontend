@@ -112,6 +112,8 @@ export interface PendientesCliente {
   cuentas:     CuentaPendienteKore[];
   saldoTotal:  number;
   advertencia: string | null;
+  /** Si viene de la última consulta guardada (no en vivo): cuándo se consultó */
+  guardadoEn?: string | null;
 }
 
 export interface ResumenSugerencias {
@@ -137,8 +139,9 @@ export class CuentasClientesService {
     return this.api.post(`${this.path}/sugerencias/${id}/recalcular`, {});
   }
 
-  pendientes(nombre: string): Observable<PendientesCliente> {
-    return this.api.get(`${this.path}/pendientes`, { nombre });
+  /** guardado=true: la última consulta guardada al instante (si hay); si no, consulta Kore en vivo. */
+  pendientes(nombre: string, guardado = false): Observable<PendientesCliente> {
+    return this.api.get(`${this.path}/pendientes`, guardado ? { nombre, guardado: '1' } : { nombre });
   }
 
   historial(clave: string): Observable<HistorialCuenta> {
