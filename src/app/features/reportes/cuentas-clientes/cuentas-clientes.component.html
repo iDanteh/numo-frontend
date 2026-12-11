@@ -305,7 +305,31 @@
 
     <div *ngIf="!d.candidatos.length" class="cc-sin-cand" [ngSwitch]="d.clase">
       <ng-container *ngSwitchCase="'variacion'">✔ <b>Con variación</b>: ya está ligado en Bancos y solo sobran {{ d.yaLigado?.resta | currency:'MXN':'symbol-narrow' }} (centavos o redondeo). No falta ninguna venta.</ng-container>
-      <ng-container *ngSwitchCase="'plataforma'">🛒 <b>{{ d.claseDetalle }}</b>: es la liquidación de la plataforma (ventas en línea / tarjeta), no la transferencia de un cliente. Se concilia contra el reporte de pagos de {{ d.claseDetalle }}, no contra una factura.</ng-container>
+      <ng-container *ngSwitchCase="'plataforma'">
+        🛒 <b>{{ d.claseDetalle }}</b>: es la liquidación de la plataforma (ventas en línea / tarjeta) ya sin su comisión, no la transferencia de un cliente.
+        <div *ngIf="plataforma === 'cargando'" class="text-muted">⏳ Buscando en Kore las ventas en línea de los días previos…</div>
+        <div *ngIf="plataforma === 'error'" class="cc-mal">Kore no respondió.</div>
+        <ng-container *ngIf="plataformaDatos as pl">
+          <div class="text-xs" style="margin-top:.35rem">
+            Ventas en Kore del cliente <b>{{ pl.clienteKore }}</b> (cobradas con {{ pl.procesador }}, igual que en la póliza "VENTAS SHOPIFY") del {{ pl.desde | date:'dd/MM':'UTC' }} al {{ pl.hasta | date:'dd/MM':'UTC' }}:
+          </div>
+          <div *ngIf="!pl.porVenta.length" class="text-muted">Ninguna venta (ni 1 a 3 juntas) da este depósito restando una comisión de 0 a 6 %.</div>
+          <table class="data-table cc-sub" *ngIf="pl.porVenta.length" style="margin-top:.3rem">
+            <thead><tr><th>Venta(s) en Kore</th><th>Día</th><th class="num">Total venta</th><th class="num">Comisión</th><th class="num">%</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let o of pl.porVenta; let i = index" [class.cc-cuadra]="i === 0 && pl.opcionesPorVenta === 1">
+                <td class="font-mono"><div *ngFor="let v of o.ventas">{{ v.remision }}</div></td>
+                <td><div *ngFor="let v of o.ventas">{{ v.dia | date:'dd/MM':'UTC' }}</div></td>
+                <td class="num">{{ o.total | currency:'MXN':'symbol-narrow' }}</td>
+                <td class="num">{{ o.comision | currency:'MXN':'symbol-narrow' }}</td>
+                <td class="num">{{ o.pct }} %</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="text-xs" *ngIf="pl.opcionesPorVenta === 1">✅ Una sola venta lo explica.</div>
+          <div class="text-xs cc-mal" *ngIf="pl.opcionesPorVenta > 1">⚠ Hay {{ pl.opcionesPorVenta }} combinaciones posibles (muchas ventas en línea de montos parecidos): para saber cuál es hace falta el reporte de pagos de {{ pl.plataforma }}.</div>
+        </ng-container>
+      </ng-container>
       <ng-container *ngSwitchCase="'otros'"><b>{{ d.claseDetalle }}</b>: no es pago de un cliente; no hay venta que buscar.</ng-container>
       <ng-container *ngSwitchCase="'efectivo'">
         💵 <b>Depósito en efectivo ({{ d.claseDetalle }})</b>: normalmente es el efectivo de una sucursal (ficha de efectivo), no de un cliente.
