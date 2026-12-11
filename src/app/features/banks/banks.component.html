@@ -79,16 +79,37 @@
 
         <!-- 3.6 Netpay — permiso propio banks:netpay. Consolidación 2026-09-29: un solo
              botón para el panel con 3 pestañas (Consulta/Matching/Reportes) — Reportes ya
-             no tiene su propio botón/sidebar acá. -->
-        <button *ngIf="auth.hasPermission('banks:netpay')"
+             no tiene su propio botón/sidebar acá. Shopify (PR3, design.md): el mismo panel
+             ahora también cubre la conciliación de payouts de Shopify Payments dentro de la
+             pestaña Reportes (ver netpay-panel.component#fuenteReportes) — gatea el botón con
+             banks:netpay OR banks:shopify para que un usuario que SOLO tiene banks:shopify
+             pueda abrir el panel (netpay-panel.component.ts ya oculta Consulta/Matching/
+             Comisiones y fuerza tab="reportes"/fuente="shopify" para ese caso). -->
+        <button *ngIf="auth.hasPermission('banks:netpay') || auth.hasPermission('banks:shopify')"
                 class="btn-icon btn-icon-netpay"
                 (click)="openNetpayPanel()"
-                title="Netpay — consulta, matching y reportes">
+                title="Netpay / Shopify — consulta, matching y reportes de liquidación">
           <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
                stroke="currentColor" stroke-width="2.2">
             <rect x="2" y="4" width="16" height="12" rx="1.5"/>
             <path d="M2 8h16"/>
             <path d="M5 12h4"/>
+          </svg>
+        </button>
+
+        <!-- 3.7 Conciliación contra estado de cuenta real — Fase 6, topic Engram
+             sdd/conciliacion-bancaria-estado-cuenta-real. Visible con banks:import
+             (correr una conciliación) o banks:read (solo consultar el historial) —
+             el gate fino por acción vive DENTRO del panel (subir=banks:import,
+             revertir=banks:admin, ver ConciliacionRealPanelComponent). -->
+        <button *ngIf="auth.hasPermission('banks:import') || auth.hasPermission('banks:read')"
+                class="btn-icon btn-icon-conciliacion-real"
+                (click)="openConciliacionRealPanel()"
+                title="Conciliación contra el estado de cuenta real (BBVA/Banamex)">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
+               stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="14" height="14" rx="2"/>
+            <path d="M6.5 10.5l2 2 5-5"/>
           </svg>
         </button>
 
@@ -2659,6 +2680,13 @@
   (closed)="closeNetpayPanel()"
   (verMovimiento)="onVerMovimientoNetpay($event)">
 </app-netpay-panel>
+
+<!-- ══ SIDEBAR: CONCILIACIÓN CONTRA ESTADO DE CUENTA REAL (Fase 6) ══════════════════════ -->
+<div *ngIf="showConciliacionRealPanel" class="report-sidebar-backdrop" (click)="closeConciliacionRealPanel()"></div>
+<app-conciliacion-real-panel
+  [visible]="showConciliacionRealPanel"
+  (closed)="closeConciliacionRealPanel()">
+</app-conciliacion-real-panel>
 
 <!-- ══ SIDEBAR: PENDIENTES DE FICHA ═════════════════════════════════════════ -->
 <div *ngIf="mostrarFichaPendientePanel" class="report-sidebar-backdrop" (click)="mostrarFichaPendientePanel = false"></div>

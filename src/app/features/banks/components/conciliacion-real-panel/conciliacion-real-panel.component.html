@@ -1,0 +1,114 @@
+<div class="crp-sidebar" [class.crp-sidebar-open]="visible" (click)="$event.stopPropagation()">
+
+  <!-- Head -->
+  <div class="crp-sidebar-head">
+    <div>
+      <div class="crp-eyebrow">Bancos</div>
+      <div class="crp-sidebar-title">Conciliación contra estado de cuenta real</div>
+      <div class="crp-sidebar-sub">Sube el PDF del banco (BBVA/Banamex) y compáralo contra los movimientos de Numo</div>
+    </div>
+    <button class="modal-close" (click)="cerrar()">✕</button>
+  </div>
+
+  <div class="crp-sidebar-body">
+
+    <!-- Selector banco/año/mes — gobierna tanto el historial como la corrida nueva.
+         Fix 4(a): deshabilitado mientras hay un request en vuelo (subiendo/detalleLoading/
+         revirtiendo) — mismo criterio que el botón "Correr conciliación" de abajo — para que
+         el usuario no pueda disparar una condición de carrera cambiando el filtro a mitad de
+         un request (la comparación de _sigueVigente() en el componente es la defensa en
+         profundidad para cuando esto igual ocurre, p.ej. un cambio ya en curso al hacer click). -->
+    <div class="crp-filtros">
+      <select class="crp-select" [(ngModel)]="banco" (ngModelChange)="onFiltroChange()"
+              [disabled]="subiendo || detalleLoading || revirtiendo">
+        <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
+      </select>
+      <input type="number" class="crp-input-year" [(ngModel)]="year" (ngModelChange)="onFiltroChange()" placeholder="Año"
+             [disabled]="subiendo || detalleLoading || revirtiendo" />
+      <select class="crp-select" [(ngModel)]="month" (ngModelChange)="onFiltroChange()"
+              [disabled]="subiendo || detalleLoading || revirtiendo">
+        <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
+      </select>
+    </div>
+
+    <!-- Subir estado de cuenta — banks:import -->
+    <div class="crp-upload" *ngIf="puedeSubir">
+      <input type="file" accept="application/pdf" (change)="onPdfSelected($event)" />
+      <button class="btn-correr" [disabled]="subiendo || !pdfFile" (click)="correr()">
+        <div *ngIf="subiendo" class="spinner spinner-sm"></div>
+        {{ subiendo ? 'Corriendo…' : 'Correr conciliación' }}
+      </button>
+      <div class="crp-error" *ngIf="correrError">{{ correrError }}</div>
+    </div>
+    <div class="crp-sin-permiso" *ngIf="!puedeSubir">
+      No tienes permiso para subir un estado de cuenta (banks:import).
+    </div>
+
+    <!-- Historial de corridas (banco+año+mes elegidos) -->
+    <div class="crp-historial">
+      <div class="crp-historial-title">Historial de corridas</div>
+      <div *ngIf="historialLoading" class="crp-state"><div class="spinner spinner-sm"></div> Cargando…</div>
+      <div *ngIf="historialError" class="crp-state crp-state-error">{{ historialError }}</div>
+      <div *ngIf="!historialLoading && !historialError && historial.length === 0" class="crp-empty">
+        No hay corridas para este banco/año/mes todavía.
+      </div>
+      <div class="crp-historial-row" *ngFor="let item of historial" (click)="verCorrida(item)">
+        <span class="crp-historial-fecha">{{ item.createdAt | date:'dd/MM/yy HH:mm' }}</span>
+        <span class="crp-historial-estado" [ngClass]="'crp-estado-' + item.estado">{{ item.estado }}</span>
+        <span class="crp-historial-usuario">{{ item.usuario.nombre || '—' }}</span>
+      </div>
+    </div>
+
+    <div *ngIf="detalleLoading" class="crp-state"><div class="spinner spinner-sm"></div> Cargando detalle…</div>
+    <div *ngIf="detalleError" class="crp-state crp-state-error">{{ detalleError }}</div>
+
+    <!-- Resultado (corrida recién corrida, o una del historial seleccionada) -->
+    <div class="crp-resultado" *ngIf="corridaResultado as run">
+      <div class="crp-resultado-head">
+        <span class="crp-estado" [ngClass]="'crp-estado-' + run.estado">{{ run.estado }}</span>
+        <!-- Fix 4: a qué banco/año/mes pertenece el run mostrado — el usuario puede
+             verificarlo visualmente contra el filtro seleccionado arriba. -->
+        <span class="crp-run-filtro">{{ run.banco }} · {{ mesLabel(run.month) }} {{ run.year }}</span>
+        <span class="crp-archivo" *ngIf="run.archivo?.nombre">{{ run.archivo.nombre }}</span>
+        <button class="btn-revertir"
+                *ngIf="puedeRevertir(run)"
+                [disabled]="revirtiendo"
+                (click)="revertir(run)">
+          {{ revirtiendo ? 'Revirtiendo…' : 'Revertir' }}
+        </button>
+      </div>
+      <div class="crp-error" *ngIf="revertError">{{ revertError }}</div>
+
+      <!-- Tabs de las 6 categorías -->
+      <div class="crp-tabs">
+        <button *ngFor="let tab of TABS"
+                class="crp-tab"
+                [class.crp-tab--active]="activeTab === tab.value"
+                (click)="activeTab = tab.value">
+          {{ tab.label }} ({{ countFor(tab.value) }})
+        </button>
+      </div>
+
+      <!-- Líneas de las 5 categorías de línea -->
+      <ng-container *ngIf="activeTab !== 'sobra'">
+        <div *ngIf="lineasActivas.length === 0" class="crp-empty">Sin líneas en esta categoría.</div>
+        <div class="crp-linea" *ngFor="let linea of lineasActivas">
+          <span class="crp-linea-fecha">{{ linea.fecha | date:'dd/MM/yy':'UTC' }}</span>
+          <span class="crp-linea-concepto" [title]="linea.concepto ?? ''">{{ linea.concepto }}</span>
+          <span class="crp-linea-monto">{{ (linea.deposito ?? linea.retiro) | number:'1.2-2' }}</span>
+          <span class="crp-linea-diferencia" *ngIf="linea.diferencia">Dif. {{ linea.diferencia | number:'1.2-2' }}</span>
+        </div>
+      </ng-container>
+
+      <!-- "Extra en Numo" — vive en sobraIds, solo el id del BankMovement (el backend no
+           lo enriquece con el resto del movimiento, ver conciliacion-real.model.ts). -->
+      <ng-container *ngIf="activeTab === 'sobra'">
+        <div *ngIf="sobraIdsActivos.length === 0" class="crp-empty">Sin movimientos extra en Numo.</div>
+        <div class="crp-linea" *ngFor="let movId of sobraIdsActivos">
+          <span class="crp-linea-concepto">Movimiento {{ movId }}</span>
+        </div>
+      </ng-container>
+    </div>
+
+  </div>
+</div>

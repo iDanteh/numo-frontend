@@ -1,0 +1,115 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+
+import { BankConciliacionRealService } from './bank-conciliacion-real.service';
+import { ApiService } from './api.service';
+import { environment } from '../../../environments/environment';
+import { ConciliacionRealRun, ConciliacionRealRunListItem } from '../models/conciliacion-real.model';
+
+const FAKE_RUN: ConciliacionRealRun = {
+  runId: 'run-1', banco: 'BBVA', year: 2026, month: 11,
+  archivo: { nombre: 'estado.pdf', sha256: 'abc123' },
+  usuario: { userId: 'u-1', nombre: 'Ana' },
+  estado: 'aplicada',
+  error: null,
+  recuperacionCarreraCron: null,
+  resumen: { conciliado: 3, diferencia: 1, ambiguo: 0, falta: 2, sobra: 1, fueraDeMes: 0 },
+  lineas: [],
+  sobraIds: ['mov-1'],
+  revertidaPor: null,
+  revertidaEn: null,
+  createdAt: '2026-11-01T00:00:00Z',
+  updatedAt: '2026-11-01T00:00:00Z',
+};
+
+describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)', () => {
+  let service: BankConciliacionRealService;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [BankConciliacionRealService, ApiService],
+    });
+    service = TestBed.inject(BankConciliacionRealService);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  it('correr(): hace POST multipart a /banks/conciliacion-real/correr con el pdf + banco/year/month', () => {
+    const pdf = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
+    let resultado: ConciliacionRealRun | undefined;
+
+    service.correr(pdf, 'BBVA', 2026, 11).subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/banks/conciliacion-real/correr`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body instanceof FormData).toBe(true);
+    const body = req.request.body as FormData;
+    expect(body.get('pdf')).toBe(pdf);
+    expect(body.get('banco')).toBe('BBVA');
+    expect(body.get('year')).toBe('2026');
+    expect(body.get('month')).toBe('11');
+    req.flush(FAKE_RUN);
+
+    expect(resultado).toEqual(FAKE_RUN);
+  });
+
+  it('listarCorridas(): hace GET a /banks/conciliacion-real/corridas con banco/year/month como query params', () => {
+    const lista: ConciliacionRealRunListItem[] = [
+      { ...FAKE_RUN } as ConciliacionRealRunListItem,
+    ];
+    let resultado: ConciliacionRealRunListItem[] | undefined;
+
+    service.listarCorridas('BBVA', 2026, 11).subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(
+      r => r.url === `${environment.apiUrl}/banks/conciliacion-real/corridas`
+        && r.params.get('banco') === 'BBVA'
+        && r.params.get('year') === '2026'
+        && r.params.get('month') === '11',
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush(lista);
+
+    expect(resultado).toEqual(lista);
+  });
+
+  it('obtenerCorrida(): hace GET a /banks/conciliacion-real/corridas/:runId', () => {
+    let resultado: ConciliacionRealRun | undefined;
+
+    service.obtenerCorrida('run-1').subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/banks/conciliacion-real/corridas/run-1`);
+    expect(req.request.method).toBe('GET');
+    req.flush(FAKE_RUN);
+
+    expect(resultado).toEqual(FAKE_RUN);
+  });
+
+  it('obtenerCorrida(): escapa el runId en la URL', () => {
+    let resultado: ConciliacionRealRun | undefined;
+    service.obtenerCorrida('run/raro con espacio').subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(
+      `${environment.apiUrl}/banks/conciliacion-real/corridas/${encodeURIComponent('run/raro con espacio')}`,
+    );
+    req.flush(FAKE_RUN);
+
+    expect(resultado).toEqual(FAKE_RUN);
+  });
+
+  it('revertirCorrida(): hace POST a /banks/conciliacion-real/corridas/:runId/revertir', () => {
+    const revertida: ConciliacionRealRun = { ...FAKE_RUN, estado: 'revertida' };
+    let resultado: ConciliacionRealRun | undefined;
+
+    service.revertirCorrida('run-1').subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/banks/conciliacion-real/corridas/run-1/revertir`);
+    expect(req.request.method).toBe('POST');
+    req.flush(revertida);
+
+    expect(resultado).toEqual(revertida);
+  });
+});

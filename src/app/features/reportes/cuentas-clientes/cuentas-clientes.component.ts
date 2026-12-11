@@ -196,8 +196,16 @@ export class CuentasClientesComponent implements OnInit {
     return this.cuadra(k.saldo, this.monto(d)) || this.cuadra(k.total, this.monto(d));
   }
 
+  /** Filtro por banco de origen de la transferencia (BanCoppel, Mercado Pago…) */
+  origen = '';
+
+  get origenes(): string[] {
+    return [...new Set(this.depositos.map(d => d.bancoOrigen).filter((x): x is string => !!x))].sort();
+  }
+
   get depositosVisibles(): DepositoSugerido[] {
-    return this.soloConVenta ? this.depositos.filter(d => d.ventaSugerida?.tipo) : this.depositos;
+    return this.depositos.filter(d =>
+      (!this.soloConVenta || d.ventaSugerida?.tipo) && (!this.origen || d.bancoOrigen === this.origen));
   }
 
   readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos' };
