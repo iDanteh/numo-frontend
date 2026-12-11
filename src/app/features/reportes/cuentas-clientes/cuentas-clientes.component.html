@@ -29,6 +29,7 @@
   <div class="cc-tabs">
     <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias'" (click)="cambiar('sugerencias')">🔎 No identificados con sugerencia</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'cuentas'" (click)="cambiar('cuentas')">🏦 Cuentas → clientes</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'catalogo'" (click)="cambiar('catalogo')">📇 Catálogo de clientes</button>
   </div>
 
   <!-- ── No identificados con sugerencia ─────────────────────────────── -->
@@ -147,6 +148,9 @@
       </div>
     </div>
   </ng-container>
+
+  <!-- ── Catálogo de clientes (buscar y posibles duplicados) ─────────────── -->
+  <app-catalogo-clientes *ngIf="vista === 'catalogo'"></app-catalogo-clientes>
 
   <!-- ── Cuentas → clientes ───────────────────────────────────────────── -->
   <ng-container *ngIf="vista === 'cuentas'">
