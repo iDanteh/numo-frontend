@@ -125,6 +125,10 @@ export interface PendientesCliente {
   guardadoEn?: string | null;
 }
 
+export interface ClienteCatalogo { kid: string | null; nombre: string; rfc: string | null; nombreInvalido?: boolean; }
+export type TipoDuplicado = 'rfc' | 'nombre' | 'rfc_distinto' | 'invalidos';
+export interface GrupoDuplicado { clave: string; n: number; clientes: ClienteCatalogo[]; }
+
 export interface EstadoCatalogo { total: number; cargadoEn: string | null; cargadoPor: string | null; archivo: string | null; }
 
 export interface ResumenSugerencias {
@@ -169,6 +173,22 @@ export class CuentasClientesService {
   /** Depósito de Shopify / Stripe: ventas en línea de Kore de los días previos que lo explican. */
   ventasPlataforma(id: string): Observable<VentasPlataforma | null> {
     return this.api.get(`${this.path}/sugerencias/${id}/plataforma`);
+  }
+
+  buscarCatalogo(q: string, pagina = 1): Observable<{ total: number; pagina: number; limite: number; clientes: ClienteCatalogo[] }> {
+    return this.api.get(`${this.path}/catalogo/clientes`, { ...(q ? { q } : {}), pagina: String(pagina) });
+  }
+
+  resumenDuplicados(): Observable<Record<TipoDuplicado, { grupos: number; clientes: number }>> {
+    return this.api.get(`${this.path}/catalogo/duplicados/resumen`);
+  }
+
+  duplicados(tipo: TipoDuplicado, q: string, pagina = 1): Observable<{ tipo: TipoDuplicado; total: number; clientes?: number; grupos: GrupoDuplicado[] }> {
+    return this.api.get(`${this.path}/catalogo/duplicados`, { tipo, ...(q ? { q } : {}), pagina: String(pagina) });
+  }
+
+  excelDuplicados(): Observable<Blob> {
+    return this.api.downloadBlob(`${this.path}/catalogo/duplicados/excel`, {});
   }
 
   catalogo(): Observable<EstadoCatalogo> {
