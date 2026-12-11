@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
-  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo, ClaseDeposito, FichaCercana,
+  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo, ClaseDeposito, FichaCercana, VentasPlataforma,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -80,6 +80,11 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   catalogo: EstadoCatalogo | null = null;
+  /** Ventas en línea de Kore para el depósito de Shopify / Stripe abierto */
+  plataforma: VentasPlataforma | 'cargando' | 'error' | null = null;
+  get plataformaDatos(): VentasPlataforma | null {
+    return this.plataforma && this.plataforma !== 'cargando' && this.plataforma !== 'error' ? this.plataforma : null;
+  }
   cargandoCatalogo = false;
 
   cargarCatalogo(ev: Event): void {
@@ -133,6 +138,14 @@ export class CuentasClientesComponent implements OnInit {
     this.detalle = d;
     // La venta sugerida guardada puede ser de hace horas: se recalcula en vivo al abrir.
     this.liquidacion = null;
+    this.plataforma = null;
+    if (d.clase === 'plataforma' && (d.claseDetalle === 'Shopify' || d.claseDetalle === 'Stripe')) {
+      this.plataforma = 'cargando';
+      this.svc.ventasPlataforma(d.id).subscribe({
+        next: r => { if (this.detalle === d) this.plataforma = r; },
+        error: () => { if (this.detalle === d) this.plataforma = 'error'; },
+      });
+    }
     if (d.candidatos.length || d.yaLigado) {
       this.recalculandoVenta = true;
       this.svc.recalcularVenta(d.id).subscribe({

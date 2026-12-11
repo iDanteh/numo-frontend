@@ -136,6 +136,15 @@ export interface ResumenSugerencias {
 /** Qué es el no identificado: ya ligado con variación, efectivo, plataforma, otros o de un cliente. */
 export type ClaseDeposito = 'variacion' | 'efectivo' | 'plataforma' | 'otros' | 'cliente';
 
+export interface VentaEnLinea { remision: string | null; dia: string; total: number; saldo: number; almacen: string | null; }
+export interface VentasPlataforma {
+  plataforma: string; procesador: string; clienteKore: string; desde: string; hasta: string;
+  dias: { dia: string; ventas: number; total: number }[];
+  tramos: { desde: string; hasta: string; ventas: number; total: number; comision: number; pct: number }[];
+  porVenta: { ventas: VentaEnLinea[]; total: number; comision: number; pct: number }[];
+  opcionesPorVenta: number;
+}
+
 export interface FichaCercana { folio: number; sucursal: string | null; dia: string; total: number; objetivo: number; cuadra: 'deposito' | 'suma_dia' | null; }
 
 @Injectable({ providedIn: 'root' })
@@ -157,6 +166,11 @@ export class CuentasClientesService {
   }
 
   /** guardado=true: la última consulta guardada al instante (si hay); si no, consulta Kore en vivo. */
+  /** Depósito de Shopify / Stripe: ventas en línea de Kore de los días previos que lo explican. */
+  ventasPlataforma(id: string): Observable<VentasPlataforma | null> {
+    return this.api.get(`${this.path}/sugerencias/${id}/plataforma`);
+  }
+
   catalogo(): Observable<EstadoCatalogo> {
     return this.api.get(`${this.path}/catalogo`);
   }
