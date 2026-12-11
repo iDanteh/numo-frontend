@@ -149,6 +149,8 @@
     </div>
   </ng-container>
 
+  <app-ficha-cliente *ngIf="fichaCliente as fc" [kid]="fc.kid" [rfc]="fc.rfc" [nombre]="fc.nombre" (cerrar)="fichaCliente = null"></app-ficha-cliente>
+
   <!-- ── Catálogo de clientes (buscar y posibles duplicados) ─────────────── -->
   <app-catalogo-clientes *ngIf="vista === 'catalogo'"></app-catalogo-clientes>
 
@@ -186,7 +188,7 @@
                 </td>
                 <td class="text-xs" *ngIf="i === 0" [attr.rowspan]="c.clientes.length">{{ c.banco || '—' }}</td>
                 <td class="text-xs">
-                  {{ cl.nombre || '—' }}
+                  <a class="cc-cliente" (click)="fichaCliente = { kid: null, rfc: cl.rfc, nombre: cl.nombre }; $event.stopPropagation()" title="Ver información del cliente">{{ cl.nombre || '—' }}</a>
                   <span *ngIf="c.clientes.length > 1" class="cc-pill" [class.cc-pill--si]="cl.principal" [class.cc-pill--no]="!cl.principal">
                     {{ cl.principal ? 'habitual' : 'ocasional' }} {{ cl.participacion }} %
                   </span>
@@ -551,4 +553,6 @@
   .cc-desc { font-size:.65rem; font-weight:600; color:#5b21b6; white-space:nowrap; }
   .cc-desc--ok { background:#dcfce7; color:#166534; border-radius:4px; padding:0 3px; }
   .num { text-align:right; }
+  .cc-cliente { color:#1d4ed8; cursor:pointer; }
+  .cc-cliente:hover { text-decoration:underline; }
 </style>

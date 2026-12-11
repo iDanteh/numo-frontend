@@ -80,6 +80,8 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   catalogo: EstadoCatalogo | null = null;
+  /** Cliente abierto en su ficha (clic en el nombre) */
+  fichaCliente: { kid: string | null; rfc: string | null; nombre: string | null } | null = null;
   /** Ventas en línea de Kore para el depósito de Shopify / Stripe abierto */
   plataforma: VentasPlataforma | 'cargando' | 'error' | null = null;
   get plataformaDatos(): VentasPlataforma | null {

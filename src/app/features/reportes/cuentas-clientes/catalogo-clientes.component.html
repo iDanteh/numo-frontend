@@ -23,7 +23,7 @@
       <table class="data-table">
         <thead><tr><th>Nombre</th><th>RFC</th><th>Id Kore</th></tr></thead>
         <tbody>
-          <tr *ngFor="let c of clientes">
+          <tr *ngFor="let c of clientes" class="cat-click" (click)="ficha = c" title="Ver información del cliente">
             <td class="text-xs">{{ c.nombre }} <span *ngIf="c.nombreInvalido" class="cc-pill cc-pill--no">nombre no válido</span></td>
             <td class="text-xs font-mono">{{ c.rfc || '—' }}</td>
             <td class="text-xs font-mono text-muted">{{ c.kid || '—' }}</td>
@@ -67,7 +67,7 @@
             <tr *ngFor="let c of g.clientes; let i = index" [class.cat-par]="gi % 2 === 1">
               <td *ngIf="i === 0" [attr.rowspan]="g.clientes.length" class="text-xs font-semibold cat-grupo">{{ g.clave }}</td>
               <td *ngIf="i === 0" [attr.rowspan]="g.clientes.length" class="text-xs num">{{ g.n }}</td>
-              <td class="text-xs">{{ c.nombre }}</td>
+              <td class="text-xs cat-click" (click)="ficha = c" title="Ver información del cliente"><span class="cat-nombre">{{ c.nombre }}</span></td>
               <td class="text-xs font-mono" [class.cc-mal]="tipo === 'rfc_distinto' && c.rfc">{{ c.rfc || '—' }}</td>
               <td class="text-xs font-mono text-muted">{{ c.kid || '—' }}</td>
             </tr>
@@ -84,7 +84,12 @@
   </div>
 </ng-container>
 
+<app-ficha-cliente *ngIf="ficha as f" [kid]="f.kid" [rfc]="f.rfc" [nombre]="f.nombre" (cerrar)="ficha = null"></app-ficha-cliente>
+
 <style>
+  .cat-click { cursor:pointer; }
+  tr.cat-click:hover td, td.cat-click:hover { background:#eff6ff; }
+  .cat-nombre { color:#1d4ed8; }
   .cat-barra { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; padding:.5rem .75rem; margin-bottom:.5rem; }
   .cat-sep { flex:1; }
   .cat-ayuda { margin:0 0 .5rem .25rem; }
