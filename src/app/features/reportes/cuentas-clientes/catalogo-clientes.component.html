@@ -1,0 +1,103 @@
+<div class="table-card cat-barra">
+  <ng-container *ngIf="estado as e">
+    <span class="text-xs">
+      <b>{{ e.total | number }}</b> clientes en el catálogo
+      <ng-container *ngIf="e.cargadoEn"> · cargado el {{ e.cargadoEn | date:'dd/MM/yy HH:mm' }}<ng-container *ngIf="e.cargadoPor"> por {{ e.cargadoPor }}</ng-container><ng-container *ngIf="e.archivo"> ({{ e.archivo }})</ng-container></ng-container>
+    </span>
+    <span *ngIf="!e.total" class="text-xs cc-mal">Aún no se carga: usa “📇 Cargar catálogo de clientes” (arriba) con el Excel de clientes de Kore.</span>
+  </ng-container>
+  <span class="cat-sep"></span>
+  <button class="cc-chip" [class.cc-chip--on]="subvista === 'buscar'" (click)="subvista = 'buscar'">🔎 Buscar</button>
+  <button class="cc-chip" [class.cc-chip--on]="subvista === 'duplicados'" (click)="verDuplicados()" [disabled]="!estado?.total">⚠ Posibles duplicados</button>
+</div>
+
+<!-- Buscar -->
+<ng-container *ngIf="subvista === 'buscar' && estado?.total">
+  <div class="table-card cat-barra">
+    <input class="form-control form-control-sm" style="width:320px" placeholder="Nombre, RFC o id de Kore" [(ngModel)]="q" (keyup.enter)="buscar()">
+    <button class="btn btn-secondary btn-sm" (click)="buscar()" [disabled]="buscando">{{ buscando ? 'Buscando…' : 'Buscar' }}</button>
+    <span class="text-xs text-muted">{{ total | number }} resultado{{ total === 1 ? '' : 's' }}</span>
+  </div>
+  <div class="table-card">
+    <div class="cc-scroll">
+      <table class="data-table">
+        <thead><tr><th>Nombre</th><th>RFC</th><th>Id Kore</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let c of clientes">
+            <td class="text-xs">{{ c.nombre }} <span *ngIf="c.nombreInvalido" class="cc-pill cc-pill--no">nombre no válido</span></td>
+            <td class="text-xs font-mono">{{ c.rfc || '—' }}</td>
+            <td class="text-xs font-mono text-muted">{{ c.kid || '—' }}</td>
+          </tr>
+          <tr *ngIf="!buscando && !clientes.length"><td colspan="3" class="text-xs text-muted">Sin resultados.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="cat-pag" *ngIf="paginas > 1">
+      <button class="btn btn-secondary btn-sm" [disabled]="pagina <= 1" (click)="buscar(pagina - 1)">‹</button>
+      <span class="text-xs">Página {{ pagina }} de {{ paginas }}</span>
+      <button class="btn btn-secondary btn-sm" [disabled]="pagina >= paginas" (click)="buscar(pagina + 1)">›</button>
+    </div>
+  </div>
+</ng-container>
+
+<!-- Posibles duplicados -->
+<ng-container *ngIf="subvista === 'duplicados'">
+  <div class="table-card cat-barra">
+    <button *ngFor="let t of tipos" class="cc-chip" [class.cc-chip--on]="tipo === t.clave" (click)="verDuplicados(t.clave)">
+      {{ t.etiqueta }}
+      <b *ngIf="resumen">{{ t.clave === 'invalidos' ? (resumen[t.clave].clientes | number) : (resumen[t.clave].grupos | number) }}</b>
+      <span class="cc-chip-sub" *ngIf="resumen && t.clave !== 'invalidos'">{{ resumen[t.clave].clientes | number }} clientes</span>
+    </button>
+    <span class="cat-sep"></span>
+    <button class="btn btn-secondary btn-sm" (click)="descargarExcel()" [disabled]="descargando">{{ descargando ? 'Generando…' : '⬇ Excel de duplicados' }}</button>
+  </div>
+  <div class="text-xs text-muted cat-ayuda">{{ ayudaTipo }}</div>
+  <div class="table-card cat-barra" *ngIf="tipo !== 'invalidos'">
+    <input class="form-control form-control-sm" style="width:320px" placeholder="Filtrar por nombre o RFC" [(ngModel)]="qDup" (keyup.enter)="verDuplicados(tipo)">
+    <button class="btn btn-secondary btn-sm" (click)="verDuplicados(tipo)">Filtrar</button>
+    <span class="text-xs text-muted" *ngIf="!cargandoDup">{{ totalDup | number }} grupo{{ totalDup === 1 ? '' : 's' }}, los más repetidos primero</span>
+    <span class="text-xs text-muted" *ngIf="cargandoDup">Buscando…</span>
+  </div>
+  <div class="table-card">
+    <div class="cc-scroll">
+      <table class="data-table">
+        <thead><tr><th>Repetido</th><th class="num">Veces</th><th>Nombre</th><th>RFC</th><th>Id Kore</th></tr></thead>
+        <tbody>
+          <ng-container *ngFor="let g of grupos; let gi = index">
+            <tr *ngFor="let c of g.clientes; let i = index" [class.cat-par]="gi % 2 === 1">
+              <td *ngIf="i === 0" [attr.rowspan]="g.clientes.length" class="text-xs font-semibold cat-grupo">{{ g.clave }}</td>
+              <td *ngIf="i === 0" [attr.rowspan]="g.clientes.length" class="text-xs num">{{ g.n }}</td>
+              <td class="text-xs">{{ c.nombre }}</td>
+              <td class="text-xs font-mono" [class.cc-mal]="tipo === 'rfc_distinto' && c.rfc">{{ c.rfc || '—' }}</td>
+              <td class="text-xs font-mono text-muted">{{ c.kid || '—' }}</td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!cargandoDup && !grupos.length"><td colspan="5" class="text-xs text-muted">Sin posibles duplicados de este tipo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="cat-pag" *ngIf="paginasDup > 1 && tipo !== 'invalidos'">
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaDup <= 1" (click)="verDuplicados(tipo, paginaDup - 1)">‹</button>
+      <span class="text-xs">Página {{ paginaDup }} de {{ paginasDup }}</span>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaDup >= paginasDup" (click)="verDuplicados(tipo, paginaDup + 1)">›</button>
+    </div>
+  </div>
+</ng-container>
+
+<style>
+  .cat-barra { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; padding:.5rem .75rem; margin-bottom:.5rem; }
+  .cat-sep { flex:1; }
+  .cat-ayuda { margin:0 0 .5rem .25rem; }
+  .cat-pag { display:flex; gap:.5rem; align-items:center; justify-content:flex-end; padding:.5rem .75rem; }
+  .cat-grupo { vertical-align:top; background:#f8fafc; }
+  .cat-par td { background:#fafafa; }
+  .cc-chip { border:1px solid #cbd5e1; background:#fff; border-radius:999px; padding:.2rem .7rem; font-size:.75rem; cursor:pointer; display:inline-flex; gap:.3rem; align-items:baseline; }
+  .cc-chip--on { background:#1e40af; color:#fff; border-color:#1e40af; }
+  .cc-chip:disabled { opacity:.45; cursor:default; }
+  .cc-chip-sub { font-size:.65rem; opacity:.8; }
+  .cc-scroll { overflow-x:auto; }
+  .cc-pill { display:inline-block; font-size:.6rem; font-weight:700; padding:0 5px; border-radius:6px; }
+  .cc-pill--no { background:#fee2e2; color:#991b1b; }
+  .cc-mal { color:#b91c1c; }
+  .num { text-align:right; }
+</style>

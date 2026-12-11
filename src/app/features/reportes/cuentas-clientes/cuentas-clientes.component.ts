@@ -17,7 +17,7 @@ import {
   templateUrl: './cuentas-clientes.component.html',
 })
 export class CuentasClientesComponent implements OnInit {
-  vista: 'sugerencias' | 'cuentas' = 'sugerencias';
+  vista: 'sugerencias' | 'cuentas' | 'catalogo' = 'sugerencias';
 
   // Sugerencias
   banco = '';
@@ -111,7 +111,7 @@ export class CuentasClientesComponent implements OnInit {
     return `${c.depositos} pago${c.depositos === 1 ? '' : 's'} desde esa cuenta`;
   }
 
-  cambiar(v: 'sugerencias' | 'cuentas'): void {
+  cambiar(v: 'sugerencias' | 'cuentas' | 'catalogo'): void {
     this.vista = v;
     if (v === 'cuentas' && !this.cuentas) this.buscarCuentas();
   }
