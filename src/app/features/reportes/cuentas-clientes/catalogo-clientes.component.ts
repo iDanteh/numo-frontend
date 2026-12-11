@@ -33,6 +33,8 @@ export class CatalogoClientesComponent implements OnInit {
   grupos: GrupoDuplicado[] = [];
   cargandoDup = false;
   descargando = false;
+  /** Cliente abierto en su ficha */
+  ficha: { kid: string | null; rfc: string | null; nombre: string | null } | null = null;
 
   readonly tipos: { clave: TipoDuplicado; etiqueta: string; ayuda: string }[] = [
     { clave: 'rfc', etiqueta: 'Mismo RFC', ayuda: 'El mismo RFC en varios clientes: dado de alta más de una vez, o sucursales/dependencias de la misma razón social.' },
