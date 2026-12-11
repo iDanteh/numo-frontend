@@ -62,7 +62,7 @@ export interface DepositoSugerido {
   claseDetalle?: string | null;
   /** Depósito en efectivo: fichas de efectivo de los días previos y la suma del día en ese banco */
   efectivo?:  { sumaDia: number; fichas: FichaCercana[] } | null;
-  /** Precalculada (cada 2 h): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
+  /** Precalculada (cada noche): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
   ventaSugerida: VentaSugerida | null;
 }
 
