@@ -319,6 +319,9 @@
       <div *ngIf="estado(nom) === 'cargando'" class="text-xs text-muted">⏳ Consultando en Kore las facturas con saldo de {{ nom }} (unos segundos)…</div>
       <div *ngIf="estado(nom) === 'error'" class="text-xs cc-mal">Kore no respondió. <button class="cc-link" (click)="reintentarPendientes(nom)">Reintentar</button></div>
       <ng-container *ngIf="pendientesDe(nom) as p">
+        <div class="text-xs text-muted" *ngIf="p.guardadoEn">
+          Consulta de Kore del {{ p.guardadoEn | date:'dd/MM HH:mm' }}<ng-container *ngIf="actualizandoPend[nom]"> · ⏳ actualizando en vivo…</ng-container>
+        </div>
         <div class="text-xs cc-mal" *ngIf="p.advertencia">⚠ {{ p.advertencia }}</div>
         <div class="text-xs" *ngIf="!p.cuentas.length">{{ nom }} no tiene facturas con saldo en Kore en los últimos {{ p.meses }} meses.</div>
         <ng-container *ngIf="p.cuentas.length">

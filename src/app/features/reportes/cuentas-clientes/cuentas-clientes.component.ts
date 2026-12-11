@@ -117,13 +117,28 @@ export class CuentasClientesComponent implements OnInit {
   cerrarDetalle(): void { this.detalle = null; this.clienteDetalle = null; }
   cerrarCuenta(): void { this.cuentaDetalle = null; }
 
+  /** Clientes cuyas facturas se muestran de la última consulta guardada mientras llega la de Kore en vivo */
+  actualizandoPend: Record<string, boolean> = {};
+
   private cargarPendientes(nombre: string): void {
     const p = this.pendientes[nombre];
     if (p && p !== 'error') return;
     this.pendientes[nombre] = 'cargando';
-    this.svc.pendientes(nombre).subscribe({
-      next: r => { this.pendientes[nombre] = r; },
+    // Primero lo guardado (al instante) y luego Kore en vivo (unos segundos).
+    this.svc.pendientes(nombre, true).subscribe({
+      next: r => {
+        this.pendientes[nombre] = r;
+        if (r.guardadoEn) this.actualizarPendientesEnVivo(nombre);
+      },
       error: err => { this.pendientes[nombre] = 'error'; this.toast.error(err?.error?.message || 'Kore no respondió'); },
+    });
+  }
+
+  private actualizarPendientesEnVivo(nombre: string): void {
+    this.actualizandoPend[nombre] = true;
+    this.svc.pendientes(nombre).subscribe({
+      next: r => { this.pendientes[nombre] = r; this.actualizandoPend[nombre] = false; },
+      error: () => { this.actualizandoPend[nombre] = false; },
     });
   }
 
