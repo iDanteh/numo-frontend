@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
-  ResumenSugerencias, TipoHuella, LiquidacionKore,
+  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -60,6 +60,34 @@ export class CuentasClientesComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarSugerencias();
+    this.svc.catalogo().subscribe({ next: c => this.catalogo = c, error: () => {} });
+  }
+
+  catalogo: EstadoCatalogo | null = null;
+  cargandoCatalogo = false;
+
+  cargarCatalogo(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    this.cargandoCatalogo = true;
+    this.svc.cargarCatalogo(f).subscribe({
+      next: r => {
+        this.cargandoCatalogo = false;
+        this.toast.success(`Catálogo cargado: ${r.total.toLocaleString('es-MX')} clientes (${r.conRfc.toLocaleString('es-MX')} con RFC)`);
+        this.svc.catalogo().subscribe(c => this.catalogo = c);
+        this.cargarSugerencias();
+      },
+      error: err => { this.cargandoCatalogo = false; this.toast.error(err?.error?.message || err?.error?.error || 'No se pudo cargar el catálogo'); },
+    });
+  }
+
+  /** De dónde salió el cliente probable (rastro de la cuenta, folio del concepto o catálogo). */
+  origenCandidato(c: { deFolio?: string; deCatalogo?: boolean; depositos: number }): string {
+    if (c.deFolio) return `folio ${c.deFolio} en el concepto`;
+    if (c.deCatalogo) return 'nombre del emisor en el catálogo de clientes';
+    return `${c.depositos} pago${c.depositos === 1 ? '' : 's'} desde esa cuenta`;
   }
 
   cambiar(v: 'sugerencias' | 'cuentas'): void {
