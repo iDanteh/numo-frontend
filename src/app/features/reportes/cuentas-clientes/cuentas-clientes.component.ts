@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
-  ResumenSugerencias, TipoHuella,
+  ResumenSugerencias, TipoHuella, LiquidacionKore,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -82,14 +82,21 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   recalculandoVenta = false;
+  /** Liquidación en Kore de las cuentas ya ligadas al depósito abierto (por remisión) */
+  liquidacion: Record<string, LiquidacionKore> | null = null;
 
   abrirDeposito(d: DepositoSugerido): void {
     this.detalle = d;
     // La venta sugerida guardada puede ser de hace horas: se recalcula en vivo al abrir.
-    if (d.candidatos.length) {
+    this.liquidacion = null;
+    if (d.candidatos.length || d.yaLigado) {
       this.recalculandoVenta = true;
       this.svc.recalcularVenta(d.id).subscribe({
-        next: r => { this.recalculandoVenta = false; if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida; },
+        next: r => {
+          this.recalculandoVenta = false;
+          if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida;
+          if (this.detalle === d) this.liquidacion = r.liquidacion;
+        },
         error: () => { this.recalculandoVenta = false; },
       });
     }
@@ -193,7 +200,8 @@ export class CuentasClientesComponent implements OnInit {
   sugerida(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
     if (d.ventaSugerida?.cuentas.some(c => c.id === String(k.id))) return true;
     if (d.yaLigado?.facturas.includes(k.remision || '')) return false;
-    return this.cuadra(k.saldo, this.monto(d)) || this.cuadra(k.total, this.monto(d));
+    return this.cuadra(k.saldo, this.monto(d)) || this.cuadra(k.total, this.monto(d))
+      || (!!k.conDescuento && this.cuadra(k.conDescuento.saldo, this.monto(d)));
   }
 
   /** Filtro por banco de origen de la transferencia (BanCoppel, Mercado Pago…) */
@@ -208,7 +216,7 @@ export class CuentasClientesComponent implements OnInit {
       (!this.soloConVenta || d.ventaSugerida?.tipo) && (!this.origen || d.bancoOrigen === this.origen));
   }
 
-  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos' };
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago' };
 
   /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
   aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {

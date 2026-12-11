@@ -88,7 +88,8 @@
                 <span *ngIf="!d.candidatos.length" class="text-muted">—</span>
                 <ng-container *ngIf="d.candidatos.length && d.ventaSugerida as v; else sinCalc">
                   <div *ngIf="v.tipo" class="cc-venta">
-                    <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}</div>
+                    <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}
+                      <span *ngIf="v.tipo === 'descuento' && k.conDescuento" class="cc-pill cc-pill--desc">−{{ k.conDescuento.porcentaje }}% = {{ k.conDescuento.saldo | currency:'MXN':'symbol-narrow' }}</span></div>
                     <div class="text-muted">{{ comoCuadra[v.tipo] }}<span class="cc-mal" *ngIf="v.alternativas"> · ⚠ +{{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }}</span></div>
                   </div>
                   <ng-container *ngIf="!v.tipo">
@@ -234,19 +235,28 @@
     <ng-container *ngIf="d.yaLigado as y">
       <div class="cc-sec">Ya ligado en Bancos</div>
       <table class="data-table cc-sub">
-        <thead><tr><th>Remisión</th><th class="num">Total</th><th class="num">Liquida con</th><th class="num">Diferencia</th><th></th></tr></thead>
+        <thead><tr><th>Remisión</th><th class="num">Total</th><th class="num">Liquida con</th><th class="num">Diferencia</th><th></th>
+          <th class="num" title="Abonos (ABO) de la cuenta en Kore">Pagos en Kore</th><th class="num" title="Bonificación de pronto pago (BON)">Descuento</th><th class="num">Otros abonos</th><th class="num">Saldo Kore</th></tr></thead>
         <tbody>
           <tr *ngFor="let x of y.detalle">
             <td class="font-mono">{{ x.remision }}</td>
             <td class="num">{{ x.total != null ? (x.total | currency:'MXN':'symbol-narrow') : '—' }}</td>
             <td class="num font-semibold">{{ x.liquidaCon | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num">{{ x.total != null ? ((x.total - x.liquidaCon) | currency:'MXN':'symbol-narrow') : '—' }}</td>
-            <td><span *ngIf="x.total != null && x.total - x.liquidaCon > 0.05" class="cc-pill cc-pill--var">menos que el total (descuento o abono)</span></td>
+            <td><span *ngIf="x.total != null && x.total - x.liquidaCon > 0.05 && !(liquidacion?.[x.remision]?.bonificaciones)" class="cc-pill cc-pill--var">menos que el total (abono parcial)</span>
+                <span *ngIf="liquidacion?.[x.remision]?.bonificaciones" class="cc-pill cc-pill--desc">con descuento de pronto pago</span></td>
+            <ng-container *ngIf="liquidacion?.[x.remision] as lq; else sinLq">
+              <td class="num">{{ lq.pagos | currency:'MXN':'symbol-narrow' }}</td>
+              <td class="num font-semibold">{{ lq.bonificaciones ? (lq.bonificaciones | currency:'MXN':'symbol-narrow') : '—' }}</td>
+              <td class="num">{{ lq.otros ? (lq.otros | currency:'MXN':'symbol-narrow') : '—' }}</td>
+              <td class="num">{{ lq.saldo | currency:'MXN':'symbol-narrow' }}</td>
+            </ng-container>
+            <ng-template #sinLq><td colspan="4" class="text-muted">{{ recalculandoVenta ? '⏳ consultando Kore…' : '—' }}</td></ng-template>
           </tr>
           <tr class="cc-tot">
             <td>Depósito {{ d.deposito | currency:'MXN':'symbol-narrow' }}</td><td></td>
             <td class="num">{{ y.aplicado | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num" colspan="2">
+            <td class="num" colspan="6">
               <span *ngIf="y.variacion" class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
               <span *ngIf="!y.variacion && y.resta > 0.05">resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
             </td>
@@ -273,6 +283,7 @@
           ✅ <b class="font-mono">{{ k.factura || 'sin factura' }}</b>
           <span class="text-muted" *ngIf="k.remision"> remisión {{ k.remision }}</span>
           · saldo <b>{{ k.saldo | currency:'MXN':'symbol-narrow' }}</b> de {{ k.total | currency:'MXN':'symbol-narrow' }}
+          <span *ngIf="v.tipo === 'descuento' && k.conDescuento" class="cc-pill cc-pill--desc">con descuento {{ k.conDescuento.politica || (k.conDescuento.porcentaje + '%') }}: paga {{ k.conDescuento.saldo | currency:'MXN':'symbol-narrow' }} (−{{ k.conDescuento.monto | currency:'MXN':'symbol-narrow' }})</span>
           <span class="text-muted" *ngIf="k.almacen"> · {{ k.almacen }}</span>
         </div>
         <div class="text-xs">{{ v.nombre }} · cuadra por {{ comoCuadra[v.tipo] }}</div>
@@ -330,7 +341,8 @@
                   <td>{{ k.almacen || '—' }}</td>
                   <td>{{ k.tipoPago || '—' }}</td>
                   <td class="num">{{ k.total | currency:'MXN':'symbol-narrow' }}</td>
-                  <td class="num font-semibold">{{ k.saldo | currency:'MXN':'symbol-narrow' }}</td>
+                  <td class="num font-semibold">{{ k.saldo | currency:'MXN':'symbol-narrow' }}
+                    <div *ngIf="k.conDescuento as cd" class="cc-desc" [class.cc-desc--ok]="cuadra(cd.saldo, monto(d))">con {{ cd.politica || (cd.porcentaje + '%') }}: {{ cd.saldo | currency:'MXN':'symbol-narrow' }}</div></td>
                   <td>
                     <span *ngIf="!k.depositosLigados.length" class="cc-pill cc-pill--no">Sin depósito</span>
                     <div *ngFor="let x of k.depositosLigados" class="cc-nw">
@@ -436,5 +448,8 @@
   .cc-datos > div.cc-datos-ligado { background:#eff6ff; border-color:#bfdbfe; grid-column:span 2; }
   .cc-sec-nota { font-weight:400; color:#64748b; font-size:.7rem; margin-left:.4rem; }
   .cc-pill--var { background:#fef3c7; color:#92400e; }
+  .cc-pill--desc { background:#ede9fe; color:#5b21b6; }
+  .cc-desc { font-size:.65rem; font-weight:600; color:#5b21b6; white-space:nowrap; }
+  .cc-desc--ok { background:#dcfce7; color:#166534; border-radius:4px; padding:0 3px; }
   .num { text-align:right; }
 </style>
