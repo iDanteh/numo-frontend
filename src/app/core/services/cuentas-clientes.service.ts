@@ -6,7 +6,11 @@ import { ApiService } from './api.service';
 export type TipoHuella = 'cuenta' | 'clabe' | 'emisor';
 
 export interface ClienteDeCuenta {
-  rfc:        string;
+  rfc:        string | null;
+  /** Encontrado por el folio de factura escrito en el concepto (p. ej. "A0-260912926") */
+  deFolio?:   string;
+  /** Encontrado por el nombre del emisor en el catálogo de clientes (nunca ha pagado desde esa cuenta) */
+  deCatalogo?: boolean;
   nombre:     string | null;
   depositos:  number;
   total:      number;
@@ -116,6 +120,8 @@ export interface PendientesCliente {
   guardadoEn?: string | null;
 }
 
+export interface EstadoCatalogo { total: number; cargadoEn: string | null; cargadoPor: string | null; archivo: string | null; }
+
 export interface ResumenSugerencias {
   noIdentificados: number; conHuella: number; conSugerencia: number; montoConSugerencia: number;
   conVenta: number; ventasCalculadasEn: string | null;
@@ -140,6 +146,15 @@ export class CuentasClientesService {
   }
 
   /** guardado=true: la última consulta guardada al instante (si hay); si no, consulta Kore en vivo. */
+  catalogo(): Observable<EstadoCatalogo> {
+    return this.api.get(`${this.path}/catalogo`);
+  }
+
+  /** Reemplaza el catálogo de clientes con el Excel "Clientes-ids" de Kore. */
+  cargarCatalogo(archivo: File): Observable<{ total: number; conRfc: number; en: string }> {
+    return this.api.uploadFiles(`${this.path}/catalogo`, [archivo], 'archivo');
+  }
+
   pendientes(nombre: string, guardado = false): Observable<PendientesCliente> {
     return this.api.get(`${this.path}/pendientes`, guardado ? { nombre, guardado: '1' } : { nombre });
   }
