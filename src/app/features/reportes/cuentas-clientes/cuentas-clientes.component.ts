@@ -287,8 +287,23 @@ export class CuentasClientesComponent implements OnInit {
 
   get depositosVisibles(): DepositoSugerido[] {
     return this.depositos.filter(d =>
-      (!this.soloConVenta || d.ventaSugerida?.tipo) && (!this.origen || d.bancoOrigen === this.origen)
+      (!this.soloConVenta || this.tieneVenta(d)) && (!this.origen || d.bancoOrigen === this.origen)
       && (!this.clase || d.clase === this.clase));
+  }
+
+  /**
+   * "Solo con venta sugerida" (2026-12-11, pedido del usuario): todas las que traen algo en la
+   * columna (cuadra exacto, aproximadas o con variación); fuera las de "Ninguna cuadra",
+   * sin cliente o por calcular.
+   */
+  tieneVenta(d: DepositoSugerido): boolean {
+    if (d.yaLigado?.variacion) return true;
+    const v = d.candidatos.length ? d.ventaSugerida : null;
+    return !!(v && (v.tipo || v.aproximadas?.length));
+  }
+
+  get conVentaVisibles(): number {
+    return this.depositos.filter(d => this.tieneVenta(d)).length;
   }
 
   readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago' };
