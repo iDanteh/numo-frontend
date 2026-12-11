@@ -6,6 +6,15 @@
     </div>
     <div class="cc-header-der">
       <span class="text-xs text-muted" *ngIf="actualizadoEn">Rastro al {{ actualizadoEn | date:'dd/MM/yy HH:mm' }}</span>
+      <span class="text-xs text-muted" *ngIf="catalogo as cat"
+            [title]="cat.archivo ? 'Último archivo: ' + cat.archivo : 'Se carga con el Excel de clientes que se baja de Kore (columnas id, Nombrecte, rfc)'">
+        · Catálogo: <b>{{ cat.total | number }}</b> clientes<ng-container *ngIf="cat.cargadoEn"> al {{ cat.cargadoEn | date:'dd/MM/yy' }}<ng-container *ngIf="cat.cargadoPor"> ({{ cat.cargadoPor }})</ng-container></ng-container>
+      </span>
+      <label class="btn btn-secondary btn-sm cc-nw" [class.disabled]="cargandoCatalogo"
+             title="Excel de clientes de Kore (Clientes-ids.xlsx): reemplaza el catálogo completo">
+        {{ cargandoCatalogo ? 'Cargando catálogo…' : '📇 Cargar catálogo de clientes' }}
+        <input type="file" accept=".xlsx" hidden (change)="cargarCatalogo($event)" [disabled]="cargandoCatalogo">
+      </label>
       <button class="btn btn-secondary btn-sm" (click)="descargarExcel()" [disabled]="descargando"
               title="Hoja de cuentas → clientes (con el buscador actual) y hoja de no identificados con sugerencia">
         {{ descargando ? 'Generando…' : '⬇ Excel' }}
@@ -80,7 +89,7 @@
                 <ng-container *ngIf="d.candidatos.length; else sinCand">
                   {{ d.candidatos[0].nombre || d.candidatos[0].rfc }}
                   <span class="text-muted" *ngIf="d.candidatos.length > 1"> +{{ d.candidatos.length - 1 }} más</span>
-                  <div class="text-muted">{{ d.candidatos[0].depositos }} pago{{ d.candidatos[0].depositos === 1 ? '' : 's' }} desde esa cuenta</div>
+                  <div class="text-muted" [class.cc-origen]="d.candidatos[0].deFolio || d.candidatos[0].deCatalogo">{{ origenCandidato(d.candidatos[0]) }}</div>
                 </ng-container>
                 <ng-template #sinCand><span class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span></ng-template>
               </td>
@@ -307,11 +316,12 @@
     <ng-template #ventaPend><div class="text-xs text-muted">Aún no se calcula; revisa la lista de abajo.</div></ng-template>
 
     <!-- Clientes probables y sus facturas con saldo -->
-    <div class="cc-sec">Clientes probables (han pagado desde esa cuenta)</div>
+    <div class="cc-sec">Clientes probables</div>
     <div class="cc-chips">
       <button *ngFor="let c of d.candidatos" class="cc-chip" [class.cc-chip--on]="clienteDetalle === c.nombre" (click)="elegirCliente(c.nombre)">
         {{ c.nombre || c.rfc }}
-        <span class="cc-chip-sub">{{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }}<ng-container *ngIf="d.candidatos.length > 1"> · {{ c.participacion }} %</ng-container> · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
+        <span class="cc-chip-sub" *ngIf="!c.deFolio && !c.deCatalogo">{{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }}<ng-container *ngIf="d.candidatos.length > 1 && c.participacion != null"> · {{ c.participacion }} %</ng-container> · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
+        <span class="cc-chip-sub cc-origen" *ngIf="c.deFolio || c.deCatalogo">por {{ origenCandidato(c) }}</span>
       </button>
     </div>
 
@@ -452,6 +462,7 @@
   .cc-sec-nota { font-weight:400; color:#64748b; font-size:.7rem; margin-left:.4rem; }
   .cc-pill--var { background:#fef3c7; color:#92400e; }
   .cc-pill--desc { background:#ede9fe; color:#5b21b6; }
+  .cc-origen { color:#0e7490 !important; font-weight:600; }
   .cc-desc { font-size:.65rem; font-weight:600; color:#5b21b6; white-space:nowrap; }
   .cc-desc--ok { background:#dcfce7; color:#166534; border-radius:4px; padding:0 3px; }
   .num { text-align:right; }
