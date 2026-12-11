@@ -58,17 +58,23 @@ export interface DepositoSugerido {
 }
 
 export interface VentaSugerida {
-  /** saldo = saldo exacto · total = total exacto · suma = varias facturas · null = ninguna cuadra */
-  tipo:         'saldo' | 'total' | 'suma' | null;
+  /** saldo = saldo exacto · total = total exacto · suma = varias facturas · descuento = saldo con pronto pago · null = ninguna cuadra */
+  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | null;
   rfc:          string | null;
   nombre:       string | null;
-  cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null }[];
+  cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null; conDescuento?: ConDescuento | null }[];
   alternativas: number;
   /** Sin coincidencia exacta: las que se acercan (≤ 10 %, máx. $2,000); dif = depósito − saldo */
   aproximadas:  { cuenta: VentaSugerida['cuentas'][number]; dif: number }[];
   advertencia:  string | null;
   calculadoEn:  string;
 }
+
+/** Pronto pago vigente en Kore: lo que paga el cliente con el descuento (SaldoActualCalculado). */
+export interface ConDescuento { saldo: number; monto: number; porcentaje: number | null; politica: string | null; }
+
+/** Cómo se liquidó en Kore una cuenta ya ligada: pagos (ABO), bonificación de pronto pago (BON) y otros abonos. */
+export interface LiquidacionKore { total: number; pagos: number; bonificaciones: number; otros: number; saldo: number; }
 
 export interface CuentaPendienteKore {
   id:          string;
@@ -81,6 +87,7 @@ export interface CuentaPendienteKore {
   tipoPago:    string | null;
   almacen:     string | null;
   cliente:     string;
+  conDescuento?: ConDescuento | null;
   /** Depósitos de Bancos ya ligados a esta cuenta por cobrar */
   depositosLigados: { banco: string; fecha: string; folio: string | null; deposito: number; aplicado: number | null }[];
 }
@@ -126,7 +133,7 @@ export class CuentasClientesService {
   }
 
   /** Recalcula en vivo la venta sugerida de un depósito (al abrirlo) y la guarda. */
-  recalcularVenta(id: string): Observable<{ ventaSugerida: VentaSugerida | null }> {
+  recalcularVenta(id: string): Observable<{ ventaSugerida: VentaSugerida | null; liquidacion: Record<string, LiquidacionKore> | null }> {
     return this.api.post(`${this.path}/sugerencias/${id}/recalcular`, {});
   }
 
