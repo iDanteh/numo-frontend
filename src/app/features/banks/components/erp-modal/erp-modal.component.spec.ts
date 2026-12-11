@@ -806,6 +806,53 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     });
   });
 
+  // Shopify (PR3, design.md "erp-modal.component.ts | Modify: chip label `Shopify <payoutId>`
+  // when origen starts with shopify-reporte") — sin consulta aparte al backend, el payoutId
+  // se extrae directo del erpId sintético (ver esErpIdShopifyReporte/erpLinkLabel).
+  describe('esErpIdShopifyReporte()', () => {
+    it('es true para un erpLink con origen shopify-reporte (confirmado automático)', () => {
+      component.movement = buildMovement({
+        erpIds: ['SHOPIFYRPT-147466256569'],
+        erpLinks: [{ erpId: 'SHOPIFYRPT-147466256569', saldoActual: 1000, total: 1000, folioFiscal: null, origen: 'shopify-reporte' } as ErpLink],
+      });
+      expect(component.esErpIdShopifyReporte('SHOPIFYRPT-147466256569')).toBeTrue();
+    });
+
+    it('es true para un erpLink con origen shopify-reporte-manual (resuelto manualmente)', () => {
+      component.movement = buildMovement({
+        erpIds: ['SHOPIFYRPT-147466256569-MANUAL'],
+        erpLinks: [{ erpId: 'SHOPIFYRPT-147466256569-MANUAL', saldoActual: 1000, total: 1000, folioFiscal: null, origen: 'shopify-reporte-manual' } as ErpLink],
+      });
+      expect(component.esErpIdShopifyReporte('SHOPIFYRPT-147466256569-MANUAL')).toBeTrue();
+    });
+
+    it('es false para una CxC normal', () => {
+      component.movement = buildMovement({
+        erpIds: ['cxc-1'],
+        erpLinks: [{ erpId: 'cxc-1', saldoActual: 100, total: 100, folioFiscal: 'F-1' } as ErpLink],
+      });
+      expect(component.esErpIdShopifyReporte('cxc-1')).toBeFalse();
+    });
+  });
+
+  describe('erpLinkLabel() — erpId sintético de Shopify', () => {
+    it('devuelve "Shopify <payoutId>" para el erpId de confirmación automática (sin -MANUAL)', () => {
+      component.movement = buildMovement({
+        erpIds: ['SHOPIFYRPT-147466256569'],
+        erpLinks: [{ erpId: 'SHOPIFYRPT-147466256569', saldoActual: 1000, total: 1000, folioFiscal: null, origen: 'shopify-reporte' } as ErpLink],
+      });
+      expect(component.erpLinkLabel('SHOPIFYRPT-147466256569')).toBe('Shopify 147466256569');
+    });
+
+    it('devuelve "Shopify <payoutId>" para el erpId de resolución manual (recorta el sufijo -MANUAL)', () => {
+      component.movement = buildMovement({
+        erpIds: ['SHOPIFYRPT-147466256569-MANUAL'],
+        erpLinks: [{ erpId: 'SHOPIFYRPT-147466256569-MANUAL', saldoActual: 1000, total: 1000, folioFiscal: null, origen: 'shopify-reporte-manual' } as ErpLink],
+      });
+      expect(component.erpLinkLabel('SHOPIFYRPT-147466256569-MANUAL')).toBe('Shopify 147466256569');
+    });
+  });
+
   // conciliacion-manual-cxc-tags-identidad (PR4): preview de abonos de Kore (GET
   // /erp/cxc-abonos) consultado al abrir el modal para una CxC ya vinculada (reopen) y al
   // vincular una CxC nueva — ver _cargarAbonoPreview()/getAbonoPreview() en el .ts.

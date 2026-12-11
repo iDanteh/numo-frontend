@@ -54,6 +54,14 @@
       <button class="modal-close" (click)="closeErpModal()">✕</button>
     </div>
 
+    <!-- Fix UX (sticky footer, 2026-12-10, pedido explícito del usuario): con muchas CxC
+         vinculadas (o CxC con muchos abonos/movimientos) este contenido podía crecer más
+         que .modal-box (max-height:90vh), empujando el pie ("X CxC vinculadas" + Cancelar/
+         Guardar) fuera de vista — antes era .modal-box el que scrolleaba entero (ver .css),
+         arrastrando el pie con el resto. Ahora SOLO esta zona scrollea (overflow-y:auto,
+         ver .css) — cabecera y pie quedan siempre fijos arriba/abajo. -->
+    <div class="erp-modal-scroll">
+
     <!-- Chips de vinculados + ficha inline -->
     <div class="erp-linked-bar">
 
@@ -87,6 +95,15 @@
         </span>
       </div>
 
+      <!-- Fix UX (sticky footer + colapsable, 2026-12-10): con muchas CxC vinculadas, poder
+           colapsar todos los bloques de .erp-abono-section de una sola vez es el caso real
+           que motiva esta feature (ver collapsedCxcIds/toggleCollapsarTodo() en el .ts). -->
+      <button type="button" class="erp-collapsar-todo-btn"
+              *ngIf="erpIdsReales().length > 1"
+              (click)="toggleCollapsarTodo()">
+        {{ allCxcCollapsed ? 'Expandir todo' : 'Colapsar todo' }}
+      </button>
+
     </div>
 
     <!-- conciliacion-manual-cxc-tags-identidad (PR4): aporte real por CxC vinculada — el
@@ -99,36 +116,73 @@
       <ng-container *ngFor="let eid of erpIdsReales()">
         <div class="erp-abono-cxc" *ngIf="getAbonoPreview(eid) as abono">
           <div class="erp-abono-head">
+            <!-- Fix UX (sticky footer + colapsable, 2026-12-10, pedido explícito del
+                 usuario): con muchas CxC vinculadas (o CxC con muchos abonos) este bloque
+                 empujaba el pie del modal fuera de vista sin forma de achicarlo — ver
+                 isCxcCollapsed()/toggleCxcCollapse() en el .ts. Mismo patrón de chevron que
+                 bank-corte-panel.component.html (corte-panel-toggle-btn/is-colapsado). -->
+            <button type="button" class="erp-abono-collapse-btn"
+                    (click)="toggleCxcCollapse(eid)"
+                    [attr.aria-expanded]="!isCxcCollapsed(eid)"
+                    [attr.aria-label]="(isCxcCollapsed(eid) ? 'Expandir' : 'Colapsar') + ' detalle de ' + erpLinkLabel(eid)">
+              <svg class="erp-abono-collapse-chevron" [class.is-colapsado]="isCxcCollapsed(eid)"
+                   width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
             <span class="erp-abono-folio">{{ erpLinkLabel(eid) }}</span>
+
+            <ng-container *ngIf="!isCxcCollapsed(eid)">
+              <span class="erp-abono-loading" *ngIf="abono.loading">Consultando Kore…</span>
+              <!-- Pedido explícito del usuario (2026-11-30, con captura): la lista de abonos
+                   empujaba el resto del modal hacia abajo sin forma de achicarla — antes el
+                   toggle de abono.mostrarSelector solo tenía botón en estado 'confiable'. Ahora
+                   vive en la cabecera común, visible en los 5 estados. -->
+              <button type="button" class="erp-abono-link-btn"
+                      *ngIf="!abono.loading && auth.hasPermission('banks:erp:solo-pendientes')"
+                      (click)="toggleSelectorManual(eid)">
+                {{ abono.estado === 'confiable'
+                     ? (abono.mostrarSelector ? 'Ocultar selección' : 'Revisar / corregir selección')
+                     : (abono.mostrarSelector ? 'Ocultar abonos' : 'Mostrar abonos') }}
+              </button>
+              <button type="button" class="erp-abono-link-btn erp-abono-refrescar-btn"
+                      [disabled]="abono.loading"
+                      (click)="actualizarAbonoPreview(eid)"
+                      title="Volver a consultar Kore para esta CxC">
+                Actualizar
+              </button>
+            </ng-container>
+          </div>
+
+          <!-- Colapsado: resumen compacto — monto sugerido + indicador visual del warning de
+               descuadre (si aplica) para no perder esa señal al colapsar (requerimiento
+               explícito del usuario: "icono visual si tiene el warning de mismatch"). -->
+          <div class="erp-abono-resumen-colapsado" *ngIf="isCxcCollapsed(eid)">
             <span class="erp-abono-loading" *ngIf="abono.loading">Consultando Kore…</span>
-            <!-- Pedido explícito del usuario (2026-11-30, con captura): la lista de abonos
-                 empujaba el resto del modal hacia abajo sin forma de achicarla — antes el
-                 toggle de abono.mostrarSelector solo tenía botón en estado 'confiable'. Ahora
-                 vive en la cabecera común, visible en los 5 estados. -->
-            <button type="button" class="erp-abono-link-btn"
-                    *ngIf="!abono.loading && auth.hasPermission('banks:erp:solo-pendientes')"
-                    (click)="toggleSelectorManual(eid)">
-              {{ abono.estado === 'confiable'
-                   ? (abono.mostrarSelector ? 'Ocultar selección' : 'Revisar / corregir selección')
-                   : (abono.mostrarSelector ? 'Ocultar abonos' : 'Mostrar abonos') }}
-            </button>
-            <button type="button" class="erp-abono-link-btn erp-abono-refrescar-btn"
-                    [disabled]="abono.loading"
-                    (click)="actualizarAbonoPreview(eid)"
-                    title="Volver a consultar Kore para esta CxC">
-              Actualizar
-            </button>
+            <span *ngIf="!abono.loading && abono.montoAportado != null">
+              Sugerido: <strong>{{ abono.montoAportado | number:'1.2-2' }}</strong>
+            </span>
+            <span class="erp-abono-resumen-sin-monto" *ngIf="!abono.loading && abono.montoAportado == null">
+              Sin monto sugerido
+            </span>
+            <span class="erp-abono-resumen-warning" *ngIf="abonoMismatch(eid)"
+                  title="El monto aportado no coincide con el depósito bancario">
+              <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="10" cy="10" r="8"/><path d="M10 7v4M10 13h.01"/>
+              </svg>
+            </span>
           </div>
 
           <!-- Ajuste UX/perf (2026-11-30): mientras `loading`, se reserva un alto aproximado
                al del contenido real (una línea de sugerencia/estado) con un skeleton — evita
                el salto de layout al reabrir el modal con varias CxC resolviendo en momentos
                distintos (ver initModal(), cola con concurrencia limitada). -->
-          <div class="erp-abono-skeleton" *ngIf="abono.loading" aria-hidden="true">
+          <div class="erp-abono-skeleton" *ngIf="abono.loading && !isCxcCollapsed(eid)" aria-hidden="true">
             <div class="erp-abono-skeleton-line erp-abono-skeleton-line--wide"></div>
           </div>
 
-          <ng-container *ngIf="!abono.loading">
+          <ng-container *ngIf="!abono.loading && !isCxcCollapsed(eid)">
             <!-- Fix reliability (2026-11-30): actualizarAbonoPreview() no pudo resolver
                  serie/folioExterno para esta CxC — antes el click en "Actualizar" no daba
                  ningún feedback. No es un `estado` de Kore, es puramente client-side. -->
@@ -653,6 +707,9 @@
       </svg>
       {{ confirmErpError }}
     </div>
+
+    </div>
+    <!-- /erp-modal-scroll -->
 
     <div class="modal-foot">
       <span class="erp-count-msg" *ngIf="erpIdsReales().length > 0">

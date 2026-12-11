@@ -1,0 +1,103 @@
+/* Los estilos de Angular son por componente (view encapsulation) — no se comparten con
+   netpay-panel/netpay-reporte-panel aunque este componente viva anidado adentro de ellos
+   (mismo criterio documentado en netpay-reporte-panel.component.css). */
+:host {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+}
+
+.spr-upload { padding: .8rem 1.2rem 0; }
+
+.spr-dropzone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .2rem; border: 1.5px dashed #CBD5E1; border-radius: 10px; padding: 1rem;
+  cursor: pointer; text-align: center;
+}
+.spr-dropzone:hover, .spr-dropzone.drag-over { border-color: #6366f1; background: #f5f3ff; }
+.spr-dropzone.has-file { border-color: #22c55e; background: #f0fdf4; }
+.spr-drop-label { font-size: 12px; color: #334155; font-weight: 600; }
+.spr-drop-hint { font-size: 11px; color: #94A3B8; }
+
+.spr-upload-resultado { margin-top: .6rem; font-size: 12px; }
+.spr-upload-resumen { color: #475569; margin-bottom: .4rem; font-weight: 600; }
+.spr-upload-item { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; }
+.spr-upload-item-payout { font-weight: 600; }
+.spr-upload-item-monto { color: #475569; }
+.spr-upload-item-error { color: #B91C1C; }
+.spr-pendientes { margin-top: .4rem; color: #92400E; background: #FFFBEB; border-radius: 6px; padding: .4rem .6rem; }
+
+.spr-chip-row { display: flex; flex-wrap: wrap; gap: .35rem; padding: .6rem 1.2rem 0; }
+.spr-chip {
+  border: 1px solid #E2E8F0; background: #fff; border-radius: 999px; padding: .25rem .7rem;
+  font-size: 11px; color: #475569; cursor: pointer;
+}
+.spr-chip:hover { border-color: #A5B4FC; }
+.spr-chip--on { border-color: #4F46E5; color: #4F46E5; background: #EEF2FF; }
+
+.spr-ocultos-toggle { display: flex; align-items: center; gap: .35rem; font-size: 12px; color: #475569; padding: .5rem 1.2rem 0; }
+
+.spr-filtros-fila { display: flex; gap: .5rem; padding: .6rem 1.2rem; align-items: center; }
+.spr-buscador { flex: 1; border: 1px solid #E2E8F0; border-radius: 8px; padding: .4rem .6rem; font-size: 12px; }
+
+.spr-lista-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 1.2rem 1rem; }
+
+.spr-state { display: flex; align-items: center; gap: .5rem; font-size: 12px; color: #64748B; padding: .6rem 0; }
+.spr-state-error { color: #B91C1C; }
+.spr-retry { border: none; background: none; color: #4F46E5; font-weight: 600; cursor: pointer; font-size: 12px; }
+.spr-empty { font-size: 12px; color: #94A3B8; padding: 1.2rem 0; text-align: center; }
+
+.spr-fila {
+  display: flex; align-items: center; gap: .6rem; padding: .5rem 0; border-bottom: 1px solid #F1F5F9;
+  cursor: pointer; font-size: 12px;
+}
+.spr-fila:hover { background: #F8FAFC; }
+.spr-fila-payout { font-weight: 600; }
+.spr-fila-fecha, .spr-fila-monto { color: #475569; }
+.spr-fila-eliminado { color: #92400E; font-size: 10px; }
+
+.spr-badge {
+  display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .03em; padding: .15rem .45rem; border-radius: 999px; background: #E2E8F0; color: #475569;
+}
+.spr-badge--confirmado_automatico { background: #DCFCE7; color: #166534; }
+.spr-badge--discrepancia { background: #FEF3C7; color: #92400E; }
+.spr-badge--resuelto_manual { background: #DBEAFE; color: #1E40AF; }
+.spr-badge--rechazado { background: #FEE2E2; color: #991B1B; }
+.spr-badge--carga-creado { background: #DCFCE7; color: #166534; }
+.spr-badge--carga-ya_cargado { background: #E2E8F0; color: #475569; }
+.spr-badge--carga-conflicto { background: #FEF3C7; color: #92400E; }
+.spr-badge--carga-error { background: #FEE2E2; color: #991B1B; }
+
+.spr-detalle-head { display: flex; align-items: center; gap: .7rem; padding: .8rem 1.2rem 0; flex-shrink: 0; }
+.spr-volver { border: none; background: none; color: #4F46E5; font-weight: 600; cursor: pointer; font-size: 12px; }
+.spr-detalle-titulo { display: flex; align-items: center; gap: .5rem; font-size: 13px; font-weight: 700; color: #1E293B; }
+
+.spr-detalle-body { flex: 1; min-height: 0; overflow-y: auto; padding: .8rem 1.2rem 1.2rem; font-size: 12px; }
+.spr-detalle-campo { padding: .2rem 0; color: #334155; }
+
+.spr-items { width: 100%; border-collapse: collapse; margin-top: .6rem; font-size: 11px; }
+.spr-items th, .spr-items td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid #F1F5F9; }
+
+.spr-acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+.spr-btn {
+  border: 1px solid #E2E8F0; background: #fff; border-radius: 8px; padding: .4rem .8rem;
+  font-size: 12px; font-weight: 600; color: #334155; cursor: pointer;
+}
+.spr-btn:hover { border-color: #A5B4FC; }
+.spr-btn:disabled { opacity: .5; cursor: not-allowed; }
+.spr-btn--danger { color: #B91C1C; border-color: #FCA5A5; }
+
+.spr-confirm, .spr-dialog {
+  margin-top: .8rem; padding: .7rem; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC;
+}
+.spr-confirm input, .spr-dialog textarea {
+  width: 100%; border: 1px solid #E2E8F0; border-radius: 6px; padding: .4rem .6rem; font-size: 12px;
+  margin-bottom: .5rem; font-family: inherit;
+}
+.spr-dialog-titulo { font-weight: 700; margin-bottom: .4rem; color: #1E293B; }
+.spr-dialog-acciones { display: flex; gap: .5rem; }
+
+.spr-candidato {
+  display: flex; gap: .6rem; padding: .4rem .5rem; border: 1px solid #E2E8F0; border-radius: 6px;
+  margin-bottom: .3rem; cursor: pointer; font-size: 11px;
+}
+.spr-candidato--on { border-color: #4F46E5; background: #EEF2FF; }

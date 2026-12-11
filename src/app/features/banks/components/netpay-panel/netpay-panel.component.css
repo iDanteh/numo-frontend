@@ -36,6 +36,9 @@
 .np-reportes-host {
   flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
 }
+/* Selector de fuente Netpay/Shopify (PR3) — mismo lenguaje visual que .np-chip-row, fijo
+   arriba del panel de la fuente elegida (nunca scrollea con la lista de adentro). */
+.np-fuente-reportes { display: flex; gap: .35rem; padding: .7rem 1.2rem 0; flex-shrink: 0; }
 /* El host del popover (no su CSS interno) necesita flex:1 explícito para ocupar
    el espacio disponible en esta fila — mismo criterio que .tc-sync-row en
    transferencias-caja-panel (fila flex-row sin stretch). */

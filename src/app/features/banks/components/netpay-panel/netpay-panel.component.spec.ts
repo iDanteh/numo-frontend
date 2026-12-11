@@ -211,6 +211,78 @@ describe('NetpayPanelComponent — consulta en vivo Fase 1 (TestBed, Chrome real
     expect(component.tab).toBe('matching');
   });
 
+  // Shopify (PR3, design.md "Netpay tabs gated by banks:netpay. If the user lacks
+  // banks:netpay, default to tab=reportes and fuente=shopify") ──────────────────────────────
+  describe('selector de fuente de Reportes (Netpay/Shopify)', () => {
+    it('ngOnChanges: SIN banks:netpay fuerza tab:"reportes" y fuenteReportes:"shopify"', () => {
+      authServiceSpy.hasPermission.and.callFake((perm: string) => perm !== 'banks:netpay');
+      component.tab = 'consulta';
+      component.visible = true;
+      component.ngOnChanges({ visible: {} as any });
+
+      expect(component.tab).toBe('reportes');
+      expect(component.fuenteReportes).toBe('shopify');
+    });
+
+    it('ngOnChanges: CON banks:netpay deja fuenteReportes:"netpay" por default', () => {
+      authServiceSpy.hasPermission.and.returnValue(true);
+      component.fuenteReportes = 'shopify';
+      component.visible = true;
+      component.ngOnChanges({ visible: {} as any });
+
+      expect(component.fuenteReportes).toBe('netpay');
+    });
+
+    it('ngOnChanges CON reporteIdAbrir pero SIN banks:netpay: NO fuerza fuenteReportes:"netpay" ("Volver a Netpay" no aplica sin el permiso)', () => {
+      authServiceSpy.hasPermission.and.callFake((perm: string) => perm !== 'banks:netpay');
+      component.visible = true;
+      component.reporteIdAbrir = 'rep-77';
+      component.ngOnChanges({ visible: {} as any });
+
+      expect(component.tab).toBe('reportes');
+      expect(component.fuenteReportes).toBe('shopify');
+    });
+
+    it('tieneNetpay()/tieneShopify() reflejan auth.hasPermission por permiso', () => {
+      authServiceSpy.hasPermission.and.callFake((perm: string) => perm === 'banks:shopify');
+      expect(component.tieneNetpay()).toBeFalse();
+      expect(component.tieneShopify()).toBeTrue();
+    });
+
+    it('cambiarFuenteReportes(): cambia la fuente activa', () => {
+      component.cambiarFuenteReportes('shopify');
+      expect(component.fuenteReportes).toBe('shopify');
+      component.cambiarFuenteReportes('netpay');
+      expect(component.fuenteReportes).toBe('netpay');
+    });
+
+    it('template: sin banks:netpay, los botones Consulta/Matching/Comisiones no se renderizan', () => {
+      authServiceSpy.hasPermission.and.callFake((perm: string) => perm !== 'banks:netpay');
+      fixture.detectChanges();
+
+      const tabs: string[] = Array.from(fixture.nativeElement.querySelectorAll('.np-tab'))
+        .map((el: any) => el.textContent.trim());
+      expect(tabs).toEqual(['Reportes']);
+    });
+
+    it('template: el selector Netpay/Shopify solo se muestra con AMBOS permisos', () => {
+      authServiceSpy.hasPermission.and.callFake((perm: string) => perm !== 'banks:shopify');
+      component.tab = 'reportes';
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.np-fuente-reportes')).toBeNull();
+    });
+
+    it('template: con fuenteReportes="shopify", renderiza <app-shopify-reporte-panel> y NO <app-netpay-reporte-panel>', () => {
+      component.tab = 'reportes';
+      component.fuenteReportes = 'shopify';
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('app-shopify-reporte-panel')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('app-netpay-reporte-panel')).toBeNull();
+    });
+  });
+
   it('ngOnChanges: visible pasa a false NO dispara ningún reset/consulta', () => {
     component.resultado = fakeResultado();
 
