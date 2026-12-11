@@ -126,6 +126,19 @@ export interface PendientesCliente {
 }
 
 export interface ClienteCatalogo { kid: string | null; nombre: string; rfc: string | null; nombreInvalido?: boolean; }
+export interface FichaCliente {
+  cliente: { kid: string | null; nombre: string | null; rfc: string | null; nombreInvalido: boolean; nombreEnFacturas: string | null };
+  duplicados: { mismoRfc: ClienteCatalogo[]; mismoNombre: ClienteCatalogo[] };
+  cuentas: { clave: string; tipo: TipoHuella; valor: string; banco: string | null; depositos: number; total: number;
+    primerPago: string | null; ultimoPago: string | null; facturas: string[] }[];
+  facturas: {
+    total: number; vigentes: number; limitado: boolean;
+    porAnio: { anio: number; facturas: number; total: number }[];
+    ultimas: { factura: string; fecha: string; total: number; tipo: string; metodoPago: string | null; formaPago: string | null; estado: string | null; vigente: boolean }[];
+  };
+  depositosSugeridos: { id: string; banco: string; fecha: string; deposito: number; tipo: string | null; remisiones: string[] }[];
+}
+
 export type TipoDuplicado = 'rfc' | 'nombre' | 'rfc_distinto' | 'invalidos';
 export interface GrupoDuplicado { clave: string; n: number; clientes: ClienteCatalogo[]; }
 
@@ -177,6 +190,14 @@ export class CuentasClientesService {
 
   buscarCatalogo(q: string, pagina = 1): Observable<{ total: number; pagina: number; limite: number; clientes: ClienteCatalogo[] }> {
     return this.api.get(`${this.path}/catalogo/clientes`, { ...(q ? { q } : {}), pagina: String(pagina) });
+  }
+
+  fichaCliente(c: { kid?: string | null; rfc?: string | null; nombre?: string | null }): Observable<FichaCliente> {
+    const p: Record<string, string> = {};
+    if (c.kid) p['kid'] = c.kid;
+    if (c.rfc) p['rfc'] = c.rfc;
+    if (c.nombre) p['nombre'] = c.nombre;
+    return this.api.get(`${this.path}/catalogo/ficha`, p);
   }
 
   resumenDuplicados(): Observable<Record<TipoDuplicado, { grupos: number; clientes: number }>> {
