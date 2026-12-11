@@ -1,10 +1,18 @@
 import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
-import { Subject } from 'rxjs';
-import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
+import { Subject, TimeoutError } from 'rxjs';
+import { debounceTime, distinctUntilChanged, takeUntil, timeout } from 'rxjs/operators';
 import { BankService } from '../../../../core/services/bank.service';
 import {
   ShopifyReporte, ShopifyReporteEstatus, ShopifyReporteUploadResultado, ShopifyCandidatoMovimiento,
 } from '../../../../core/models/shopify-reporte.model';
+
+// Fix 1 (BLOCKER, review 4R sdd/shopify-conciliacion-payouts): BankService.uploadShopifyReporte()
+// usa ApiService.uploadFiles(), que no tiene timeout propio — un backend colgado dejaba
+// "Subiendo…" indefinidamente. Mismo criterio de timeout por request que
+// conciliacion-real-panel.component.ts (TIMEOUT_CORRER_MS = 300000ms): generoso pero finito —
+// el CSV acá es chico y el matching síncrono 1:1, pero igual puede colgarse por un backend
+// caído o saturado.
+const TIMEOUT_SUBIR_MS = 300000;
 
 // shopify-reporte-panel — design.md "Frontend: new shopify-reporte-panel + source selector
 // inside the Reportes tab (parametrize netpay-reporte-panel rejected: that component ~900
@@ -37,6 +45,24 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
   search = '';
   private _search$ = new Subject<string>();
   private _destroy$ = new Subject<void>();
+
+  // Fix 1 (BLOCKER) + Fix 3 (CRITICAL, review 4R sdd/shopify-conciliacion-payouts): cancela
+  // cualquier request HTTP en vuelo (subir/cargarLista/reevaluar/confirmarResolver/
+  // confirmarRechazar/confirmarOcultar/restaurar/_cargarResolverCandidatos). Se dispara tanto
+  // en ngOnChanges() cuando `visible` pasa a false como en ngOnDestroy() — el padre
+  // <app-netpay-panel> (netpay-panel.component.html) NUNCA destruye este componente vía *ngIf
+  // al cerrar el sidebar: banks.component.ts#closeNetpayPanel() solo pone
+  // showNetpayPanel=false, sin tocar tab/fuenteReportes, así que <app-shopify-reporte-panel>
+  // sigue vivo en el DOM con el mismo [visible] computado, solo que ahora en false. Sin esto,
+  // una respuesta tardía de un request ya "cerrado" para el usuario podía seguir pisando
+  // reportes/reporteActivo de un panel que el usuario ya no está viendo.
+  //
+  // Deliberadamente DISTINTO de _destroy$ (de arriba): ese Subject arma el debounce de
+  // búsqueda UNA sola vez en el constructor — si lo completáramos (o next()áramos) al ocultar
+  // el panel, el debounce quedaría cortado para siempre y la búsqueda dejaría de funcionar al
+  // reabrir. _cancelarEnVuelo$ en cambio solo cancela suscripciones por-request (se vuelve a
+  // usar con takeUntil en cada llamada nueva), así que un next() repetido no rompe nada.
+  private _cancelarEnVuelo$ = new Subject<void>();
 
   // ── Carga (dropzone) — síncrona, sin jobs ni progreso por socket ────────────
   selectedFile: File | null = null;
@@ -85,10 +111,19 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['visible'] && this.visible) this._reset();
+    if (!changes['visible']) return;
+    if (this.visible) {
+      this._reset();
+    } else {
+      // Fix 3 (CRITICAL): ver comentario de _cancelarEnVuelo$ — este es el único momento en
+      // que el cierre real del sidebar padre llega a este componente.
+      this._cancelarEnVuelo$.next();
+    }
   }
 
   ngOnDestroy(): void {
+    this._cancelarEnVuelo$.next();
+    this._cancelarEnVuelo$.complete();
     this._destroy$.next();
     this._destroy$.complete();
   }
@@ -117,22 +152,52 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
 
   // ── Lista ──────────────────────────────────────────────────────────────────
   cargarLista(): void {
+    // Fix 2 (CRITICAL, review 4R sdd/shopify-conciliacion-payouts): capturamos a qué filtro
+    // pertenece ESTE request — si estatus/ocultos/fechas/búsqueda cambian mientras sigue en
+    // vuelo (incluida la búsqueda debounced, que llama acá), la respuesta ya no corresponde
+    // al filtro actual y pisaría la lista con datos obsoletos.
+    const filtroSolicitado = this._filtroActual();
+
     this.loadingLista = true;
     this.listaError = null;
     this.bankService.listarShopifyReportes(
       this.filtroEstatus || undefined, this.mostrarOcultos || undefined,
       this.fechaDesde || undefined, this.fechaHasta || undefined,
       this.search.trim() || undefined,
-    ).subscribe({
+    ).pipe(takeUntil(this._cancelarEnVuelo$)).subscribe({
       next: (res) => {
-        this.reportes = res.reportes;
         this.loadingLista = false;
+        if (!this._sigueVigente(filtroSolicitado)) return;
+        this.reportes = res.reportes;
       },
       error: (err) => {
-        this.listaError = err?.error?.error || 'Error al cargar los reportes de Shopify';
         this.loadingLista = false;
+        if (!this._sigueVigente(filtroSolicitado)) return;
+        this.listaError = err?.error?.error || 'Error al cargar los reportes de Shopify';
       },
     });
+  }
+
+  /** Fix 2 — snapshot del filtro al momento de disparar cargarLista(). */
+  private _filtroActual(): {
+    filtroEstatus: ShopifyReporteEstatus | ''; mostrarOcultos: boolean;
+    fechaDesde: string; fechaHasta: string; search: string;
+  } {
+    return {
+      filtroEstatus: this.filtroEstatus, mostrarOcultos: this.mostrarOcultos,
+      fechaDesde: this.fechaDesde, fechaHasta: this.fechaHasta, search: this.search,
+    };
+  }
+
+  /** Fix 2 — true si el filtro actual del componente sigue siendo el mismo que cuando se
+   *  disparó el request (si el usuario ya cambió estatus/ocultos/fechas/búsqueda, la
+   *  respuesta se descarta en vez de pisar una lista que ya pertenece a otro filtro). */
+  private _sigueVigente(f: {
+    filtroEstatus: ShopifyReporteEstatus | ''; mostrarOcultos: boolean;
+    fechaDesde: string; fechaHasta: string; search: string;
+  }): boolean {
+    return this.filtroEstatus === f.filtroEstatus && this.mostrarOcultos === f.mostrarOcultos
+      && this.fechaDesde === f.fechaDesde && this.fechaHasta === f.fechaHasta && this.search === f.search;
   }
 
   cambiarFiltro(estatus: ShopifyReporteEstatus | ''): void {
@@ -175,6 +240,15 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
   onDragLeave(): void { this.isDragging = false; }
 
   private _setFile(file: File | null): void {
+    // Nota no bloqueante (review 4R sdd/shopify-conciliacion-payouts): antes, elegir un 2do
+    // CSV mientras subir() seguía en vuelo sobreescribía selectedFile en silencio y subir()
+    // hacía no-op por el guard `uploading` — el usuario veía el archivo nuevo "aceptado" en
+    // la UI pero en realidad nunca se subía. Ahora se avisa explícitamente y NO se reemplaza
+    // el archivo que ya está en curso.
+    if (file && this.uploading) {
+      this.uploadError = 'Ya hay una carga en curso — esperá a que termine antes de elegir otro archivo.';
+      return;
+    }
     this.selectedFile = file;
     this.uploadError = null;
     this.uploadResultado = null;
@@ -187,18 +261,27 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
     if (!this.selectedFile || this.uploading) return;
     this.uploading = true;
     this.uploadError = null;
-    this.bankService.uploadShopifyReporte(this.selectedFile).subscribe({
-      next: (resultado) => {
-        this.uploadResultado = resultado;
-        this.uploading = false;
-        this.selectedFile = null;
-        this.cargarLista();
-      },
-      error: (err) => {
-        this.uploading = false;
-        this.uploadError = err?.error?.error || 'Error al subir el archivo CSV';
-      },
-    });
+    this.bankService.uploadShopifyReporte(this.selectedFile)
+      .pipe(timeout(TIMEOUT_SUBIR_MS), takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (resultado) => {
+          this.uploadResultado = resultado;
+          this.uploading = false;
+          this.selectedFile = null;
+          this.cargarLista();
+        },
+        error: (err) => {
+          this.uploading = false;
+          // Fix 1 (BLOCKER): el timeout de arriba evita quedar colgado en "Subiendo…" para
+          // siempre; acá mostramos un mensaje claro y dejamos reintentar (selectedFile no se
+          // limpia en el error, así que el usuario puede volver a intentar).
+          if (err instanceof TimeoutError) {
+            this.uploadError = 'El servidor tardó demasiado en responder (más de 5 minutos). Puedes reintentar.';
+            return;
+          }
+          this.uploadError = err?.error?.error || 'Error al subir el archivo CSV';
+        },
+      });
   }
 
   // ── Navegación lista <-> detalle ─────────────────────────────────────────────
@@ -220,16 +303,18 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
     if (!this.reporteActivo || this.reevaluando) return;
     this.reevaluando = true;
     this.reevaluarError = null;
-    this.bankService.reevaluarShopifyReporte(this.reporteActivo._id).subscribe({
-      next: (res) => {
-        this.reporteActivo = res.reporte;
-        this.reevaluando = false;
-      },
-      error: (err) => {
-        this.reevaluando = false;
-        this.reevaluarError = err?.error?.error || 'Error al reevaluar este reporte';
-      },
-    });
+    this.bankService.reevaluarShopifyReporte(this.reporteActivo._id)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (res) => {
+          this.reporteActivo = res.reporte;
+          this.reevaluando = false;
+        },
+        error: (err) => {
+          this.reevaluando = false;
+          this.reevaluarError = err?.error?.error || 'Error al reevaluar este reporte';
+        },
+      });
   }
 
   // ── Resolver ─────────────────────────────────────────────────────────────────
@@ -245,16 +330,18 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
   private _cargarResolverCandidatos(id: string): void {
     this.resolverCandidatosLoading = true;
     this.resolverCandidatosError = null;
-    this.bankService.buscarCandidatosShopifyReporte(id, 'ventana').subscribe({
-      next: (res) => {
-        this.resolverCandidatos = res.candidatos;
-        this.resolverCandidatosLoading = false;
-      },
-      error: (err) => {
-        this.resolverCandidatosError = err?.error?.error || 'Error al buscar candidatos para este reporte';
-        this.resolverCandidatosLoading = false;
-      },
-    });
+    this.bankService.buscarCandidatosShopifyReporte(id, 'ventana')
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (res) => {
+          this.resolverCandidatos = res.candidatos;
+          this.resolverCandidatosLoading = false;
+        },
+        error: (err) => {
+          this.resolverCandidatosError = err?.error?.error || 'Error al buscar candidatos para este reporte';
+          this.resolverCandidatosLoading = false;
+        },
+      });
   }
 
   cerrarResolver(): void {
@@ -292,7 +379,7 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
     this.bankService.resolverShopifyReporte(this.reporteActivo._id, {
       justificacion: this.resolverJustificacion.trim(),
       movementIds: [...this.resolverSeleccion],
-    }).subscribe({
+    }).pipe(takeUntil(this._cancelarEnVuelo$)).subscribe({
       next: (res) => {
         this.reporteActivo = res.reporte;
         this._cerrarResolverEstado();
@@ -330,16 +417,18 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
     if (!this.reporteActivo || !this.puedeRechazar()) return;
     this.rechazarEnviando = true;
     this.rechazarError = null;
-    this.bankService.rechazarShopifyReporte(this.reporteActivo._id, this.rechazarMotivo.trim()).subscribe({
-      next: (res) => {
-        this.reporteActivo = res.reporte;
-        this._cerrarRechazarEstado();
-      },
-      error: (err) => {
-        this.rechazarEnviando = false;
-        this.rechazarError = err?.error?.error || 'Error al rechazar este reporte';
-      },
-    });
+    this.bankService.rechazarShopifyReporte(this.reporteActivo._id, this.rechazarMotivo.trim())
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (res) => {
+          this.reporteActivo = res.reporte;
+          this._cerrarRechazarEstado();
+        },
+        error: (err) => {
+          this.rechazarEnviando = false;
+          this.rechazarError = err?.error?.error || 'Error al rechazar este reporte';
+        },
+      });
   }
 
   // ── Ocultar (soft-delete, 2 pasos) / Restaurar ──────────────────────────────
@@ -352,33 +441,37 @@ export class ShopifyReportePanelComponent implements OnChanges, OnDestroy {
     if (!this.reporteActivo || this.ocultando) return;
     this.ocultando = true;
     this.ocultarError = null;
-    this.bankService.eliminarShopifyReporte(this.reporteActivo._id, this.motivoOcultar.trim() || undefined).subscribe({
-      next: (res) => {
-        this.reporteActivo = res.reporte;
-        this.pideOcultar = false;
-        this.motivoOcultar = '';
-        this.ocultando = false;
-      },
-      error: (err) => {
-        this.ocultando = false;
-        this.ocultarError = err?.error?.error || 'Error al ocultar este reporte';
-      },
-    });
+    this.bankService.eliminarShopifyReporte(this.reporteActivo._id, this.motivoOcultar.trim() || undefined)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (res) => {
+          this.reporteActivo = res.reporte;
+          this.pideOcultar = false;
+          this.motivoOcultar = '';
+          this.ocultando = false;
+        },
+        error: (err) => {
+          this.ocultando = false;
+          this.ocultarError = err?.error?.error || 'Error al ocultar este reporte';
+        },
+      });
   }
 
   restaurar(): void {
     if (!this.reporteActivo || this.restaurando) return;
     this.restaurando = true;
     this.restaurarError = null;
-    this.bankService.restaurarShopifyReporte(this.reporteActivo._id).subscribe({
-      next: (res) => {
-        this.reporteActivo = res.reporte;
-        this.restaurando = false;
-      },
-      error: (err) => {
-        this.restaurando = false;
-        this.restaurarError = err?.error?.error || 'Error al restaurar este reporte';
-      },
-    });
+    this.bankService.restaurarShopifyReporte(this.reporteActivo._id)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (res) => {
+          this.reporteActivo = res.reporte;
+          this.restaurando = false;
+        },
+        error: (err) => {
+          this.restaurando = false;
+          this.restaurarError = err?.error?.error || 'Error al restaurar este reporte';
+        },
+      });
   }
 }

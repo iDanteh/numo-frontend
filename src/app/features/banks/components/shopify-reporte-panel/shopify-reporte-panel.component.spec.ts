@@ -1,7 +1,7 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 
 import { ShopifyReportePanelComponent } from './shopify-reporte-panel.component';
 import { BankService } from '../../../../core/services/bank.service';
@@ -266,6 +266,162 @@ describe('ShopifyReportePanelComponent (PR3, TestBed, Chrome real vía Karma)', 
 
       expect(bankServiceSpy.restaurarShopifyReporte).toHaveBeenCalledWith('rep-1');
       expect(component.reporteActivo).toEqual(restaurado);
+    });
+  });
+
+  // ── Fix 1 (BLOCKER, review 4R sdd/shopify-conciliacion-payouts): subir() sin timeout ──────
+  describe('Fix 1 (BLOCKER) — subir() con timeout', () => {
+    it('si el backend nunca responde, el timeout corta la espera, muestra error claro y permite reintentar', fakeAsync(() => {
+      mostrar();
+      const nuncaResponde$ = new Subject<ShopifyReporteUploadResultado>();
+      bankServiceSpy.uploadShopifyReporte.and.returnValue(nuncaResponde$.asObservable());
+      const file = new File(['Payout ID,Amount'], 'export.csv', { type: 'text/csv' });
+
+      component['_setFile'](file);
+      expect(component.uploading).toBeTrue();
+
+      // Justo antes del timeout: todavía no debe haberse resuelto.
+      tick(299999);
+      expect(component.uploading).toBeTrue();
+      expect(component.uploadError).toBeNull();
+
+      tick(1); // cruza el umbral del timeout (300000ms)
+
+      expect(component.uploading).toBeFalse();
+      expect(component.uploadError).toContain('tardó demasiado');
+      // Reintentable: el archivo no se limpió (a diferencia del camino de éxito).
+      expect(component.selectedFile).not.toBeNull();
+
+      nuncaResponde$.complete();
+    }));
+  });
+
+  // ── Fix 2 (CRITICAL, review 4R sdd/shopify-conciliacion-payouts): condición de carrera ────
+  describe('Fix 2 (CRITICAL) — cargarLista() descarta respuestas que ya no pertenecen al filtro actual', () => {
+    it('si el filtro cambia mientras el request está en vuelo, la respuesta tardía se descarta', () => {
+      mostrar();
+      const lista$ = new Subject<{ reportes: ShopifyReporte[] }>();
+      bankServiceSpy.listarShopifyReportes.and.returnValue(lista$.asObservable());
+
+      component.filtroEstatus = 'discrepancia';
+      component.cargarLista();
+      component.filtroEstatus = 'confirmado_automatico'; // el usuario cambia el filtro antes de que responda
+
+      lista$.next({ reportes: [fakeReporte()] });
+
+      // El estado sigue siendo el que ya había antes de este request (lista vacía del mostrar() inicial).
+      expect(component.reportes).toEqual([]);
+      expect(component.loadingLista).toBeFalse();
+    });
+
+    it('búsqueda debounced: una respuesta tardía de un término anterior no pisa el resultado del término nuevo', () => {
+      mostrar();
+      const lista$ = new Subject<{ reportes: ShopifyReporte[] }>();
+      bankServiceSpy.listarShopifyReportes.and.returnValue(lista$.asObservable());
+
+      component.search = 'abc';
+      component.cargarLista();
+      component.search = 'xyz'; // el usuario sigue escribiendo antes de que responda la búsqueda anterior
+
+      lista$.next({ reportes: [fakeReporte()] });
+
+      expect(component.reportes).toEqual([]);
+    });
+  });
+
+  // ── Fix 3 (CRITICAL, review 4R sdd/shopify-conciliacion-payouts): el panel nunca se ───────
+  // destruye al cerrar el sidebar de Netpay (banks.component.ts#closeNetpayPanel() no toca
+  // tab/fuenteReportes) — hay que cancelar los requests en vuelo cuando `visible` pasa a false,
+  // sin depender de ngOnDestroy (que acá nunca se dispara por ese cierre).
+  describe('Fix 3 (CRITICAL) — cancela requests en vuelo cuando `visible` pasa a false o se destruye', () => {
+    function ocultar(): void {
+      component.visible = false;
+      component.ngOnChanges({
+        visible: { currentValue: false, previousValue: true, firstChange: false, isFirstChange: () => false },
+      });
+    }
+
+    it('visible pasa a false (sin pasar por ngOnDestroy): cancela un subir() en vuelo', () => {
+      mostrar();
+      const subir$ = new Subject<ShopifyReporteUploadResultado>();
+      bankServiceSpy.uploadShopifyReporte.and.returnValue(subir$.asObservable());
+      component['_setFile'](new File(['x'], 'export.csv'));
+      expect(component.uploading).toBeTrue();
+
+      ocultar();
+
+      subir$.next({
+        payouts: [], pendientes: { filas: [], total: 0, montoNeto: 0 },
+        resumen: { total: 0, creados: 0, yaCargados: 0, conflictos: 0, errores: 0 },
+      });
+
+      // La suscripción fue cortada por takeUntil ANTES de que next() pudiera entregarse.
+      expect(component.uploading).toBeTrue();
+      expect(component.uploadResultado).toBeNull();
+    });
+
+    it('visible pasa a false: cancela un cargarLista() en vuelo', () => {
+      mostrar();
+      const lista$ = new Subject<{ reportes: ShopifyReporte[] }>();
+      bankServiceSpy.listarShopifyReportes.and.returnValue(lista$.asObservable());
+      component.cargarLista();
+      expect(component.loadingLista).toBeTrue();
+
+      ocultar();
+
+      lista$.next({ reportes: [fakeReporte()] });
+
+      expect(component.loadingLista).toBeTrue();
+      expect(component.reportes).toEqual([]);
+    });
+
+    it('ngOnDestroy(): también cancela un cargarLista() en vuelo', () => {
+      mostrar();
+      const lista$ = new Subject<{ reportes: ShopifyReporte[] }>();
+      bankServiceSpy.listarShopifyReportes.and.returnValue(lista$.asObservable());
+      component.cargarLista();
+      expect(component.loadingLista).toBeTrue();
+
+      component.ngOnDestroy();
+
+      lista$.next({ reportes: [fakeReporte()] });
+
+      expect(component.loadingLista).toBeTrue();
+      expect(component.reportes).toEqual([]);
+    });
+
+    it('la búsqueda debounced sigue funcionando tras un ciclo ocultar/mostrar (no se completa el Subject del debounce al ocultar)', fakeAsync(() => {
+      mostrar();
+      ocultar();
+      mostrar();
+
+      bankServiceSpy.listarShopifyReportes.calls.reset();
+      component.onBuscarChange('shopify');
+      tick(400);
+
+      expect(bankServiceSpy.listarShopifyReportes).toHaveBeenCalled();
+    }));
+  });
+
+  // ── Nota no bloqueante (review 4R sdd/shopify-conciliacion-payouts): elegir un 2do CSV ────
+  // mientras hay una carga en curso se descartaba en silencio.
+  describe('Nota no bloqueante — seleccionar otro CSV durante una carga en curso', () => {
+    it('avisa y NO reemplaza el archivo en curso ni dispara un 2do subir()', () => {
+      mostrar();
+      const subir$ = new Subject<ShopifyReporteUploadResultado>();
+      bankServiceSpy.uploadShopifyReporte.and.returnValue(subir$.asObservable());
+      const primero = new File(['a'], 'primero.csv');
+      const segundo = new File(['b'], 'segundo.csv');
+
+      component['_setFile'](primero);
+      expect(component.uploading).toBeTrue();
+      bankServiceSpy.uploadShopifyReporte.calls.reset();
+
+      component['_setFile'](segundo);
+
+      expect(bankServiceSpy.uploadShopifyReporte).not.toHaveBeenCalled();
+      expect(component.selectedFile).toBe(primero);
+      expect(component.uploadError).toContain('carga en curso');
     });
   });
 });
