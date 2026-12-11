@@ -56,6 +56,14 @@
       </label>
       <span class="text-xs text-muted" *ngIf="cargandoSug">Buscando…</span>
     </div>
+    <div class="cc-clases" *ngIf="resumen?.porClase as pc">
+      <button class="cc-chip" [class.cc-chip--on]="!clase" (click)="clase = ''">Todos</button>
+      <button *ngFor="let c of clases" class="cc-chip" [class.cc-chip--on]="clase === c.clave" (click)="clase = c.clave" [disabled]="!pc[c.clave]?.n">
+        {{ c.etiqueta }} <b>{{ pc[c.clave]?.n || 0 }}</b>
+        <span class="cc-chip-sub">{{ (pc[c.clave]?.monto || 0) | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
+      </button>
+      <span class="text-xs text-muted" *ngIf="!verTodos">“De cliente” sin datos ni historial solo salen con “Ver todos”.</span>
+    </div>
     <div class="text-xs cc-nota" *ngIf="resumen">
       <span class="cc-ok">✅ {{ resumen.conVenta }} con venta sugerida</span>
       <span class="text-muted" *ngIf="resumen.ventasCalculadasEn"> · calculadas el {{ resumen.ventasCalculadasEn | date:'dd/MM/yy HH:mm' }} (los nuevos cada 2 h, todos cada noche)</span>
@@ -91,11 +99,30 @@
                   <span class="text-muted" *ngIf="d.candidatos.length > 1"> +{{ d.candidatos.length - 1 }} más</span>
                   <div class="text-muted" [class.cc-origen]="d.candidatos[0].deFolio || d.candidatos[0].deCatalogo">{{ origenCandidato(d.candidatos[0]) }}</div>
                 </ng-container>
-                <ng-template #sinCand><span class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span></ng-template>
+                <ng-template #sinCand>
+                  <ng-container [ngSwitch]="d.clase">
+                    <span *ngSwitchCase="'variacion'" class="cc-clase cc-clase--var">✔ Ya ligado · con variación</span>
+                    <ng-container *ngSwitchCase="'efectivo'">
+                      <span class="cc-clase cc-clase--efe">💵 Efectivo ({{ d.claseDetalle }})</span>
+                      <div *ngIf="fichaQueCuadra(d) as f" class="cc-ok">Ficha {{ f.folio }} {{ f.sucursal }} del {{ f.dia | date:'dd/MM':'UTC' }}{{ f.cuadra === 'suma_dia' ? ' (con los demás del día)' : '' }}</div>
+                      <div *ngIf="!fichaQueCuadra(d)" class="text-muted">depósito de sucursal; {{ d.efectivo?.fichas?.length ? 'ninguna ficha cuadra' : 'sin fichas guardadas esos días' }}</div>
+                    </ng-container>
+                    <ng-container *ngSwitchCase="'plataforma'">
+                      <span class="cc-clase cc-clase--pla">🛒 {{ d.claseDetalle }}</span>
+                      <div class="text-muted">liquidación de la plataforma, no es un cliente</div>
+                    </ng-container>
+                    <span *ngSwitchCase="'otros'" class="cc-clase">{{ d.claseDetalle }} · no es cliente</span>
+                    <span *ngSwitchDefault class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span>
+                  </ng-container>
+                </ng-template>
               </td>
               <td class="text-xs">
-                <span *ngIf="!d.candidatos.length" class="text-muted">—</span>
-                <ng-container *ngIf="d.candidatos.length && d.ventaSugerida as v; else sinCalc">
+                <div *ngIf="d.yaLigado?.variacion" class="cc-var">
+                  ✔ <b>Con variación</b> {{ d.yaLigado?.resta | currency:'MXN':'symbol-narrow' }}
+                  <div class="text-muted">{{ d.yaLigado?.facturas?.join(', ') }}</div>
+                </div>
+                <span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion" class="text-muted">—</span>
+                <ng-container *ngIf="d.candidatos.length && !d.yaLigado?.variacion && d.ventaSugerida as v; else sinCalc">
                   <div *ngIf="v.tipo" class="cc-venta">
                     <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}
                       <span *ngIf="v.tipo === 'descuento' && k.conDescuento" class="cc-pill cc-pill--desc">−{{ k.conDescuento.porcentaje }}% = {{ k.conDescuento.saldo | currency:'MXN':'symbol-narrow' }}</span></div>
@@ -103,13 +130,15 @@
                   </div>
                   <ng-container *ngIf="!v.tipo">
                     <div *ngIf="v.aproximadas?.length; else ningunaCelda" class="cc-aprox">
-                      <div *ngFor="let a of v.aproximadas" class="cc-nw">≈ <b class="font-mono">{{ a.cuenta.factura || a.cuenta.remision }}</b> {{ a.cuenta.saldo | currency:'MXN':'symbol-narrow' }} <span class="text-muted">dif {{ a.dif | currency:'MXN':'symbol-narrow' }}</span></div>
-                      <div class="text-muted">aproximada{{ v.aproximadas.length === 1 ? '' : 's' }}</div>
+                      <div *ngFor="let a of v.aproximadas" class="cc-nw">{{ esVariacion(a.dif) ? '✔' : '≈' }} <b class="font-mono">{{ a.cuenta.factura || a.cuenta.remision }}</b> {{ a.cuenta.saldo | currency:'MXN':'symbol-narrow' }}
+                        <span *ngIf="esVariacion(a.dif)" class="cc-pill cc-pill--var">Con variación {{ a.dif | currency:'MXN':'symbol-narrow' }}</span>
+                        <span *ngIf="!esVariacion(a.dif)" class="text-muted">dif {{ a.dif | currency:'MXN':'symbol-narrow' }}</span></div>
+                      <div class="text-muted" *ngIf="!esVariacion(v.aproximadas[0].dif)">aproximada{{ v.aproximadas.length === 1 ? '' : 's' }}</div>
                     </div>
                     <ng-template #ningunaCelda><span class="text-muted">Ninguna cuadra<span class="cc-mal" *ngIf="v.advertencia"> ⚠</span></span></ng-template>
                   </ng-container>
                 </ng-container>
-                <ng-template #sinCalc><span class="text-muted" *ngIf="d.candidatos.length">Por calcular</span></ng-template>
+                <ng-template #sinCalc><span class="text-muted" *ngIf="d.candidatos.length && !d.yaLigado?.variacion">Por calcular</span></ng-template>
               </td>
             </tr>
             <tr *ngIf="!cargandoSug && !depositosVisibles.length"><td colspan="8" class="text-xs text-muted">{{ verTodos ? 'No hay depósitos no identificados.' : 'No hay depósitos no identificados con cliente probable.' }}</td></tr>
@@ -274,9 +303,30 @@
       </table>
     </ng-container>
 
-    <div *ngIf="!d.candidatos.length" class="cc-sin-cand">
-      Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
-      <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+    <div *ngIf="!d.candidatos.length" class="cc-sin-cand" [ngSwitch]="d.clase">
+      <ng-container *ngSwitchCase="'variacion'">✔ <b>Con variación</b>: ya está ligado en Bancos y solo sobran {{ d.yaLigado?.resta | currency:'MXN':'symbol-narrow' }} (centavos o redondeo). No falta ninguna venta.</ng-container>
+      <ng-container *ngSwitchCase="'plataforma'">🛒 <b>{{ d.claseDetalle }}</b>: es la liquidación de la plataforma (ventas en línea / tarjeta), no la transferencia de un cliente. Se concilia contra el reporte de pagos de {{ d.claseDetalle }}, no contra una factura.</ng-container>
+      <ng-container *ngSwitchCase="'otros'"><b>{{ d.claseDetalle }}</b>: no es pago de un cliente; no hay venta que buscar.</ng-container>
+      <ng-container *ngSwitchCase="'efectivo'">
+        💵 <b>Depósito en efectivo ({{ d.claseDetalle }})</b>: normalmente es el efectivo de una sucursal (ficha de efectivo), no de un cliente.
+        <span *ngIf="d.efectivo">Ese día en {{ d.banco }} se depositaron en efectivo {{ d.efectivo.sumaDia | currency:'MXN':'symbol-narrow' }}.</span>
+        <table class="data-table cc-sub" *ngIf="d.efectivo?.fichas?.length" style="margin-top:.4rem">
+          <thead><tr><th>Ficha</th><th>Sucursal</th><th>Día</th><th class="num">Total a depositar</th><th class="num">En {{ d.banco }}</th><th></th></tr></thead>
+          <tbody>
+            <tr *ngFor="let f of d.efectivo!.fichas" [class.cc-cuadra]="f.cuadra">
+              <td class="font-mono">{{ f.folio }}</td><td>{{ f.sucursal || '—' }}</td><td>{{ f.dia | date:'dd/MM/yy':'UTC' }}</td>
+              <td class="num">{{ f.total | currency:'MXN':'symbol-narrow' }}</td>
+              <td class="num">{{ f.objetivo !== f.total ? (f.objetivo | currency:'MXN':'symbol-narrow') : '—' }}</td>
+              <td>{{ f.cuadra === 'deposito' ? '✅ cuadra con este depósito' : f.cuadra === 'suma_dia' ? '✅ cuadra con la suma del día' : '' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div *ngIf="!d.efectivo?.fichas?.length" class="text-muted">No hay fichas de efectivo guardadas de esos días.</div>
+      </ng-container>
+      <ng-container *ngSwitchDefault>
+        Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
+        <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+      </ng-container>
     </div>
 
     <ng-container *ngIf="d.candidatos.length">
@@ -463,6 +513,13 @@
   .cc-pill--var { background:#fef3c7; color:#92400e; }
   .cc-pill--desc { background:#ede9fe; color:#5b21b6; }
   .cc-origen { color:#0e7490 !important; font-weight:600; }
+  .cc-clases { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; margin:.4rem 0; }
+  .cc-clases .cc-chip:disabled { opacity:.45; cursor:default; }
+  .cc-clase { display:inline-block; font-weight:600; padding:1px 6px; border-radius:6px; background:#f1f5f9; color:#334155; }
+  .cc-clase--var { background:#fef3c7; color:#92400e; }
+  .cc-clase--efe { background:#ecfdf5; color:#065f46; }
+  .cc-clase--pla { background:#eff6ff; color:#1e40af; }
+  .cc-var { color:#92400e; }
   .cc-desc { font-size:.65rem; font-weight:600; color:#5b21b6; white-space:nowrap; }
   .cc-desc--ok { background:#dcfce7; color:#166534; border-radius:4px; padding:0 3px; }
   .num { text-align:right; }
