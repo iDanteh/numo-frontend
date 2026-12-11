@@ -51,7 +51,7 @@
         ({{ resumen.montoConSugerencia | currency:'MXN':'symbol-narrow' }}).
         <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
       </span>
-      <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta"> Solo con venta sugerida</label>
+      <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta"> Solo con venta sugerida ({{ conVentaVisibles }})</label>
       <label class="text-xs cc-nw" title="También los que no tienen cliente probable, con el motivo">
         <input type="checkbox" [(ngModel)]="verTodos" (ngModelChange)="cargarSugerencias()"> Ver todos los no identificados
       </label>
