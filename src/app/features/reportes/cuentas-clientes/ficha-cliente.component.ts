@@ -68,8 +68,9 @@ export class FichaClienteComponent implements OnInit {
     if (!n) return;
     this.cargandoPend = true;
     // Primero lo guardado (al instante) y luego en vivo.
-    this.svc.pendientes(n, true).subscribe({ next: r => { if (r?.cuentas) this.pend = r; } });
-    this.svc.pendientes(n).subscribe({
+    const rfc = this.ficha?.cliente?.rfc || this.rfc || null;
+    this.svc.pendientes(n, true, rfc).subscribe({ next: r => { if (r?.cuentas) this.pend = r; } });
+    this.svc.pendientes(n, false, rfc).subscribe({
       next: r => { this.pend = r; this.cargandoPend = false; },
       error: () => { this.cargandoPend = false; },
     });
