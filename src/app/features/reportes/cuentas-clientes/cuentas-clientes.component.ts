@@ -144,7 +144,7 @@ export class CuentasClientesComponent implements OnInit {
     if (d.clase === 'plataforma' && (d.claseDetalle === 'Shopify' || d.claseDetalle === 'Stripe')) {
       this.plataforma = 'cargando';
       this.svc.ventasPlataforma(d.id).subscribe({
-        next: r => { if (this.detalle === d) this.plataforma = r; },
+        next: r => { if (this.detalle === d) this.plataforma = r; if (r && r.ventaSugerida !== undefined) d.ventaSugerida = r.ventaSugerida; },
         error: () => { if (this.detalle === d) this.plataforma = 'error'; },
       });
     }
@@ -298,7 +298,7 @@ export class CuentasClientesComponent implements OnInit {
    */
   tieneVenta(d: DepositoSugerido): boolean {
     if (d.yaLigado?.variacion) return true;
-    const v = d.candidatos.length ? d.ventaSugerida : null;
+    const v = d.candidatos.length || d.clase === 'plataforma' ? d.ventaSugerida : null;
     return !!(v && (v.tipo || v.aproximadas?.length));
   }
 
@@ -306,7 +306,7 @@ export class CuentasClientesComponent implements OnInit {
     return this.depositos.filter(d => this.tieneVenta(d)).length;
   }
 
-  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago' };
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', plataforma: 'venta en línea menos comisión' };
 
   /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
   aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
