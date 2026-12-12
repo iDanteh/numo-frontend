@@ -67,14 +67,18 @@ export interface DepositoSugerido {
 }
 
 export interface VentaSugerida {
-  /** saldo = saldo exacto · total = total exacto · suma = varias facturas · descuento = saldo con pronto pago · null = ninguna cuadra */
-  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | null;
+  /** saldo = saldo exacto · total = total exacto · suma = varias facturas · descuento = saldo con pronto pago ·
+   *  plataforma = Shopify / Stripe: venta(s) en línea menos la comisión · null = ninguna cuadra */
+  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'plataforma' | null;
   rfc:          string | null;
   nombre:       string | null;
   cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null; conDescuento?: ConDescuento | null }[];
   alternativas: number;
   /** Sin coincidencia exacta: las que se acercan (≤ 10 %, máx. $2,000); dif = depósito − saldo */
   aproximadas:  { cuenta: VentaSugerida['cuentas'][number]; dif: number }[];
+  /** Solo tipo 'plataforma' */
+  plataforma?:  { procesador: string; total: number | null; comision: number | null; pct: number | null;
+                  tramo: { desde: string; hasta: string; ventas: number } | null } | null;
   advertencia:  string | null;
   calculadoEn:  string;
 }
@@ -160,6 +164,8 @@ export interface VentasPlataforma {
   tramos: { desde: string; hasta: string; ventas: number; total: number; comision: number; pct: number }[];
   porVenta: { ventas: VentaEnLinea[]; total: number; comision: number; pct: number }[];
   opcionesPorVenta: number;
+  /** Lo que quedó guardado como venta sugerida del depósito */
+  ventaSugerida?: VentaSugerida | null;
 }
 
 export interface FichaCercana { folio: number; sucursal: string | null; dia: string; total: number; objetivo: number; cuadra: 'deposito' | 'suma_dia' | null; }
