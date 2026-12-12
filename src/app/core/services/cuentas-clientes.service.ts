@@ -120,7 +120,10 @@ export interface HistorialCuenta {
 
 export interface PendientesCliente {
   nombre:      string;
+  /** Con qué se buscó en Kore (nombre del catálogo, de las facturas o la palabra) */
   palabra:     string;
+  /** Nombre del cliente en Kore según el catálogo (null si su RFC no está) */
+  nombreKore?: string | null;
   meses:       number;
   cuentas:     CuentaPendienteKore[];
   saldoTotal:  number;
@@ -227,8 +230,9 @@ export class CuentasClientesService {
     return this.api.uploadFiles(`${this.path}/catalogo`, [archivo], 'archivo');
   }
 
-  pendientes(nombre: string, guardado = false): Observable<PendientesCliente> {
-    return this.api.get(`${this.path}/pendientes`, guardado ? { nombre, guardado: '1' } : { nombre });
+  /** Con RFC, el backend busca en Kore con el nombre exacto del catálogo (una sola búsqueda). */
+  pendientes(nombre: string, guardado = false, rfc: string | null = null): Observable<PendientesCliente> {
+    return this.api.get(`${this.path}/pendientes`, { nombre, ...(rfc ? { rfc } : {}), ...(guardado ? { guardado: '1' } : {}) });
   }
 
   historial(clave: string): Observable<HistorialCuenta> {
