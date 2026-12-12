@@ -122,7 +122,14 @@
                   ✔ <b>Con variación</b> {{ d.yaLigado?.resta | currency:'MXN':'symbol-narrow' }}
                   <div class="text-muted">{{ d.yaLigado?.facturas?.join(', ') }}</div>
                 </div>
-                <span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion" class="text-muted">—</span>
+                <div *ngIf="!d.candidatos.length && !d.yaLigado?.variacion && d.clase === 'plataforma' && d.ventaSugerida?.tipo === 'plataforma'; else sinPla" class="cc-venta">
+                  <ng-container *ngIf="d.ventaSugerida as v">
+                    <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.remision }}</b> {{ k.total | currency:'MXN':'symbol-narrow' }}</div>
+                    <div *ngIf="!v.cuentas.length && v.plataforma?.tramo as t" class="cc-nw">✅ ventas del {{ t.desde | date:'dd/MM':'UTC' }} al {{ t.hasta | date:'dd/MM':'UTC' }} ({{ t.ventas }})</div>
+                    <div class="text-muted">{{ v.plataforma?.procesador }} · comisión {{ v.plataforma?.pct }} %<span class="cc-mal" *ngIf="v.alternativas"> · ⚠ +{{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }}</span></div>
+                  </ng-container>
+                </div>
+                <ng-template #sinPla><span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion" class="text-muted">—</span></ng-template>
                 <ng-container *ngIf="d.candidatos.length && !d.yaLigado?.variacion && d.ventaSugerida as v; else sinCalc">
                   <div *ngIf="v.tipo" class="cc-venta">
                     <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}
