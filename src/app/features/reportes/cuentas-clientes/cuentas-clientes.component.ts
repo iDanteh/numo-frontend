@@ -179,12 +179,17 @@ export class CuentasClientesComponent implements OnInit {
   /** Clientes cuyas facturas se muestran de la última consulta guardada mientras llega la de Kore en vivo */
   actualizandoPend: Record<string, boolean> = {};
 
+  /** RFC del cliente probable con ese nombre (para buscar en Kore con el nombre del catálogo) */
+  private rfcDe(nombre: string): string | null {
+    return this.detalle?.candidatos.find(c => c.nombre === nombre)?.rfc ?? null;
+  }
+
   private cargarPendientes(nombre: string): void {
     const p = this.pendientes[nombre];
     if (p && p !== 'error') return;
     this.pendientes[nombre] = 'cargando';
     // Primero lo guardado (al instante) y luego Kore en vivo (unos segundos).
-    this.svc.pendientes(nombre, true).subscribe({
+    this.svc.pendientes(nombre, true, this.rfcDe(nombre)).subscribe({
       next: r => {
         this.pendientes[nombre] = r;
         if (r.guardadoEn) this.actualizarPendientesEnVivo(nombre);
@@ -195,7 +200,7 @@ export class CuentasClientesComponent implements OnInit {
 
   private actualizarPendientesEnVivo(nombre: string): void {
     this.actualizandoPend[nombre] = true;
-    this.svc.pendientes(nombre).subscribe({
+    this.svc.pendientes(nombre, false, this.rfcDe(nombre)).subscribe({
       next: r => { this.pendientes[nombre] = r; this.actualizandoPend[nombre] = false; },
       error: () => { this.actualizandoPend[nombre] = false; },
     });
