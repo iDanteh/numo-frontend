@@ -12,6 +12,8 @@ export interface ClienteDeCuenta {
   deFolio?:   string;
   /** Encontrado por el nombre del emisor en el catálogo de clientes (nunca ha pagado desde esa cuenta) */
   deCatalogo?: boolean;
+  /** 2026-12-14: otro cliente tiene ≥ 80 % de los pagos de esa cuenta; este se oculta tras "+N más". */
+  menor?: boolean;
   /** 2026-12-14: por la referencia del SPEI (rastro débil). */
   deReferencia?: boolean;
   nombre:     string | null;
