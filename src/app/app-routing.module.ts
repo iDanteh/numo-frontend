@@ -44,6 +44,14 @@ export const routes: Routes = [
     loadChildren: () => import('./features/collection-requests/collection-request.module').then(m => m.CollectionRequestModule),
   },
   {
+    path: 'numo-collection-requests',
+    canActivate: [AuthGuard, PermissionGuard],
+    // OR: 'collections:shopify:write' (tienda, crea/ve lo propio) o 'collections:shopify:confirm'
+    // (cobranza/contabilidad, ve y confirma toda la bandeja) — spec.md "Permissions".
+    data: { permissions: ['collections:shopify:write', 'collections:shopify:confirm'] },
+    loadChildren: () => import('./features/numo-collection-requests/numo-collection-request.module').then(m => m.NumoCollectionRequestModule),
+  },
+  {
     path: 'users',
     canActivate: [AuthGuard, PermissionGuard],
     data: { permissions: ['users:manage'] },

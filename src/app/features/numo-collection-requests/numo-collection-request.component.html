@@ -1,0 +1,53 @@
+<div class="ncr-page">
+
+  <div class="ncr-header">
+    <div>
+      <h2>Solicitudes de cobro Numo-Shopify</h2>
+      <p class="ncr-subtitle">Ventas liquidadas por Shopify Payments, registradas directo desde Numo — independiente de Kore.</p>
+    </div>
+    <button type="button" class="btn-import" *ngIf="canWrite" (click)="openCreate()">Nueva solicitud</button>
+  </div>
+
+  <div class="ncr-stats" *ngIf="stats">
+    <div class="ncr-stat-card"><span class="ncr-stat-label">Buscando</span><span class="ncr-stat-value">{{ stats.buscando }}</span></div>
+    <div class="ncr-stat-card"><span class="ncr-stat-label">Candidatos</span><span class="ncr-stat-value">{{ stats.candidatos }}</span></div>
+    <div class="ncr-stat-card"><span class="ncr-stat-label">Conciliadas</span><span class="ncr-stat-value">{{ stats.conciliada }}</span></div>
+    <div class="ncr-stat-card"><span class="ncr-stat-label">Canceladas</span><span class="ncr-stat-value">{{ stats.cancelada }}</span></div>
+  </div>
+
+  <div *ngIf="actionError" class="form-error">{{ actionError }}</div>
+
+  <div *ngIf="loading" class="ncr-loading">Cargando solicitudes…</div>
+  <div *ngIf="loadError" class="form-error">
+    {{ loadError }}
+    <button type="button" class="btn-ghost ncr-retry-btn" (click)="reload()">Reintentar</button>
+  </div>
+
+  <app-numo-collection-request-list
+    *ngIf="!loading && !loadError"
+    [solicitudes]="solicitudes"
+    [canConfirm]="canConfirm"
+    [canWrite]="canWrite"
+    [currentUserId]="currentUserId"
+    [busyIds]="busyIds"
+    (buscarAhora)="buscarAhora($event)"
+    (cancelar)="cancelar($event)"
+    (toggleRevisionManual)="toggleRevisionManual($event)"
+    (confirmar)="confirmar($event)"
+    (agregarCxc)="openAddCxc($event)">
+  </app-numo-collection-request-list>
+
+</div>
+
+<app-numo-collection-request-create-dialog
+  *ngIf="showCreateDialog"
+  (created)="onCreated($event)"
+  (closed)="closeCreate()">
+</app-numo-collection-request-create-dialog>
+
+<app-numo-collection-request-add-cxc-dialog
+  *ngIf="showAddCxcDialog && addCxcTarget"
+  [solicitud]="addCxcTarget"
+  (agregadas)="onCxcsAgregadas($event)"
+  (closed)="closeAddCxc()">
+</app-numo-collection-request-add-cxc-dialog>

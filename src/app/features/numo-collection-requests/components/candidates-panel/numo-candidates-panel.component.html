@@ -1,0 +1,27 @@
+<div class="ncp-wrap" *ngIf="candidatos.length; else sinCandidatos">
+  <div class="ncp-row" *ngFor="let c of candidatos">
+    <div class="ncp-main">
+      <span class="ncp-fecha">{{ c.fecha | date:'dd/MM/yyyy' }}</span>
+      <span class="ncp-banco">{{ c.banco || '—' }}</span>
+      <span class="ncp-concepto" [title]="c.concepto || ''">{{ c.concepto || '—' }}</span>
+      <span class="ncp-deposito">{{ c.deposito | number:'1.2-2' }}</span>
+      <span class="ncp-diferencia" [class.ncp-diferencia-neg]="(c.diferencia ?? 0) < 0">
+        {{ c.diferencia | number:'1.2-2' }}
+      </span>
+      <span class="ncp-badge ncp-badge-shopify" *ngIf="c.conceptoShopify">Shopify</span>
+      <span class="ncp-badge ncp-badge-compartido" *ngIf="c.compartido"
+            title="Este movimiento también es candidato de otra solicitud abierta">
+        Compartido
+      </span>
+    </div>
+    <button type="button" class="btn-import ncp-confirm-btn" [disabled]="busy || !canConfirm"
+            [title]="canConfirm ? '' : 'Requiere permiso de confirmación'"
+            (click)="onConfirmar(c.movementId)">
+      Confirmar
+    </button>
+    <span class="ncp-confirm-hint" *ngIf="!canConfirm">Requiere permiso de confirmación</span>
+  </div>
+</div>
+<ng-template #sinCandidatos>
+  <div class="ncp-empty">Todavía no hay candidatos para esta solicitud (esperado: {{ montoEsperado | number:'1.2-2' }}).</div>
+</ng-template>
