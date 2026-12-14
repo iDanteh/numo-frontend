@@ -11,6 +11,17 @@ import { ApiService } from './api.service';
 
 // ── Interfaces — mismo shape EXACTO que NumoCollectionRequest.model.js ──────────────────
 
+/** Mismo enum que numo-collection-request.service.js (backend) líneas 46-116. Default
+ *  'tarjeta_nacional' cuando se omite. feeManualPct solo aplica/es obligatoria cuando
+ *  formaPago === 'msi' — el backend la exige como FRACCIÓN (0 < x < 1), no porcentaje. */
+export type NumoFormaPago =
+  | 'tarjeta_nacional'
+  | 'tarjeta_internacional'
+  | 'amex'
+  | 'usdc'
+  | 'oxxo'
+  | 'msi';
+
 export interface NumoCxc {
   erpId:         string;
   serie:         string | null;
@@ -20,6 +31,8 @@ export interface NumoCxc {
   saldo:         number | null;
   montoVenta:    number;
   pedidoShopify: string | null;
+  formaPago?:    NumoFormaPago;
+  feeManualPct?: number | null;
 }
 
 /** Input para create() — subset editable por el usuario antes de mandar al backend
@@ -33,6 +46,8 @@ export interface NumoCxcInput {
   saldo?:        number | null;
   montoVenta?:   number | null;
   pedidoShopify?: string | null;
+  formaPago?:    NumoFormaPago;
+  feeManualPct?: number | null;
 }
 
 export interface NumoCollectionRequestCandidato {

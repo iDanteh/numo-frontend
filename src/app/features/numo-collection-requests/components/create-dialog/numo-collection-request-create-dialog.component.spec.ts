@@ -99,9 +99,9 @@ describe('NumoCollectionRequestCreateDialogComponent', () => {
       expect(svc.create).not.toHaveBeenCalled();
     });
 
-    it('con CxC + foto: llama al servicio con el payload correcto (sin la _key local)', () => {
+    it('con CxC + foto: llama al servicio con el payload correcto (sin la _key local, formaPago default)', () => {
       const foto = new File(['x'], 'foto.png', { type: 'image/png' });
-      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'tarjeta_nacional', feeManualPctUi: null }];
       comp.comprobante = foto;
       comp.fechaVenta = '2026-12-01';
       svc.create.and.returnValue(of({} as any));
@@ -109,7 +109,7 @@ describe('NumoCollectionRequestCreateDialogComponent', () => {
       comp.submit();
 
       expect(svc.create).toHaveBeenCalledWith(
-        [{ erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }],
+        [{ erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'tarjeta_nacional', feeManualPct: null }],
         '2026-12-01',
         foto,
       );
@@ -198,6 +198,96 @@ describe('NumoCollectionRequestCreateDialogComponent', () => {
 
     it('fechaVenta por default usa hoyLocalYyyyMmDd(), no toISOString() directo', () => {
       expect(comp.fechaVenta).toBe(NumoCollectionRequestCreateDialogComponent.hoyLocalYyyyMmDd());
+    });
+  });
+
+  // Forma de pago / % de comisión msi — contrato del backend (ver
+  // numo-collection-request.service.js:46-116): formaPago default 'tarjeta_nacional',
+  // feeManualPct solo relevante/obligatoria para 'msi' y SIEMPRE como fracción (0-1),
+  // nunca como el % que captura el usuario (0-100).
+  describe('formaPago / feeManualPct (msi)', () => {
+    it('una fila nueva agregada por buscarCxc() queda en tarjeta_nacional por default', () => {
+      bankService.resolverCuentaPorSerieFolio.and.returnValue(of(fakeCxc()));
+
+      comp.cxcSearchInput = 'M0-123';
+      comp.buscarCxc();
+
+      expect(comp.cxcs[0].formaPago).toBe('tarjeta_nacional');
+      expect(comp.cxcs[0].feeManualPctUi).toBeNull();
+    });
+
+    it('submit(): bloquea si una fila está en msi y falta el % de comisión', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: null }];
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+
+      comp.submit();
+
+      expect(comp.createError).toContain('% de comisión');
+      expect(svc.create).not.toHaveBeenCalled();
+    });
+
+    it('submit(): bloquea si el % de comisión msi está fuera del rango real de la tarifa (5%-12.5%)', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: 100 }];
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+
+      comp.submit();
+
+      expect(comp.createError).toContain('% de comisión');
+      expect(svc.create).not.toHaveBeenCalled();
+    });
+
+    it('submit(): bloquea un % por debajo del mínimo real (3%, < 5%)', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: 3 }];
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+
+      comp.submit();
+
+      expect(comp.createError).toContain('% de comisión');
+      expect(svc.create).not.toHaveBeenCalled();
+    });
+
+    it('submit(): acepta los extremos del rango real (5% y 12.5%)', () => {
+      const foto = new File(['x'], 'foto.png', { type: 'image/png' });
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: 5 }];
+      comp.comprobante = foto;
+      comp.fechaVenta = '2026-12-01';
+      svc.create.and.returnValue(of({} as any));
+
+      comp.submit();
+
+      expect(svc.create).toHaveBeenCalled();
+    });
+
+    it('submit(): fila msi con % válido convierte porcentaje->fracción en el payload (8.5 -> 0.085)', () => {
+      const foto = new File(['x'], 'foto.png', { type: 'image/png' });
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: 8.5 }];
+      comp.comprobante = foto;
+      comp.fechaVenta = '2026-12-01';
+      svc.create.and.returnValue(of({} as any));
+
+      comp.submit();
+
+      expect(svc.create).toHaveBeenCalledWith(
+        [{ erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'msi', feeManualPct: 0.085 }],
+        '2026-12-01',
+        foto,
+      );
+    });
+
+    it('submit(): filas que NO son msi nunca mandan feeManualPct distinto de null', () => {
+      const foto = new File(['x'], 'foto.png', { type: 'image/png' });
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'oxxo', feeManualPctUi: 50 }];
+      comp.comprobante = foto;
+      comp.fechaVenta = '2026-12-01';
+      svc.create.and.returnValue(of({} as any));
+
+      comp.submit();
+
+      expect(svc.create).toHaveBeenCalledWith(
+        [{ erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null, formaPago: 'oxxo', feeManualPct: null }],
+        '2026-12-01',
+        foto,
+      );
     });
   });
 });

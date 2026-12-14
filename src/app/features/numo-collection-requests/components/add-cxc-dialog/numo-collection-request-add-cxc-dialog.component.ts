@@ -2,7 +2,9 @@ import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankService } from '../../../../core/services/bank.service';
-import { NumoCollectionRequest, NumoCxcInput } from '../../../../core/services/numo-collection-request.service';
+import {
+  NumoCollectionRequest, NumoCxcInput, NumoFormaPago,
+} from '../../../../core/services/numo-collection-request.service';
 
 // numo-collection-request-add-cxc-dialog.component.ts — solicitud-cobro-numo-shopify.
 // Diálogo SEPARADO del create-dialog (Phase 7.3): agrega CxC a una solicitud YA EXISTENTE
@@ -17,6 +19,9 @@ import { NumoCollectionRequest, NumoCxcInput } from '../../../../core/services/n
 interface CxcRow extends NumoCxcInput {
   /** Clave local de *ngFor — ver mismo comentario en create-dialog.component.ts. */
   _key: string;
+  /** % de comisión TAL COMO LO CAPTURA EL USUARIO (ej. 8.5, no 0.085) — ver mismo
+   *  comentario en create-dialog.component.ts. */
+  feeManualPctUi?: number | null;
 }
 
 @Component({
@@ -40,6 +45,23 @@ export class NumoCollectionRequestAddCxcDialogComponent implements OnDestroy {
   searchError: string | null = null;
 
   cxcs: CxcRow[] = [];
+
+  /** Error de validación al confirmar (ej. % de comisión msi faltante/inválido) — mismo
+   *  patrón/estilo que createError en create-dialog.component.ts (este diálogo no tenía
+   *  antes ningún error a nivel "confirmar", al no haber ninguna validación previa más
+   *  allá de "al menos 1 CxC"). */
+  confirmarError: string | null = null;
+
+  /** Opciones del <select> "Forma de pago" — ver mismo comentario/orden en
+   *  create-dialog.component.ts (duplicado a propósito, mismo criterio que parseSerieFolio). */
+  readonly formasPago: { value: NumoFormaPago; label: string }[] = [
+    { value: 'tarjeta_nacional', label: 'Tarjeta nacional' },
+    { value: 'tarjeta_internacional', label: 'Tarjeta internacional' },
+    { value: 'amex', label: 'American Express' },
+    { value: 'usdc', label: 'USDC' },
+    { value: 'oxxo', label: 'OXXO' },
+    { value: 'msi', label: 'Meses sin intereses' },
+  ];
 
   private destroy$ = new Subject<void>();
 
@@ -94,6 +116,8 @@ export class NumoCollectionRequestAddCxcDialogComponent implements OnDestroy {
             saldo: cxc.saldoActual,
             montoVenta: cxc.saldoActual,
             pedidoShopify: null,
+            formaPago: 'tarjeta_nacional',
+            feeManualPctUi: null,
           }];
           this.cxcSearchInput = '';
         },
@@ -108,9 +132,31 @@ export class NumoCollectionRequestAddCxcDialogComponent implements OnDestroy {
     this.cxcs = this.cxcs.filter(c => c.erpId !== erpId);
   }
 
+  /** Mismo chequeo/mensaje que create-dialog.component.ts#validarFeeManualMsi. */
+  private validarFeeManualMsi(): string | null {
+    for (const c of this.cxcs) {
+      if (c.formaPago === 'msi') {
+        const pct = c.feeManualPctUi;
+        if (pct === null || pct === undefined || isNaN(pct) || pct < 5 || pct > 12.5) {
+          return `Indica el % de comisión (entre 5% y 12.5%) para la CxC ${c.serie}-${c.folioExterno} (Meses sin intereses).`;
+        }
+      }
+    }
+    return null;
+  }
+
   confirmar(): void {
     if (this.cxcs.length === 0) return;
-    const payload: NumoCxcInput[] = this.cxcs.map(({ _key, ...rest }) => rest);
+    const msiError = this.validarFeeManualMsi();
+    if (msiError) {
+      this.confirmarError = msiError;
+      return;
+    }
+    this.confirmarError = null;
+    const payload: NumoCxcInput[] = this.cxcs.map(({ _key, feeManualPctUi, ...rest }) => ({
+      ...rest,
+      feeManualPct: rest.formaPago === 'msi' ? (feeManualPctUi as number) / 100 : null,
+    }));
     this.agregadas.emit(payload);
   }
 

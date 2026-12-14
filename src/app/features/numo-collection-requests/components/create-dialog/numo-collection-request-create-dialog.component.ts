@@ -3,7 +3,7 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankService } from '../../../../core/services/bank.service';
 import {
-  NumoCollectionRequestService, NumoCollectionRequest, NumoCxcInput,
+  NumoCollectionRequestService, NumoCollectionRequest, NumoCxcInput, NumoFormaPago,
 } from '../../../../core/services/numo-collection-request.service';
 
 // numo-collection-request-create-dialog.component.ts — solicitud-cobro-numo-shopify (PR3,
@@ -19,6 +19,11 @@ interface CxcRow extends NumoCxcInput {
   /** Clave local de *ngFor — `erpId` ya es único entre filas (se rechaza duplicado al
    *  agregar), pero una clave explícita evita releer el array entero en cada edición. */
   _key: string;
+  /** % de comisión TAL COMO LO CAPTURA EL USUARIO (ej. 8.5, no 0.085) — solo relevante
+   *  cuando formaPago === 'msi'. Se convierte a fracción (/100) al armar el payload en
+   *  submit(); nunca se guarda la fracción en la fila misma (confundiría al usuario con
+   *  "0.085" en el input). */
+  feeManualPctUi?: number | null;
 }
 
 @Component({
@@ -36,6 +41,19 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
   searchError: string | null = null;
 
   cxcs: CxcRow[] = [];
+
+  /** Opciones del <select> "Forma de pago" — mismo enum/orden que el backend
+   *  (numo-collection-request.service.js:46-116). Duplicado en add-cxc-dialog.component.ts
+   *  (mismo criterio de duplicación ya usado ahí para parseSerieFolio, en vez de extraer
+   *  una base compartida para 2 diálogos). */
+  readonly formasPago: { value: NumoFormaPago; label: string }[] = [
+    { value: 'tarjeta_nacional', label: 'Tarjeta nacional' },
+    { value: 'tarjeta_internacional', label: 'Tarjeta internacional' },
+    { value: 'amex', label: 'American Express' },
+    { value: 'usdc', label: 'USDC' },
+    { value: 'oxxo', label: 'OXXO' },
+    { value: 'msi', label: 'Meses sin intereses' },
+  ];
 
   // yyyy-mm-dd — default hoy, editable (<input type="date">).
   // R3-003: toISOString() da la fecha de calendario en UTC, no la local — en CDMX
@@ -106,6 +124,8 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
             saldo: cxc.saldoActual,
             montoVenta: cxc.saldoActual,
             pedidoShopify: null,
+            formaPago: 'tarjeta_nacional',
+            feeManualPctUi: null,
           }];
           this.cxcSearchInput = '';
         },
@@ -118,6 +138,22 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
 
   removeCxc(erpId: string): void {
     this.cxcs = this.cxcs.filter(c => c.erpId !== erpId);
+  }
+
+  /** Valida el % de comisión (msi) ANTES de dividir entre 100 — el backend exige la
+   *  fracción 5%-12.5% (rango real de la tarifa MSI de Shopify), acá se valida en
+   *  términos de % porque así la captura el usuario. Devuelve el mensaje de error o
+   *  null si todas las filas msi están completas y dentro de rango. */
+  private validarFeeManualMsi(): string | null {
+    for (const c of this.cxcs) {
+      if (c.formaPago === 'msi') {
+        const pct = c.feeManualPctUi;
+        if (pct === null || pct === undefined || isNaN(pct) || pct < 5 || pct > 12.5) {
+          return `Indica el % de comisión (entre 5% y 12.5%) para la CxC ${c.serie}-${c.folioExterno} (Meses sin intereses).`;
+        }
+      }
+    }
+    return null;
   }
 
   onFileSelected(event: Event): void {
@@ -139,10 +175,18 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
       this.createError = 'Indica la fecha de la venta.';
       return;
     }
+    const msiError = this.validarFeeManualMsi();
+    if (msiError) {
+      this.createError = msiError;
+      return;
+    }
 
     this.creating = true;
     this.createError = null;
-    const payload: NumoCxcInput[] = this.cxcs.map(({ _key, ...rest }) => rest);
+    const payload: NumoCxcInput[] = this.cxcs.map(({ _key, feeManualPctUi, ...rest }) => ({
+      ...rest,
+      feeManualPct: rest.formaPago === 'msi' ? (feeManualPctUi as number) / 100 : null,
+    }));
 
     this.svc.create(payload, this.fechaVenta, this.comprobante)
       .pipe(takeUntil(this.destroy$))
