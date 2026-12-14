@@ -24,6 +24,8 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   cargandoSug = false;
   resumen: ResumenSugerencias | null = null;
   soloConVenta = false;
+  /** 2026-12-14 (pedido del usuario): ver solo los "Otros ingresos · sin rastreabilidad". */
+  soloOtrosIngresos = false;
   /** Filtro por clase (con variación, efectivo, plataformas, otros, de cliente) */
   clase: ClaseDeposito | '' = '';
   readonly clases: { clave: ClaseDeposito; etiqueta: string }[] = [
@@ -371,7 +373,16 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   get depositosVisibles(): DepositoSugerido[] {
     return this.depositos.filter(d =>
       (!this.soloConVenta || this.tieneVenta(d)) && (!this.origen || d.bancoOrigen === this.origen)
+      && (!this.soloOtrosIngresos || this.esOtrosIngresos(d))
       && (!this.clase || d.clase === this.clase));
+  }
+
+  esOtrosIngresos(d: DepositoSugerido): boolean {
+    return d.claseDetalle === 'Sin rastreabilidad';
+  }
+
+  get otrosIngresos(): number {
+    return this.depositos.filter(d => this.esOtrosIngresos(d)).length;
   }
 
   /**
