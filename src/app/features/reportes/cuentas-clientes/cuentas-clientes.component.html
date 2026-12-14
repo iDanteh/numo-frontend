@@ -87,7 +87,7 @@
               <td class="text-xs num font-semibold">{{ d.deposito | currency:'MXN':'symbol-narrow' }}
                 <ng-container *ngIf="d.yaLigado as y">
                   <div *ngIf="y.variacion"><span class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span></div>
-                  <div *ngIf="!y.variacion" class="cc-ligado">ligado {{ y.aplicado | currency:'MXN':'symbol-narrow' }}<br>resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</div>
+                  <div *ngIf="!y.variacion" class="cc-ligado">ligado {{ y.aplicado | currency:'MXN':'symbol-narrow' }}<br>sobrante {{ y.resta | currency:'MXN':'symbol-narrow' }}</div>
                 </ng-container></td>
               <td class="text-xs">
                 <ng-container *ngIf="d.huella as hu; else sinHuella"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></ng-container>
@@ -275,7 +275,8 @@
       <div *ngIf="d.yaLigado as y" class="cc-datos-ligado"><span class="text-muted">Ya ligado en Bancos</span>
         <b>{{ y.aplicado | currency:'MXN':'symbol-narrow' }} en {{ y.facturas.length }} factura{{ y.facturas.length === 1 ? '' : 's' }}</b>
         <span *ngIf="y.variacion" class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
-        <span *ngIf="!y.variacion && y.resta > 0.05">resta por aplicar <b>{{ y.resta | currency:'MXN':'symbol-narrow' }}</b></span></div>
+        <span *ngIf="!y.variacion && y.resta > 0.05">sobrante <b>{{ y.resta | currency:'MXN':'symbol-narrow' }}</b></span>
+        <span *ngIf="faltante(y) > 0.05" class="cc-mal">faltante <b>{{ faltante(y) | currency:'MXN':'symbol-narrow' }}</b></span></div>
       <div><span class="text-muted">Quién pagó</span>
         <b *ngIf="d.huella as hu; else qpNo"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></b>
         <ng-template #qpNo><b class="text-muted">No viene en el concepto</b></ng-template>
@@ -309,7 +310,9 @@
             <td class="num">{{ y.aplicado | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num" colspan="6">
               <span *ngIf="y.variacion" class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
-              <span *ngIf="!y.variacion && y.resta > 0.05">resta {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
+              <span *ngIf="!y.variacion && y.resta > 0.05">sobrante {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
+              <span *ngIf="faltante(y) > 0.05" class="cc-mal" title="Saldo que el cliente aún debe en Kore de estas remisiones">
+                <ng-container *ngIf="y.resta > 0.05"> · </ng-container>faltante {{ faltante(y) | currency:'MXN':'symbol-narrow' }}</span>
             </td>
           </tr>
         </tbody>
@@ -369,7 +372,7 @@
     <ng-container *ngIf="d.candidatos.length">
     <!-- Venta sugerida -->
     <div class="cc-sec">Venta sugerida
-      <span *ngIf="d.yaLigado" class="cc-sec-nota">(sobre lo que resta: {{ monto(d) | currency:'MXN':'symbol-narrow' }})</span>
+      <span *ngIf="d.yaLigado" class="cc-sec-nota">(sobre el sobrante: {{ monto(d) | currency:'MXN':'symbol-narrow' }})</span>
       <span *ngIf="recalculandoVenta" class="cc-sec-nota">⏳ actualizando con Kore…</span>
       <span *ngIf="errorVenta" class="cc-sec-nota cc-mal">⚠ Kore no respondió
         <button type="button" class="btn btn-secondary btn-sm" (click)="recalcularVenta(d)">↻ Reintentar</button></span>
