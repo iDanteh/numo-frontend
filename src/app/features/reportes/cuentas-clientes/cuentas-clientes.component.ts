@@ -358,6 +358,12 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
    * columna (cuadra exacto, aproximadas o con variación); fuera las de "Ninguna cuadra",
    * sin cliente o por calcular.
    */
+  /** Posible anticipo (2026-12-14): el cliente probable no tiene cuentas pendientes por pagar en Kore. */
+  esAnticipo(d: DepositoSugerido): boolean {
+    const v = d.ventaSugerida;
+    return !!(d.candidatos.length && !d.yaLigado?.variacion && v && !v.tipo && !v.aproximadas?.length && v.sinPendientes);
+  }
+
   tieneVenta(d: DepositoSugerido): boolean {
     if (d.yaLigado?.variacion) return true;
     const v = d.candidatos.length || d.clase === 'plataforma' ? d.ventaSugerida : null;
