@@ -146,8 +146,9 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   }
 
   /** De dónde salió el cliente probable (rastro de la cuenta, folio del concepto o catálogo). */
-  origenCandidato(c: { deFolio?: string; deCatalogo?: boolean; deReferencia?: boolean; depositos: number }): string {
+  origenCandidato(c: { deFolio?: string; deCatalogo?: boolean; deReferencia?: boolean; deLigado?: string; depositos: number }): string {
     if (c.deFolio) return `folio ${c.deFolio} en el concepto`;
+    if (c.deLigado) return `${c.deLigado} ya ligada a este depósito`;
     if (c.deReferencia) return `${c.depositos} pago${c.depositos === 1 ? '' : 's'} con la misma referencia SPEI (rastro débil)`;
     if (c.deCatalogo) return 'nombre del emisor en el catálogo de clientes';
     return `${c.depositos} pago${c.depositos === 1 ? '' : 's'} desde esa cuenta`;
