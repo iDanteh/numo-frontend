@@ -312,6 +312,13 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** La cuenta ya tiene depósitos ligados, pero ninguno a una factura con cliente (globales de Público en general). */
+  ligadosSinCliente(d: DepositoSugerido): boolean {
+    if (!d.huella) return false;
+    const h = this.historiales[this.claveHuella(d.huella.tipo, d.huella.valor)];
+    return typeof h === 'object' && h.ligados > 0;
+  }
+
   /** Clave de la huella (igual que en el backend) a partir del tipo y valor. */
   claveHuella(tipo: TipoHuella, valor: string): string {
     return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : tipo === 'referencia' ? `SPEI:${valor}` : `EMISOR:${valor}`;
