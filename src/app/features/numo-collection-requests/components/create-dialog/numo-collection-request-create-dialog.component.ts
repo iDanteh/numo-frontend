@@ -1,0 +1,165 @@
+import { Component, EventEmitter, OnDestroy, Output } from '@angular/core';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+import { BankService } from '../../../../core/services/bank.service';
+import {
+  NumoCollectionRequestService, NumoCollectionRequest, NumoCxcInput,
+} from '../../../../core/services/numo-collection-request.service';
+
+// numo-collection-request-create-dialog.component.ts — solicitud-cobro-numo-shopify (PR3,
+// Phase 7.3). El buscador de CxC es UN SOLO input de Serie-Folio DE LA VENTA (design.md
+// "Open Questions", resolución corregida 2026-12-11): llama DIRECTO a
+// GET /erp/cuenta-por-serie-folio (bankService.resolverCuentaPorSerieFolio) — NUNCA pasa por
+// GET /banks/cfdis/buscar (esa es la serie del CFDI, una numeración DISTINTA a la de la
+// venta — ver erp-sync.service.js:683-684 en el backend). Mismo formato de entrada
+// "SERIE-FOLIO" y mismo split que erp-modal.component.ts#parseErpSearch, reusado acá sin
+// importar ese componente (evita arrastrar el resto del modal ERP, que SÍ usa el flujo de
+// 2 pasos para otro propósito).
+interface CxcRow extends NumoCxcInput {
+  /** Clave local de *ngFor — `erpId` ya es único entre filas (se rechaza duplicado al
+   *  agregar), pero una clave explícita evita releer el array entero en cada edición. */
+  _key: string;
+}
+
+@Component({
+  standalone: false,
+  selector: 'app-numo-collection-request-create-dialog',
+  templateUrl: './numo-collection-request-create-dialog.component.html',
+  styleUrls: ['./numo-collection-request-create-dialog.component.css'],
+})
+export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
+  @Output() created = new EventEmitter<NumoCollectionRequest>();
+  @Output() closed = new EventEmitter<void>();
+
+  cxcSearchInput = '';
+  searching = false;
+  searchError: string | null = null;
+
+  cxcs: CxcRow[] = [];
+
+  // yyyy-mm-dd — default hoy, editable (<input type="date">).
+  // R3-003: toISOString() da la fecha de calendario en UTC, no la local — en CDMX
+  // (UTC-6) después de las 18:00 hora local eso adelanta el default al día siguiente. No
+  // existe un helper compartido de "fecha local" exportado en este proyecto (el único
+  // candidato, date-range-popover.component.ts#isoDate, es privado a ese componente), así
+  // que se arma el string a mano con los getters locales de Date.
+  fechaVenta: string = NumoCollectionRequestCreateDialogComponent.hoyLocalYyyyMmDd();
+
+  static hoyLocalYyyyMmDd(d: Date = new Date()): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  comprobante: File | null = null;
+
+  creating = false;
+  createError: string | null = null;
+
+  private destroy$ = new Subject<void>();
+
+  constructor(
+    private bankService: BankService,
+    private svc: NumoCollectionRequestService,
+  ) {}
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  /** Mismo split que erp-modal.component.ts#parseErpSearch: "M0-260802013" -> serie "M0",
+   *  folio "260802013". Sin guion, se interpreta como folio solo (falla igual que el modal
+   *  ERP: el ERP exige ambos juntos). */
+  private parseSerieFolio(input: string): { serie: string; folio: string } {
+    const s = input.trim();
+    const idx = s.indexOf('-');
+    if (idx === -1) return { serie: '', folio: s };
+    return { serie: s.slice(0, idx), folio: s.slice(idx + 1) };
+  }
+
+  buscarCxc(): void {
+    const { serie, folio } = this.parseSerieFolio(this.cxcSearchInput);
+    if (!serie || !folio) {
+      this.searchError = 'Usa el formato SERIE-FOLIO (ej. M0-260802013).';
+      return;
+    }
+    this.searching = true;
+    this.searchError = null;
+    this.bankService.resolverCuentaPorSerieFolio(serie, folio)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (cxc) => {
+          this.searching = false;
+          if (this.cxcs.some(c => c.erpId === cxc.id)) {
+            this.searchError = 'Esta CxC ya fue agregada a la solicitud.';
+            return;
+          }
+          this.cxcs = [...this.cxcs, {
+            _key: cxc.id,
+            erpId: cxc.id,
+            serie: cxc.serieExterna,
+            folioExterno: cxc.folioExterno,
+            cliente: cxc.nombrePersona ?? null,
+            total: cxc.total,
+            saldo: cxc.saldoActual,
+            montoVenta: cxc.saldoActual,
+            pedidoShopify: null,
+          }];
+          this.cxcSearchInput = '';
+        },
+        error: (err) => {
+          this.searching = false;
+          this.searchError = err?.error?.error || 'No se pudo encontrar esta CxC en el ERP.';
+        },
+      });
+  }
+
+  removeCxc(erpId: string): void {
+    this.cxcs = this.cxcs.filter(c => c.erpId !== erpId);
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.comprobante = input.files?.[0] ?? null;
+  }
+
+  submit(): void {
+    if (this.creating) return;
+    if (this.cxcs.length === 0) {
+      this.createError = 'Agrega al menos una CxC antes de crear la solicitud.';
+      return;
+    }
+    if (!this.comprobante) {
+      this.createError = 'Se requiere el comprobante de la venta.';
+      return;
+    }
+    if (!this.fechaVenta) {
+      this.createError = 'Indica la fecha de la venta.';
+      return;
+    }
+
+    this.creating = true;
+    this.createError = null;
+    const payload: NumoCxcInput[] = this.cxcs.map(({ _key, ...rest }) => rest);
+
+    this.svc.create(payload, this.fechaVenta, this.comprobante)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (req) => {
+          this.creating = false;
+          this.created.emit(req);
+        },
+        error: (err) => {
+          this.creating = false;
+          this.createError = err?.error?.error || 'No se pudo crear la solicitud.';
+        },
+      });
+  }
+
+  cerrar(): void {
+    if (this.creating) return;
+    this.closed.emit();
+  }
+}

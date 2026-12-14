@@ -1,0 +1,11 @@
+.ncd-search-row { display: flex; gap: .5rem; }
+.ncd-search-row .form-input { flex: 1; }
+.ncd-cxc-list { display: flex; flex-direction: column; gap: .5rem; margin: .75rem 0; }
+.ncd-cxc-row {
+  display: flex; align-items: flex-start; gap: .75rem; padding: .6rem .75rem;
+  border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa;
+}
+.ncd-cxc-info { display: flex; flex-direction: column; gap: .15rem; font-size: .82rem; min-width: 140px; }
+.ncd-cxc-fields { display: flex; flex-direction: column; gap: .25rem; flex: 1; }
+.form-label-sm { font-size: .74rem; color: #6b7280; }
+.ncd-file-name { margin-top: .35rem; font-size: .82rem; color: #4b5563; }

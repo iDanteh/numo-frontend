@@ -30,6 +30,12 @@ export class SidebarComponent {
       items: [
         { label: 'Bancos',               icon: 'landmark',          route: '/banks',               permissions: ['banks:read'] },
         { label: 'Solicitudes de Cobro', icon: 'camera',            route: '/collection-requests', permissions: ['collections:read'] },
+        {
+          label: 'Cobros Numo-Shopify', icon: 'shopping-cart', route: '/numo-collection-requests',
+          // solicitud-cobro-numo-shopify (PR3): OR entre ambos permisos del feature — ver
+          // app-routing.module.ts y spec.md "Permissions".
+          permissions: ['collections:shopify:write', 'collections:shopify:confirm'],
+        },
       ],
     },
     {

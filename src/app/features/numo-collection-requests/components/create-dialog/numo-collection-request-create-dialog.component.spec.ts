@@ -1,0 +1,203 @@
+import { of, throwError } from 'rxjs';
+
+import { NumoCollectionRequestCreateDialogComponent } from './numo-collection-request-create-dialog.component';
+import { BankService } from '../../../../core/services/bank.service';
+import { NumoCollectionRequestService } from '../../../../core/services/numo-collection-request.service';
+import { ErpCxC } from '../../../../core/models/bank.model';
+
+// numo-collection-request-create-dialog.component.spec.ts — solicitud-cobro-numo-shopify
+// (PR3, Phase 8.2). Mismo criterio de instanciación directa (sin TestBed) que
+// collection-request.component.spec.ts — este diálogo no tiene hijos propios, así que ni
+// siquiera hace falta el smoke test de renderizado de ese archivo.
+
+function fakeCxc(overrides: Partial<ErpCxC> = {}): ErpCxC {
+  return {
+    id: 'erp-1', serie: 'M0', folio: '123', serieExterna: 'M0', folioExterno: '123',
+    tipoPago: null, subtotal: 862, impuesto: 138, total: 1000, saldoActual: 1000,
+    fechaVencimiento: null, folioFiscal: null, nombrePersona: 'Cliente Uno',
+    nombreTipoMovimiento: null, personaId: null, esAnticipo: false, origen: 'kore',
+    ...overrides,
+  };
+}
+
+describe('NumoCollectionRequestCreateDialogComponent', () => {
+  let bankService: jasmine.SpyObj<BankService>;
+  let svc: jasmine.SpyObj<NumoCollectionRequestService>;
+  let comp: NumoCollectionRequestCreateDialogComponent;
+
+  beforeEach(() => {
+    bankService = jasmine.createSpyObj<BankService>('BankService', ['resolverCuentaPorSerieFolio']);
+    svc = jasmine.createSpyObj<NumoCollectionRequestService>('NumoCollectionRequestService', ['create']);
+    comp = new NumoCollectionRequestCreateDialogComponent(bankService, svc);
+  });
+
+  describe('buscarCxc() — buscador Serie-Folio (un solo input, una sola llamada)', () => {
+    it('sin guion en el input: muestra error de formato y NO llama al backend', () => {
+      comp.cxcSearchInput = '123456';
+
+      comp.buscarCxc();
+
+      expect(comp.searchError).toContain('SERIE-FOLIO');
+      expect(bankService.resolverCuentaPorSerieFolio).not.toHaveBeenCalled();
+    });
+
+    it('con "SERIE-FOLIO": llama resolverCuentaPorSerieFolio(serie, folio) — nunca buscarCfdis', () => {
+      bankService.resolverCuentaPorSerieFolio.and.returnValue(of(fakeCxc()));
+
+      comp.cxcSearchInput = 'M0-123';
+      comp.buscarCxc();
+
+      expect(bankService.resolverCuentaPorSerieFolio).toHaveBeenCalledWith('M0', '123');
+      expect(comp.cxcs.length).toBe(1);
+      expect(comp.cxcs[0].erpId).toBe('erp-1');
+      expect(comp.cxcs[0].montoVenta).toBe(1000); // default = saldoActual
+      expect(comp.cxcSearchInput).toBe(''); // se limpia tras agregar
+    });
+
+    it('CxC ya agregada: rechaza el duplicado sin agregarla de nuevo', () => {
+      bankService.resolverCuentaPorSerieFolio.and.returnValue(of(fakeCxc()));
+      comp.cxcSearchInput = 'M0-123';
+      comp.buscarCxc();
+
+      comp.cxcSearchInput = 'M0-123';
+      comp.buscarCxc();
+
+      expect(comp.cxcs.length).toBe(1);
+      expect(comp.searchError).toContain('ya fue agregada');
+    });
+
+    it('error de backend: muestra el mensaje del error', () => {
+      bankService.resolverCuentaPorSerieFolio.and.returnValue(
+        throwError(() => ({ error: { error: 'No se pudo determinar el rango de fecha para este folio.' } })),
+      );
+
+      comp.cxcSearchInput = 'M0-999';
+      comp.buscarCxc();
+
+      expect(comp.searchError).toBe('No se pudo determinar el rango de fecha para este folio.');
+      expect(comp.cxcs.length).toBe(0);
+    });
+  });
+
+  describe('submit() — validación', () => {
+    it('sin ninguna CxC agregada: bloquea el submit', () => {
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+
+      comp.submit();
+
+      expect(comp.createError).toContain('CxC');
+      expect(svc.create).not.toHaveBeenCalled();
+    });
+
+    it('sin foto (comprobante): bloquea el submit aunque haya CxC agregadas', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.comprobante = null;
+
+      comp.submit();
+
+      expect(comp.createError).toContain('comprobante');
+      expect(svc.create).not.toHaveBeenCalled();
+    });
+
+    it('con CxC + foto: llama al servicio con el payload correcto (sin la _key local)', () => {
+      const foto = new File(['x'], 'foto.png', { type: 'image/png' });
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.comprobante = foto;
+      comp.fechaVenta = '2026-12-01';
+      svc.create.and.returnValue(of({} as any));
+
+      comp.submit();
+
+      expect(svc.create).toHaveBeenCalledWith(
+        [{ erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }],
+        '2026-12-01',
+        foto,
+      );
+    });
+
+    it('con éxito: emite created y apaga creating', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+      const creado = { _id: 'req-1' } as any;
+      svc.create.and.returnValue(of(creado));
+      const emitSpy = spyOn(comp.created, 'emit');
+
+      comp.submit();
+
+      expect(emitSpy).toHaveBeenCalledWith(creado);
+      expect(comp.creating).toBe(false);
+    });
+
+    // Caso explícito del tasks.md "error de CxC duplicada en solicitud abierta se muestra" —
+    // mismo mensaje EXACTO que _rechazarCxcsDuplicadas() en el service del backend.
+    it('error de CxC duplicada en solicitud abierta: se muestra el mensaje del backend', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+      svc.create.and.returnValue(throwError(() => ({
+        error: { error: 'La(s) CxC erp-1 ya pertenece(n) a otra solicitud abierta o conciliada.' },
+      })));
+
+      comp.submit();
+
+      expect(comp.createError).toBe('La(s) CxC erp-1 ya pertenece(n) a otra solicitud abierta o conciliada.');
+      expect(comp.creating).toBe(false);
+    });
+
+    it('no permite 2 submits en simultáneo', () => {
+      comp.creating = true;
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.comprobante = new File(['x'], 'foto.png', { type: 'image/png' });
+
+      comp.submit();
+
+      expect(svc.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('removeCxc() / cerrar()', () => {
+    it('removeCxc(): quita la CxC por erpId', () => {
+      comp.cxcs = [{ _key: 'erp-1', erpId: 'erp-1', serie: 'M0', folioExterno: '123', cliente: 'Cliente', total: 1000, saldo: 1000, montoVenta: 1000, pedidoShopify: null }];
+      comp.removeCxc('erp-1');
+      expect(comp.cxcs.length).toBe(0);
+    });
+
+    it('cerrar(): emite closed', () => {
+      const spy = spyOn(comp.closed, 'emit');
+      comp.cerrar();
+      expect(spy).toHaveBeenCalled();
+    });
+
+    it('cerrar(): no emite mientras creating=true (evita cerrar a media subida)', () => {
+      comp.creating = true;
+      const spy = spyOn(comp.closed, 'emit');
+      comp.cerrar();
+      expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  // R3-003: new Date().toISOString().slice(0, 10) da la fecha de calendario en UTC, no la
+  // local — en CDMX (UTC-6) después de las 18:00 hora local eso adelanta el default al día
+  // siguiente. hoyLocalYyyyMmDd() debe usar los getters LOCALES de Date (getFullYear/
+  // getMonth/getDate), no toISOString(). Se stubean los getters en vez de depender de la
+  // zona horaria real de la máquina que corre Karma — así el test es determinístico en
+  // cualquier CI, sin importar su TZ.
+  describe('fechaVenta — default de fecha LOCAL, no UTC (R3-003)', () => {
+    it('hoyLocalYyyyMmDd(): usa los getters locales, no toISOString() (que ya cruzó al día siguiente en UTC)', () => {
+      // 19:00 hora CDMX (UTC-6) del 15-dic-2026 = 01:00 UTC del 16-dic-2026.
+      const fechaFake = new Date('2026-12-16T01:00:00.000Z');
+      spyOn(fechaFake, 'getFullYear').and.returnValue(2026);
+      spyOn(fechaFake, 'getMonth').and.returnValue(11); // diciembre, 0-based
+      spyOn(fechaFake, 'getDate').and.returnValue(15);
+
+      const resultado = NumoCollectionRequestCreateDialogComponent.hoyLocalYyyyMmDd(fechaFake);
+
+      expect(resultado).toBe('2026-12-15');
+      // prueba negativa: el enfoque viejo (toISOString) daba el día SIGUIENTE en UTC.
+      expect(fechaFake.toISOString().slice(0, 10)).toBe('2026-12-16');
+    });
+
+    it('fechaVenta por default usa hoyLocalYyyyMmDd(), no toISOString() directo', () => {
+      expect(comp.fechaVenta).toBe(NumoCollectionRequestCreateDialogComponent.hoyLocalYyyyMmDd());
+    });
+  });
+});

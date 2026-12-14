@@ -1,0 +1,12 @@
+.ncr-empty { color: #6b7280; padding: 1.5rem 0; text-align: center; }
+.ncr-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.ncr-table th { text-align: left; padding: .5rem .6rem; border-bottom: 2px solid #e5e7eb; color: #6b7280; font-weight: 600; }
+.ncr-table td { padding: .5rem .6rem; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.ncr-status { text-transform: capitalize; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; font-size: .78rem; background: #eef2ff; color: #4338ca; }
+.ncr-status-conciliada { background: #ecfdf5; color: #047857; }
+.ncr-status-cancelada { background: #fef2f2; color: #b91c1c; }
+.ncr-flag-btn { font-size: .78rem; padding: .25rem .5rem; border-radius: 6px; border: 1px solid #e5e7eb; background: #fff; cursor: pointer; }
+.ncr-flag-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ncr-flag-on { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.ncr-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.ncr-candidates-row td { background: #fcfcfd; padding-top: 0; }
