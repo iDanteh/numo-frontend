@@ -197,6 +197,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     }
     this.errorVenta = false;
     this.recalculandoVenta = false;
+    this.verMenores = false;
     if (d.candidatos.length || d.yaLigado) this.recalcularVenta(d);
     this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
     if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
@@ -310,6 +311,13 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
       },
       error: err => { this.recalculando = false; this.toast.error(err?.error?.message || 'No se pudo recalcular'); },
     });
+  }
+
+  /** Ver los clientes "de pocos pagos" (otro tiene ≥ 80 %) en el detalle. */
+  verMenores = false;
+
+  menores(d: DepositoSugerido): number {
+    return d.candidatos.filter(c => c.menor).length;
   }
 
   /** La cuenta ya tiene depósitos ligados, pero ninguno a una factura con cliente (globales de Público en general). */
