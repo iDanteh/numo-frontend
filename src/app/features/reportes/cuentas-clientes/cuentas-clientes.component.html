@@ -371,6 +371,8 @@
     <div class="cc-sec">Venta sugerida
       <span *ngIf="d.yaLigado" class="cc-sec-nota">(sobre lo que resta: {{ monto(d) | currency:'MXN':'symbol-narrow' }})</span>
       <span *ngIf="recalculandoVenta" class="cc-sec-nota">⏳ actualizando con Kore…</span>
+      <span *ngIf="errorVenta" class="cc-sec-nota cc-mal">⚠ Kore no respondió
+        <button type="button" class="btn btn-secondary btn-sm" (click)="recalcularVenta(d)">↻ Reintentar</button></span>
       <span *ngIf="!recalculandoVenta && d.ventaSugerida?.calculadoEn" class="cc-sec-nota">al {{ d.ventaSugerida?.calculadoEn | date:'dd/MM HH:mm' }}</span>
     </div>
     <ng-container *ngIf="d.ventaSugerida as v; else ventaPend">
@@ -400,7 +402,7 @@
         <div class="cc-mal" *ngIf="v.advertencia">⚠ {{ v.advertencia }}</div>
       </div>
     </ng-container>
-    <ng-template #ventaPend><div class="text-xs text-muted">Aún no se calcula; revisa la lista de abajo.</div></ng-template>
+    <ng-template #ventaPend><div class="text-xs text-muted">{{ recalculandoVenta ? '⏳ Calculando con Kore…' : (errorVenta ? 'No se pudo calcular porque Kore no respondió; usa ↻ Reintentar o revisa la lista de abajo.' : 'Aún no se calcula; revisa la lista de abajo.') }}</div></ng-template>
 
     <!-- Clientes probables y sus facturas con saldo -->
     <div class="cc-sec">Clientes probables</div>
