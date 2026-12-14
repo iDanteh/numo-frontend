@@ -101,7 +101,7 @@
                 <ng-container *ngIf="d.candidatos.length; else sinCand">
                   {{ d.candidatos[0].nombre || rfcVisible(d.candidatos[0].rfc) }}
                   <span class="text-muted" *ngIf="d.candidatos.length > 1"> +{{ d.candidatos.length - 1 }} más</span>
-                  <div class="text-muted" [class.cc-origen]="d.candidatos[0].deFolio || d.candidatos[0].deCatalogo">{{ origenCandidato(d.candidatos[0]) }}</div>
+                  <div class="text-muted" [class.cc-origen]="d.candidatos[0].deFolio || d.candidatos[0].deCatalogo || d.candidatos[0].deLigado">{{ origenCandidato(d.candidatos[0]) }}</div>
                 </ng-container>
                 <ng-template #sinCand>
                   <ng-container [ngSwitch]="d.clase">
@@ -447,8 +447,8 @@
       <ng-container *ngFor="let c of d.candidatos">
       <button *ngIf="!c.menor || verMenores" class="cc-chip" [class.cc-chip--on]="clienteDetalle === c.nombre" (click)="elegirCliente(c.nombre)">
         {{ c.nombre || rfcVisible(c.rfc) }}
-        <span class="cc-chip-sub" *ngIf="!c.deFolio && !c.deCatalogo">{{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }}<ng-container *ngIf="d.candidatos.length > 1 && c.participacion != null"> · {{ c.participacion }} %</ng-container> · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
-        <span class="cc-chip-sub cc-origen" *ngIf="c.deFolio || c.deCatalogo">por {{ origenCandidato(c) }}</span>
+        <span class="cc-chip-sub" *ngIf="!c.deFolio && !c.deCatalogo && !c.deLigado">{{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }}<ng-container *ngIf="d.candidatos.length > 1 && c.participacion != null"> · {{ c.participacion }} %</ng-container> · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
+        <span class="cc-chip-sub cc-origen" *ngIf="c.deFolio || c.deCatalogo || c.deLigado">por {{ origenCandidato(c) }}</span>
       </button>
       </ng-container>
       <button *ngIf="!verMenores && menores(d) as n" class="cc-link" (click)="verMenores = true" title="Clientes con pocos pagos desde esta cuenta (otro tiene el 80 % o más)">+{{ n }} más (pocos pagos)</button>
