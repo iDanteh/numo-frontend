@@ -75,6 +75,14 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
   creating = false;
   createError: string | null = null;
 
+  /** Se abre tras pasar todas las validaciones de submit() — el usuario revisa el resumen
+   *  antes de que se dispare la llamada real al backend (financiero: mejor un paso extra
+   *  que una solicitud creada por error). */
+  showConfirmCrear = false;
+  /** Se abre al cerrar el diálogo (✕ / backdrop / Cancelar) si ya hay datos capturados
+   *  (ver hayDatosSinGuardar) — evita perder una CxC agregada por un click accidental. */
+  showConfirmDescartar = false;
+
   private destroy$ = new Subject<void>();
 
   constructor(
@@ -161,6 +169,19 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
     this.comprobante = input.files?.[0] ?? null;
   }
 
+  /** Suma de montoVenta de todas las CxC — solo para el resumen de showConfirmCrear,
+   *  nunca se manda al backend (el backend recalcula montoEsperado/fee por su cuenta). */
+  get totalMontoVenta(): number {
+    return this.cxcs.reduce((acc, c) => acc + (Number(c.montoVenta) || 0), 0);
+  }
+
+  /** Hay algo que se perdería si se cierra el diálogo ahora mismo. */
+  get hayDatosSinGuardar(): boolean {
+    return this.cxcs.length > 0 || !!this.comprobante;
+  }
+
+  /** Valida y, si todo está en orden, abre el resumen de confirmación — la llamada real al
+   *  backend vive en confirmarCrear(), nunca acá. */
   submit(): void {
     if (this.creating) return;
     if (this.cxcs.length === 0) {
@@ -181,6 +202,17 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
       return;
     }
 
+    this.createError = null;
+    this.showConfirmCrear = true;
+  }
+
+  cancelarConfirmarCrear(): void {
+    this.showConfirmCrear = false;
+  }
+
+  confirmarCrear(): void {
+    if (this.creating || !this.comprobante) return;
+    this.showConfirmCrear = false;
     this.creating = true;
     this.createError = null;
     const payload: NumoCxcInput[] = this.cxcs.map(({ _key, feeManualPctUi, ...rest }) => ({
@@ -202,8 +234,23 @@ export class NumoCollectionRequestCreateDialogComponent implements OnDestroy {
       });
   }
 
+  /** Si hay CxC/comprobante capturados, confirma antes de descartarlos — si el diálogo
+   *  está vacío (nunca se tocó nada), cierra directo sin molestar. */
   cerrar(): void {
     if (this.creating) return;
+    if (this.hayDatosSinGuardar) {
+      this.showConfirmDescartar = true;
+      return;
+    }
+    this.closed.emit();
+  }
+
+  cancelarDescartar(): void {
+    this.showConfirmDescartar = false;
+  }
+
+  confirmarDescartar(): void {
+    this.showConfirmDescartar = false;
     this.closed.emit();
   }
 }
