@@ -202,6 +202,11 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   }
 
   /** Venta sugerida en vivo con Kore (al abrir y con «Reintentar»); si Kore no responde, lo avisa. */
+  /** Cliente que solo se conoce por remisiones sin factura (2026-12-14): el backend lo guarda como "NOMBRE:…". */
+  rfcVisible(rfc: string | null | undefined): string {
+    return !rfc ? '' : rfc.startsWith('NOMBRE:') ? 'sin RFC (por remisión)' : rfc;
+  }
+
   recalcularVenta(d: DepositoSugerido): void {
     this.recalculandoVenta = true;
     this.errorVenta = false;
