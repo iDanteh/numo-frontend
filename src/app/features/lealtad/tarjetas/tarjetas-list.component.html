@@ -87,6 +87,7 @@
             Saldo
             <span class="tl-sort-arrow" [class.tl-sort-arrow--active]="sortBy === 'saldo'">{{ sortBy === 'saldo' && sortDir === 'DESC' ? '▼' : '▲' }}</span>
           </th>
+          <th>Vendedor</th>
           <th class="tl-th-sortable" (click)="ordenarPor('activa')">
             Estatus
             <span class="tl-sort-arrow" [class.tl-sort-arrow--active]="sortBy === 'activa'">{{ sortBy === 'activa' && sortDir === 'DESC' ? '▼' : '▲' }}</span>
@@ -112,6 +113,7 @@
             </span>
           </td>
           <td class="tl-td-numeric">{{ card.saldoPuntos | number: '1.2-2' }}</td>
+          <td>{{ card.vendedorNombre || '—' }}</td>
           <td>
             <span class="tl-badge" [class.tl-badge--off]="!card.activa">
               {{ card.activa ? 'Activa' : 'Inactiva' }}
@@ -120,7 +122,7 @@
           <td class="tl-td-fecha">{{ card.createdAt ? (card.createdAt | date: 'dd/MM/yyyy') : '—' }}</td>
         </tr>
         <tr *ngIf="!cards.length">
-          <td colspan="6" class="tl-empty">No se encontraron tarjetas con esos filtros.</td>
+          <td colspan="7" class="tl-empty">No se encontraron tarjetas con esos filtros.</td>
         </tr>
       </tbody>
     </table>

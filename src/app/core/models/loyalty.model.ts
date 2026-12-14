@@ -50,6 +50,10 @@ export interface LoyaltyCard {
   // ESE período (tarjeta-detail.component.ts lo compara contra el mes actual antes de mostrarlo).
   consultaCodigoMesPeriodo?: string | null;
   consultaCodigoMesContador?: number;
+  // Vendedor asociado al cliente (ver LoyaltyCard.js) — no excluido por defaultScope, visible
+  // siempre en GET /cards; ninguna de las dos fuentes (webhook Kore / import Excel) es obligatoria.
+  vendedorId?: string | null;
+  vendedorNombre?: string | null;
 }
 
 /** Campos de "Datos adicionales" — alta/edición manual, también poblados por el import de
