@@ -133,6 +133,7 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   recalculandoVenta = false;
+  errorVenta = false;
   /** Liquidación en Kore de las cuentas ya ligadas al depósito abierto (por remisión) */
   liquidacion: Record<string, LiquidacionKore> | null = null;
 
@@ -148,19 +149,26 @@ export class CuentasClientesComponent implements OnInit {
         error: () => { if (this.detalle === d) this.plataforma = 'error'; },
       });
     }
-    if (d.candidatos.length || d.yaLigado) {
-      this.recalculandoVenta = true;
-      this.svc.recalcularVenta(d.id).subscribe({
-        next: r => {
-          this.recalculandoVenta = false;
-          if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida;
-          if (this.detalle === d) this.liquidacion = r.liquidacion;
-        },
-        error: () => { this.recalculandoVenta = false; },
-      });
-    }
+    this.errorVenta = false;
+    this.recalculandoVenta = false;
+    if (d.candidatos.length || d.yaLigado) this.recalcularVenta(d);
     this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
     if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
+  }
+
+  /** Venta sugerida en vivo con Kore (al abrir y con «Reintentar»); si Kore no responde, lo avisa. */
+  recalcularVenta(d: DepositoSugerido): void {
+    this.recalculandoVenta = true;
+    this.errorVenta = false;
+    this.svc.recalcularVenta(d.id).subscribe({
+      next: r => {
+        if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida;
+        if (this.detalle !== d) return;
+        this.recalculandoVenta = false;
+        this.liquidacion = r.liquidacion;
+      },
+      error: () => { if (this.detalle === d) { this.recalculandoVenta = false; this.errorVenta = true; } },
+    });
   }
 
   elegirCliente(nombre: string | null): void {
