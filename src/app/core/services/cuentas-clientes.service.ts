@@ -78,7 +78,8 @@ export interface VentaSugerida {
   cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null; conDescuento?: ConDescuento | null }[];
   alternativas: number;
   /** Sin coincidencia exacta: las que se acercan (≤ 10 %, máx. $2,000); dif = depósito − saldo */
-  aproximadas:  { cuenta: VentaSugerida['cuentas'][number]; dif: number }[];
+  /** porDescuento (2026-12-14): la diferencia es contra el saldo con pronto pago. */
+  aproximadas:  { cuenta: VentaSugerida['cuentas'][number]; dif: number; porDescuento?: boolean }[];
   /** Solo tipo 'plataforma' */
   plataforma?:  { procesador: string; total: number | null; comision: number | null; pct: number | null;
                   tramo: { desde: string; hasta: string; ventas: number } | null } | null;
