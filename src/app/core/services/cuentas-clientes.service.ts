@@ -3,7 +3,8 @@ import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 
 /** Reportes › Cuentas y clientes (2026-12-10): rastro cuenta → cliente y sugerencias de no identificados. */
-export type TipoHuella = 'cuenta' | 'clabe' | 'emisor';
+/** referencia (2026-12-14): SPEI de BBVA, banco de origen + referencia + concepto (rastro débil). */
+export type TipoHuella = 'cuenta' | 'clabe' | 'emisor' | 'referencia';
 
 export interface ClienteDeCuenta {
   rfc:        string | null;
@@ -11,6 +12,8 @@ export interface ClienteDeCuenta {
   deFolio?:   string;
   /** Encontrado por el nombre del emisor en el catálogo de clientes (nunca ha pagado desde esa cuenta) */
   deCatalogo?: boolean;
+  /** 2026-12-14: por la referencia del SPEI (rastro débil). */
+  deReferencia?: boolean;
   nombre:     string | null;
   depositos:  number;
   total:      number;
