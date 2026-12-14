@@ -76,6 +76,8 @@ describe('NumoCollectionRequestAddCxcDialogComponent', () => {
       expect(comp.cxcs.length).toBe(1);
       expect(comp.cxcs[0].erpId).toBe('erp-2');
       expect(comp.cxcs[0].montoVenta).toBe(500); // default = saldoActual
+      expect(comp.cxcs[0].formaPago).toBe('tarjeta_nacional'); // default
+      expect(comp.cxcs[0].feeManualPctUi).toBeNull();
       expect(comp.cxcSearchInput).toBe('');
     });
 
@@ -132,22 +134,44 @@ describe('NumoCollectionRequestAddCxcDialogComponent', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
-    it('con CxC agregadas: emite el payload sin _key', () => {
-      comp.cxcs = [{ _key: 'erp-2', erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null }];
+    it('con CxC agregadas: emite el payload sin _key (formaPago default, feeManualPct null)', () => {
+      comp.cxcs = [{ _key: 'erp-2', erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null, formaPago: 'tarjeta_nacional', feeManualPctUi: null }];
       const spy = spyOn(comp.agregadas, 'emit');
 
       comp.confirmar();
 
       expect(spy).toHaveBeenCalledWith([
-        { erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null },
+        { erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null, formaPago: 'tarjeta_nacional', feeManualPct: null },
       ]);
     });
 
     // Este diálogo NUNCA llama al servicio directo — el container es quien hace el PATCH
     // real (ver numo-collection-request.component.ts#onCxcsAgregadas).
     it('nunca invoca ningún método del servicio de solicitudes', () => {
-      comp.cxcs = [{ _key: 'erp-2', erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null }];
+      comp.cxcs = [{ _key: 'erp-2', erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null, formaPago: 'tarjeta_nacional', feeManualPctUi: null }];
       expect(() => comp.confirmar()).not.toThrow();
+    });
+
+    // Forma de pago / % de comisión msi — mismo contrato que create-dialog.
+    it('bloquea con confirmarError si una fila está en msi y falta el % de comisión', () => {
+      comp.cxcs = [{ _key: 'erp-2', erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: null }];
+      const spy = spyOn(comp.agregadas, 'emit');
+
+      comp.confirmar();
+
+      expect(comp.confirmarError).toContain('% de comisión');
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('fila msi con % válido convierte porcentaje->fracción en el payload emitido (8.5 -> 0.085)', () => {
+      comp.cxcs = [{ _key: 'erp-2', erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null, formaPago: 'msi', feeManualPctUi: 8.5 }];
+      const spy = spyOn(comp.agregadas, 'emit');
+
+      comp.confirmar();
+
+      expect(spy).toHaveBeenCalledWith([
+        { erpId: 'erp-2', serie: 'M0', folioExterno: '456', cliente: 'Cliente Dos', total: 500, saldo: 500, montoVenta: 500, pedidoShopify: null, formaPago: 'msi', feeManualPct: 0.085 },
+      ]);
     });
   });
 
