@@ -182,6 +182,7 @@
         <option value="clabe">CLABE</option>
         <option value="emisor">Emisor (Banamex)</option>
         <option value="referencia">Referencia SPEI (BBVA)</option>
+        <option value="netcash">Net Cash BBVA</option>
       </select>
       <button class="btn btn-primary btn-sm" (click)="buscarCuentas()" [disabled]="cargandoCtas">{{ cargandoCtas ? 'Buscando…' : 'Buscar' }}</button>
       <span class="text-xs text-muted" *ngIf="cuentas">{{ totalCuentas }} cuenta{{ totalCuentas === 1 ? '' : 's' }}{{ totalCuentas > cuentas.length ? ' (se muestran ' + cuentas.length + ')' : '' }}</span>
