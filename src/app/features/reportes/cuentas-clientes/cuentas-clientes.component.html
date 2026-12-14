@@ -96,7 +96,7 @@
               </td>
               <td class="text-xs">
                 <ng-container *ngIf="d.candidatos.length; else sinCand">
-                  {{ d.candidatos[0].nombre || d.candidatos[0].rfc }}
+                  {{ d.candidatos[0].nombre || rfcVisible(d.candidatos[0].rfc) }}
                   <span class="text-muted" *ngIf="d.candidatos.length > 1"> +{{ d.candidatos.length - 1 }} más</span>
                   <div class="text-muted" [class.cc-origen]="d.candidatos[0].deFolio || d.candidatos[0].deCatalogo">{{ origenCandidato(d.candidatos[0]) }}</div>
                 </ng-container>
@@ -202,7 +202,7 @@
                   <span *ngIf="c.clientes.length > 1" class="cc-pill" [class.cc-pill--si]="cl.principal" [class.cc-pill--no]="!cl.principal">
                     {{ cl.principal ? 'habitual' : 'ocasional' }} {{ cl.participacion }} %
                   </span>
-                  <div class="text-muted font-mono">{{ cl.rfc }}</div>
+                  <div class="text-muted font-mono">{{ rfcVisible(cl.rfc) }}</div>
                 </td>
                 <td class="text-xs num">{{ cl.depositos }}</td>
                 <td class="text-xs num">{{ cl.total | currency:'MXN':'symbol-narrow' }}</td>
@@ -418,7 +418,7 @@
     <div class="cc-sec">Clientes probables</div>
     <div class="cc-chips">
       <button *ngFor="let c of d.candidatos" class="cc-chip" [class.cc-chip--on]="clienteDetalle === c.nombre" (click)="elegirCliente(c.nombre)">
-        {{ c.nombre || c.rfc }}
+        {{ c.nombre || rfcVisible(c.rfc) }}
         <span class="cc-chip-sub" *ngIf="!c.deFolio && !c.deCatalogo">{{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }}<ng-container *ngIf="d.candidatos.length > 1 && c.participacion != null"> · {{ c.participacion }} %</ng-container> · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
         <span class="cc-chip-sub cc-origen" *ngIf="c.deFolio || c.deCatalogo">por {{ origenCandidato(c) }}</span>
       </button>
@@ -493,7 +493,7 @@
       <tbody>
         <tr *ngFor="let cl of c.clientes" [class.cc-ambigua]="c.clientes.length > 1 && !cl.principal">
           <td>{{ cl.nombre || '—' }} <span *ngIf="c.clientes.length > 1" class="cc-pill" [class.cc-pill--si]="cl.principal" [class.cc-pill--no]="!cl.principal">{{ cl.principal ? 'habitual' : 'ocasional' }}</span></td>
-          <td class="font-mono">{{ cl.rfc }}</td>
+          <td class="font-mono">{{ rfcVisible(cl.rfc) }}</td>
           <td class="num">{{ cl.depositos }}</td>
           <td class="num">{{ cl.participacion }} %</td>
           <td class="num">{{ cl.total | currency:'MXN':'symbol-narrow' }}</td>
