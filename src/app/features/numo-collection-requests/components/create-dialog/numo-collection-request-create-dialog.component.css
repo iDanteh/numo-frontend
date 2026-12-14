@@ -1,11 +1,59 @@
 .ncd-search-row { display: flex; gap: .5rem; }
 .ncd-search-row .form-input { flex: 1; }
-.ncd-cxc-list { display: flex; flex-direction: column; gap: .5rem; margin: .75rem 0; }
-.ncd-cxc-row {
-  display: flex; align-items: flex-start; gap: .75rem; padding: .6rem .75rem;
-  border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa;
+
+/* Encabezado de la sección de CxC — el badge de conteo es dato real (cuántas CxC trae la
+   solicitud), no un rótulo decorativo. */
+.ncd-cxc-section-head {
+  display: flex; align-items: center; gap: .45rem;
+  font-size: .78rem; font-weight: 700; color: #4b5563; margin-bottom: .55rem;
 }
-.ncd-cxc-info { display: flex; flex-direction: column; gap: .15rem; font-size: .82rem; min-width: 140px; }
-.ncd-cxc-fields { display: flex; flex-direction: column; gap: .25rem; flex: 1; }
+.ncd-cxc-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem;
+  background: #eef2ff; color: #4338ca; border-radius: 999px;
+  font-size: .68rem; font-weight: 700;
+}
+
+.ncd-cxc-list { display: flex; flex-direction: column; gap: .6rem; margin-bottom: .75rem; }
+
+.ncd-cxc-card {
+  border: 1px solid #e5e7eb; border-radius: 10px; background: #fafafa; padding: .75rem .9rem;
+}
+.ncd-cxc-card-head {
+  display: flex; align-items: flex-start; gap: .75rem;
+  padding-bottom: .6rem; margin-bottom: .65rem; border-bottom: 1px solid #e9eaec;
+}
+.ncd-cxc-meta { display: flex; flex-direction: column; gap: .1rem; min-width: 0; flex: 1; }
+.ncd-cxc-folio { font-size: .86rem; color: #111827; }
+.ncd-cxc-cliente {
+  font-size: .78rem; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ncd-cxc-saldo { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; flex-shrink: 0; }
+.ncd-cxc-saldo-label { font-size: .64rem; font-weight: 700; color: #9ca3af; }
+.ncd-cxc-saldo-valor { font-size: .86rem; font-weight: 600; color: #111827; font-variant-numeric: tabular-nums; }
+
+/* Icono-botón en vez de texto "Quitar" — mismo lenguaje visual que .modal-close. */
+.ncd-cxc-remove {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  width: 1.9rem; height: 1.9rem; border: none; border-radius: 7px;
+  background: transparent; color: #9ca3af; cursor: pointer; transition: color .12s, background .12s;
+}
+.ncd-cxc-remove:hover { color: #dc2626; background: #fee2e2; }
+
+/* Campos por CxC en 2 columnas — evita la columna única y larga que dejaba mucho
+   espacio en blanco en modal-lg (800px). */
+.ncd-cxc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .9rem; }
+@media (max-width: 560px) { .ncd-cxc-grid { grid-template-columns: 1fr; } }
+
+.ncd-optional { font-weight: 400; color: #9ca3af; }
+
+/* Fecha de la venta + Comprobante — mismo criterio, 2 columnas en vez de apiladas. */
+.ncd-row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+@media (max-width: 560px) { .ncd-row-2col { grid-template-columns: 1fr; } }
+
 .form-label-sm { font-size: .74rem; color: #6b7280; }
 .ncd-file-name { margin-top: .35rem; font-size: .82rem; color: #4b5563; }
+
+/* Confirmaciones (descartar / crear) apiladas SOBRE el modal principal, que queda
+   visible y atenuado detrás — mismo patrón .confirm-box ya usado en Pólizas. */
+.ncd-confirm-overlay { z-index: 1100; }
