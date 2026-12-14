@@ -441,11 +441,14 @@
     <!-- Clientes probables y sus facturas con saldo -->
     <div class="cc-sec">Clientes probables</div>
     <div class="cc-chips">
-      <button *ngFor="let c of d.candidatos" class="cc-chip" [class.cc-chip--on]="clienteDetalle === c.nombre" (click)="elegirCliente(c.nombre)">
+      <ng-container *ngFor="let c of d.candidatos">
+      <button *ngIf="!c.menor || verMenores" class="cc-chip" [class.cc-chip--on]="clienteDetalle === c.nombre" (click)="elegirCliente(c.nombre)">
         {{ c.nombre || rfcVisible(c.rfc) }}
         <span class="cc-chip-sub" *ngIf="!c.deFolio && !c.deCatalogo">{{ c.depositos }} pago{{ c.depositos === 1 ? '' : 's' }}<ng-container *ngIf="d.candidatos.length > 1 && c.participacion != null"> · {{ c.participacion }} %</ng-container> · último {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</span>
         <span class="cc-chip-sub cc-origen" *ngIf="c.deFolio || c.deCatalogo">por {{ origenCandidato(c) }}</span>
       </button>
+      </ng-container>
+      <button *ngIf="!verMenores && menores(d) as n" class="cc-link" (click)="verMenores = true" title="Clientes con pocos pagos desde esta cuenta (otro tiene el 80 % o más)">+{{ n }} más (pocos pagos)</button>
     </div>
 
     <ng-container *ngIf="clienteDetalle as nom">
