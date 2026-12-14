@@ -145,6 +145,7 @@
                   <ng-container *ngIf="!v.tipo">
                     <div *ngIf="v.aproximadas?.length; else ningunaCelda" class="cc-aprox">
                       <div *ngFor="let a of v.aproximadas" class="cc-nw">{{ esVariacion(a.dif) ? '✔' : '•' }} <b class="font-mono">{{ a.cuenta.factura || a.cuenta.remision }}</b> {{ a.cuenta.saldo | currency:'MXN':'symbol-narrow' }}
+                        <span *ngIf="a.porDescuento && a.cuenta.conDescuento" class="cc-pill cc-pill--desc">−{{ a.cuenta.conDescuento.porcentaje }}% = {{ a.cuenta.conDescuento.saldo | currency:'MXN':'symbol-narrow' }}</span>
                         <span *ngIf="esVariacion(a.dif)" class="cc-pill cc-pill--var">Con variación {{ a.dif | currency:'MXN':'symbol-narrow' }}</span>
                         <span *ngIf="!esVariacion(a.dif)" class="text-muted">dif {{ a.dif | currency:'MXN':'symbol-narrow' }}</span></div>
                       <div class="text-muted" *ngIf="!esVariacion(v.aproximadas[0].dif)">venta{{ v.aproximadas.length === 1 ? '' : 's' }} sugerida{{ v.aproximadas.length === 1 ? '' : 's' }}</div>
@@ -421,6 +422,7 @@
           • <b class="font-mono">{{ a.cuenta.factura || 'sin factura' }}</b>
           <span class="text-muted" *ngIf="a.cuenta.remision"> remisión {{ a.cuenta.remision }}</span>
           · saldo <b>{{ a.cuenta.saldo | currency:'MXN':'symbol-narrow' }}</b>
+          <ng-container *ngIf="a.porDescuento && a.cuenta.conDescuento"> · con pronto pago −{{ a.cuenta.conDescuento.porcentaje }}% <b>{{ a.cuenta.conDescuento.saldo | currency:'MXN':'symbol-narrow' }}</b></ng-container>
           · diferencia <b>{{ a.dif | currency:'MXN':'symbol-narrow' }}</b>
         </div>
       </div>
