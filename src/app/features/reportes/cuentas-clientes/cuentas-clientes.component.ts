@@ -127,9 +127,16 @@ export class CuentasClientesComponent implements OnInit {
   }
 
   /** Abre la ventana del depósito: venta sugerida, facturas con saldo del cliente e historial de la cuenta. */
-  /** Importe que falta aplicar del depósito (lo que resta si ya tiene algo ligado). */
+  /** Importe que falta aplicar del depósito (el sobrante si ya tiene algo ligado). */
   monto(d: DepositoSugerido): number {
     return d.yaLigado ? d.yaLigado.resta : d.deposito;
+  }
+
+  /** Lo que el cliente aún debe en Kore de las remisiones ya ligadas (suma de su saldo). */
+  faltante(y: NonNullable<DepositoSugerido['yaLigado']>): number {
+    if (!this.liquidacion) return 0;
+    const s = y.detalle.reduce((t, x) => t + (this.liquidacion?.[x.remision]?.saldo ?? 0), 0);
+    return Math.round(s * 100) / 100;
   }
 
   recalculandoVenta = false;
