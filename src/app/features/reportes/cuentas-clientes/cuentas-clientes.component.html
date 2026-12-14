@@ -112,7 +112,7 @@
                       <span class="cc-clase cc-clase--pla">🛒 {{ d.claseDetalle }}</span>
                       <div class="text-muted">liquidación de la plataforma, no es un cliente</div>
                     </ng-container>
-                    <span *ngSwitchCase="'otros'" class="cc-clase">{{ d.claseDetalle }} · no es cliente</span>
+                    <span *ngSwitchCase="'otros'" class="cc-clase">{{ d.claseDetalle }}{{ d.claseDetalle === 'Sin rastreabilidad' ? ' · no trae quién pagó' : ' · no es cliente' }}</span>
                     <span *ngSwitchDefault class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span>
                   </ng-container>
                 </ng-template>
@@ -174,6 +174,7 @@
         <option value="cuenta">Cuenta BBVA</option>
         <option value="clabe">CLABE</option>
         <option value="emisor">Emisor (Banamex)</option>
+        <option value="referencia">Referencia SPEI (BBVA)</option>
       </select>
       <button class="btn btn-primary btn-sm" (click)="buscarCuentas()" [disabled]="cargandoCtas">{{ cargandoCtas ? 'Buscando…' : 'Buscar' }}</button>
       <span class="text-xs text-muted" *ngIf="cuentas">{{ totalCuentas }} cuenta{{ totalCuentas === 1 ? '' : 's' }}{{ totalCuentas > cuentas.length ? ' (se muestran ' + cuentas.length + ')' : '' }}</span>
@@ -350,7 +351,15 @@
           <div class="text-xs cc-mal" *ngIf="pl.opcionesPorVenta > 1">⚠ Hay {{ pl.opcionesPorVenta }} combinaciones posibles (muchas ventas en línea de montos parecidos): para saber cuál es hace falta el reporte de pagos de {{ pl.plataforma }}.</div>
         </ng-container>
       </ng-container>
-      <ng-container *ngSwitchCase="'otros'"><b>{{ d.claseDetalle }}</b>: no es pago de un cliente; no hay venta que buscar.</ng-container>
+      <ng-container *ngSwitchCase="'otros'">
+        <ng-container *ngIf="d.claseDetalle === 'Sin rastreabilidad'; else otrosNoCliente">
+          <b>Sin rastreabilidad</b>: {{ d.huella?.tipo === 'referencia'
+            ? 'el SPEI no trae la cuenta de quién pagó y esta referencia nunca se ha ligado a una venta.'
+            : 'el concepto no trae quién pagó (cuenta, CLABE ni emisor).' }}
+          <span *ngIf="d.huella?.tipo === 'referencia'"> Cuando lo liguen en Bancos, los siguientes depósitos con el mismo banco, referencia y concepto ya saldrán con su cliente.</span>
+        </ng-container>
+        <ng-template #otrosNoCliente><b>{{ d.claseDetalle }}</b>: no es pago de un cliente; no hay venta que buscar.</ng-template>
+      </ng-container>
       <ng-container *ngSwitchCase="'efectivo'">
         💵 <b>Depósito en efectivo ({{ d.claseDetalle }})</b>: normalmente es el efectivo de una sucursal (ficha de efectivo), no de un cliente.
         <span *ngIf="d.efectivo">Ese día en {{ d.banco }} se depositaron en efectivo {{ d.efectivo.sumaDia | currency:'MXN':'symbol-narrow' }}.</span>
