@@ -377,13 +377,19 @@
       <ng-container *ngSwitchDefault>
         <ng-container *ngIf="d.claseDetalle === 'Sin rastreabilidad'; else sinCliDet">
           <b>Otros ingresos · sin rastreabilidad</b>: {{ d.huella?.tipo === 'referencia'
-            ? 'el SPEI no trae la cuenta de quién pagó y esta referencia nunca se ha ligado a una venta.'
+            ? (ligadosSinCliente(d) ? 'el SPEI no trae la cuenta de quién pagó y los depósitos con esta referencia se ligaron a facturas de Público en general (globales), que no dicen quién es el cliente.' : 'el SPEI no trae la cuenta de quién pagó y esta referencia nunca se ha ligado a una venta.')
             : 'el concepto no trae quién pagó (cuenta, CLABE ni emisor).' }}
-          <span *ngIf="d.huella?.tipo === 'referencia'"> Cuando lo liguen en Bancos, los siguientes depósitos con el mismo banco, referencia y concepto ya saldrán con su cliente.</span>
+          <span *ngIf="d.huella?.tipo === 'referencia'"> Cuando lo liguen en Bancos a una venta con cliente, los siguientes depósitos con el mismo banco, referencia y concepto ya saldrán con su cliente.</span>
         </ng-container>
         <ng-template #sinCliDet>
-          Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
-          <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+          <ng-container *ngIf="d.motivo === 'sin_historial' && ligadosSinCliente(d); else sinCliTxt">
+            Sin cliente probable: los depósitos de esta cuenta se ligaron a facturas de Público en general (globales), que no dicen quién es el cliente.
+            Cuando uno se ligue a una venta con cliente, la próxima vez ya saldrá.
+          </ng-container>
+          <ng-template #sinCliTxt>
+            Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
+            <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+          </ng-template>
         </ng-template>
       </ng-container>
     </div>
