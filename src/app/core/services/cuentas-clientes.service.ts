@@ -80,6 +80,8 @@ export interface VentaSugerida {
   plataforma?:  { procesador: string; total: number | null; comision: number | null; pct: number | null;
                   tramo: { desde: string; hasta: string; ventas: number } | null } | null;
   advertencia:  string | null;
+  /** Posible anticipo: ningún cliente probable tiene cuentas pendientes por pagar en Kore */
+  sinPendientes?: boolean;
   calculadoEn:  string;
 }
 
