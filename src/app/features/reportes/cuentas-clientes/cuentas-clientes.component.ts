@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
@@ -16,7 +16,7 @@ import {
   selector: 'app-cuentas-clientes',
   templateUrl: './cuentas-clientes.component.html',
 })
-export class CuentasClientesComponent implements OnInit {
+export class CuentasClientesComponent implements OnInit, OnDestroy {
   vista: 'sugerencias' | 'cuentas' | 'catalogo' = 'sugerencias';
 
   // Sugerencias
@@ -77,6 +77,43 @@ export class CuentasClientesComponent implements OnInit {
   ngOnInit(): void {
     this.cargarSugerencias();
     this.svc.catalogo().subscribe({ next: c => this.catalogo = c, error: () => {} });
+    // 2026-12-14 (pedido del usuario): lo que se identifica en Bancos desaparece solo, sin recargar.
+    this.timerRefresco = setInterval(() => { if (document.visibilityState === 'visible') this.refrescarEnSilencio(); }, 2 * 60 * 1000);
+    document.addEventListener('visibilitychange', this.alVolver);
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.timerRefresco);
+    document.removeEventListener('visibilitychange', this.alVolver);
+  }
+
+  private timerRefresco: ReturnType<typeof setInterval> | undefined;
+  private refrescando = false;
+  /** El depósito abierto ya no está como no identificado (se identificó en Bancos). */
+  detalleYaIdentificado = false;
+  /** Al regresar a la pestaña (p. ej. después de identificar en Bancos) se actualiza la lista. */
+  private alVolver = (): void => { if (document.visibilityState === 'visible') this.refrescarEnSilencio(); };
+
+  /**
+   * Vuelve a pedir la lista sin «cargando» ni avisos de error: quita los depósitos que ya se
+   * identificaron en Bancos, agrega los nuevos y conserva los que siguen (misma fila en pantalla).
+   */
+  refrescarEnSilencio(): void {
+    if (this.vista !== 'sugerencias' || this.cargandoSug || this.refrescando) return;
+    this.refrescando = true;
+    this.svc.sugerencias(this.banco, this.verTodos).subscribe({
+      next: r => {
+        this.refrescando = false;
+        const antes = new Map(this.depositos.map(d => [d.id, d]));
+        this.depositos = r.depositos.map(n => {
+          const v = antes.get(n.id);
+          return v ? Object.assign(v, n) : n;
+        });
+        this.resumen = r.resumen;
+        if (this.detalle && !r.depositos.some(n => n.id === this.detalle!.id)) this.detalleYaIdentificado = true;
+      },
+      error: () => { this.refrescando = false; },
+    });
   }
 
   catalogo: EstadoCatalogo | null = null;
@@ -146,6 +183,7 @@ export class CuentasClientesComponent implements OnInit {
 
   abrirDeposito(d: DepositoSugerido): void {
     this.detalle = d;
+    this.detalleYaIdentificado = false;
     // La venta sugerida guardada puede ser de hace horas: se recalcula en vivo al abrir.
     this.liquidacion = null;
     this.plataforma = null;
@@ -188,7 +226,11 @@ export class CuentasClientesComponent implements OnInit {
     this.cargarHistorial(c.clave);
   }
 
-  cerrarDetalle(): void { this.detalle = null; this.clienteDetalle = null; }
+  cerrarDetalle(): void {
+    const yaIdentificado = this.detalleYaIdentificado;
+    this.detalle = null; this.clienteDetalle = null; this.detalleYaIdentificado = false;
+    if (yaIdentificado) this.refrescarEnSilencio();
+  }
   cerrarCuenta(): void { this.cuentaDetalle = null; }
 
   /** Clientes cuyas facturas se muestran de la última consulta guardada mientras llega la de Kore en vivo */

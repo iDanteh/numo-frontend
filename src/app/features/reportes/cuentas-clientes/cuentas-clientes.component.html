@@ -265,6 +265,7 @@
 
   <!-- ── Ventana: depósito no identificado ────────────────────────────── -->
   <app-modal *ngIf="detalle as d" [title]="'Depósito ' + (d.folio || '') + ' · ' + d.banco + ' · ' + (d.deposito | currency:'MXN':'symbol-narrow')" size="xl" (close)="cerrarDetalle()">
+    <div *ngIf="detalleYaIdentificado" class="cc-ya-identificado">✔ Este depósito ya se identificó en Bancos; al cerrar esta ventana sale de la lista.</div>
     <div class="cc-datos">
       <div><span class="text-muted">Fecha</span><b>{{ d.fecha | date:'dd/MM/yyyy':'UTC' }}</b></div>
       <div><span class="text-muted">Banco</span><b>{{ d.banco }}</b></div>
@@ -537,6 +538,7 @@
   .cc-cuadra td { background:#dcfce7 !important; font-weight:600; }
   .cc-actual td { background:#fef9c3 !important; }
   .cc-mal { color:#b45309; }
+  .cc-ya-identificado { background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:6px; padding:8px 12px; margin-bottom:10px; font-weight:600; }
   .cc-ok { color:#15803d; font-weight:600; }
   .cc-ambigua td { background:#fffbeb; }
   .cc-pill { display:inline-block; font-size:.62rem; font-weight:700; padding:1px 6px; border-radius:8px; }
