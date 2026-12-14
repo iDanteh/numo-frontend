@@ -63,7 +63,7 @@
         {{ c.etiqueta }} <b>{{ pc[c.clave]?.n || 0 }}</b>
         <span class="cc-chip-sub">{{ (pc[c.clave]?.monto || 0) | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
       </button>
-      <span class="text-xs text-muted" *ngIf="!verTodos">“De cliente” sin datos ni historial solo salen con “Ver todos”.</span>
+      <span class="text-xs text-muted" *ngIf="!verTodos">“De cliente” con cuenta nueva (sin historial) solo salen con “Ver todos”.</span>
     </div>
     <div class="text-xs cc-nota" *ngIf="resumen">
       <span class="cc-ok">✅ {{ resumen.conVenta }} con venta sugerida</span>
@@ -112,8 +112,14 @@
                       <span class="cc-clase cc-clase--pla">🛒 {{ d.claseDetalle }}</span>
                       <div class="text-muted">liquidación de la plataforma, no es un cliente</div>
                     </ng-container>
-                    <span *ngSwitchCase="'otros'" class="cc-clase">{{ d.claseDetalle }}{{ d.claseDetalle === 'Sin rastreabilidad' ? ' · no trae quién pagó' : ' · no es cliente' }}</span>
-                    <span *ngSwitchDefault class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span>
+                    <span *ngSwitchCase="'otros'" class="cc-clase">{{ d.claseDetalle }} · no es cliente</span>
+                    <ng-container *ngSwitchDefault>
+                      <ng-container *ngIf="d.claseDetalle === 'Sin rastreabilidad'; else motivoCli">
+                        <span class="cc-clase">Otros ingresos</span>
+                        <div class="text-muted">sin rastreabilidad</div>
+                      </ng-container>
+                      <ng-template #motivoCli><span class="cc-motivo">{{ etiquetaMotivo[d.motivo || ''] || 'Sin cliente probable' }}</span></ng-template>
+                    </ng-container>
                   </ng-container>
                 </ng-template>
               </td>
@@ -351,15 +357,7 @@
           <div class="text-xs cc-mal" *ngIf="pl.opcionesPorVenta > 1">⚠ Hay {{ pl.opcionesPorVenta }} combinaciones posibles (muchas ventas en línea de montos parecidos): para saber cuál es hace falta el reporte de pagos de {{ pl.plataforma }}.</div>
         </ng-container>
       </ng-container>
-      <ng-container *ngSwitchCase="'otros'">
-        <ng-container *ngIf="d.claseDetalle === 'Sin rastreabilidad'; else otrosNoCliente">
-          <b>Sin rastreabilidad</b>: {{ d.huella?.tipo === 'referencia'
-            ? 'el SPEI no trae la cuenta de quién pagó y esta referencia nunca se ha ligado a una venta.'
-            : 'el concepto no trae quién pagó (cuenta, CLABE ni emisor).' }}
-          <span *ngIf="d.huella?.tipo === 'referencia'"> Cuando lo liguen en Bancos, los siguientes depósitos con el mismo banco, referencia y concepto ya saldrán con su cliente.</span>
-        </ng-container>
-        <ng-template #otrosNoCliente><b>{{ d.claseDetalle }}</b>: no es pago de un cliente; no hay venta que buscar.</ng-template>
-      </ng-container>
+      <ng-container *ngSwitchCase="'otros'"><b>{{ d.claseDetalle }}</b>: no es pago de un cliente; no hay venta que buscar.</ng-container>
       <ng-container *ngSwitchCase="'efectivo'">
         💵 <b>Depósito en efectivo ({{ d.claseDetalle }})</b>: normalmente es el efectivo de una sucursal (ficha de efectivo), no de un cliente.
         <span *ngIf="d.efectivo">Ese día en {{ d.banco }} se depositaron en efectivo {{ d.efectivo.sumaDia | currency:'MXN':'symbol-narrow' }}.</span>
@@ -377,8 +375,16 @@
         <div *ngIf="!d.efectivo?.fichas?.length" class="text-muted">No hay fichas de efectivo guardadas de esos días.</div>
       </ng-container>
       <ng-container *ngSwitchDefault>
-        Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
-        <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+        <ng-container *ngIf="d.claseDetalle === 'Sin rastreabilidad'; else sinCliDet">
+          <b>Otros ingresos · sin rastreabilidad</b>: {{ d.huella?.tipo === 'referencia'
+            ? 'el SPEI no trae la cuenta de quién pagó y esta referencia nunca se ha ligado a una venta.'
+            : 'el concepto no trae quién pagó (cuenta, CLABE ni emisor).' }}
+          <span *ngIf="d.huella?.tipo === 'referencia'"> Cuando lo liguen en Bancos, los siguientes depósitos con el mismo banco, referencia y concepto ya saldrán con su cliente.</span>
+        </ng-container>
+        <ng-template #sinCliDet>
+          Sin cliente probable: {{ etiquetaMotivo[d.motivo || ''] || 'no hay datos' }}.
+          <span *ngIf="d.motivo === 'sin_historial'"> Cuando un depósito de esta cuenta se ligue en Bancos, la próxima vez ya saldrá su cliente.</span>
+        </ng-template>
       </ng-container>
     </div>
 
