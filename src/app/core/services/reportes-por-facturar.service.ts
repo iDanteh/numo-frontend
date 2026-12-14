@@ -314,6 +314,8 @@ export interface MontosFicha {
   bonificacionGlobal?: number;
   /** Devolución antes de timbrar la global que quedó como saldo a favor: efectivo en caja sin factura (2026-11-27). */
   saldoFavorDevolucion?: number;
+  /** Retiro por devolución / cancelación de una venta sin factura: no se resta (2026-12-14). */
+  devolucionSinFactura?: number;
   /** 2026-11-27: todo el efectivo cobrado en la caja (fichas anteriores no lo traen). */
   efectivoCobrado?: number;
   /** 2026-11-27: "Recibí efectivo" (lo cobrado del día, como el Excel POR FACTURAR). */
