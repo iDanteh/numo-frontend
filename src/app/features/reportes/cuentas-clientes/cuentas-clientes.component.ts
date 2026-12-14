@@ -70,7 +70,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   /** Ventana flotante: cuenta (pestaña Cuentas → clientes) abierta */
   cuentaDetalle: CuentaConClientes | null = null;
 
-  readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor', referencia: 'Referencia SPEI' };
+  readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor', referencia: 'Referencia SPEI', netcash: 'Net Cash BBVA' };
 
   constructor(private svc: CuentasClientesService, private toast: ToastService) {}
 
@@ -321,7 +321,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
 
   /** Clave de la huella (igual que en el backend) a partir del tipo y valor. */
   claveHuella(tipo: TipoHuella, valor: string): string {
-    return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : tipo === 'referencia' ? `SPEI:${valor}` : `EMISOR:${valor}`;
+    return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : tipo === 'referencia' ? `SPEI:${valor}` : tipo === 'netcash' ? `NETCASH:${valor}` : `EMISOR:${valor}`;
   }
 
   cargarHistorial(clave: string): void {

@@ -4,7 +4,7 @@ import { ApiService } from './api.service';
 
 /** Reportes › Cuentas y clientes (2026-12-10): rastro cuenta → cliente y sugerencias de no identificados. */
 /** referencia (2026-12-14): SPEI de BBVA, banco de origen + referencia + concepto (rastro débil). */
-export type TipoHuella = 'cuenta' | 'clabe' | 'emisor' | 'referencia';
+export type TipoHuella = 'cuenta' | 'clabe' | 'emisor' | 'referencia' | 'netcash';
 
 export interface ClienteDeCuenta {
   rfc:        string | null;
