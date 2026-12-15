@@ -42,7 +42,7 @@
         <option value="Banamex">Banamex</option>
         <option value="Azteca">Azteca</option>
       </select>
-      <select class="form-control form-control-sm" style="width:170px" [(ngModel)]="origen" title="Banco desde el que transfirieron">
+      <select class="form-control form-control-sm" style="width:170px" [(ngModel)]="origen" (ngModelChange)="paginaSug = 1" title="Banco desde el que transfirieron">
         <option value="">Cualquier banco de origen</option>
         <option *ngFor="let o of origenes" [value]="o">De {{ o }}</option>
       </select>
@@ -51,9 +51,9 @@
         ({{ resumen.montoConSugerencia | currency:'MXN':'symbol-narrow' }}).
         <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
       </span>
-      <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta"> Solo con venta sugerida ({{ conVentaVisibles }})</label>
+      <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta" (ngModelChange)="paginaSug = 1"> Solo con venta sugerida ({{ conVentaVisibles }})</label>
       <label class="text-xs cc-nw" title="Depósitos sin datos de quién pagó (Otros ingresos · sin rastreabilidad)">
-        <input type="checkbox" [(ngModel)]="soloOtrosIngresos" (ngModelChange)="$event && (clase = '')"> Solo otros ingresos ({{ otrosIngresos }})
+        <input type="checkbox" [(ngModel)]="soloOtrosIngresos" (ngModelChange)="paginaSug = 1; $event && (clase = '')"> Solo otros ingresos ({{ otrosIngresos }})
       </label>
       <label class="text-xs cc-nw" title="También los que no tienen cliente probable, con el motivo">
         <input type="checkbox" [(ngModel)]="verTodos" (ngModelChange)="cargarSugerencias()"> Ver todos los no identificados
@@ -61,8 +61,8 @@
       <span class="text-xs text-muted" *ngIf="cargandoSug">Buscando…</span>
     </div>
     <div class="cc-clases" *ngIf="resumen?.porClase as pc">
-      <button class="cc-chip" [class.cc-chip--on]="!clase" (click)="clase = ''">Todos</button>
-      <button *ngFor="let c of clases" class="cc-chip" [class.cc-chip--on]="clase === c.clave" (click)="clase = c.clave" [disabled]="!pc[c.clave]?.n">
+      <button class="cc-chip" [class.cc-chip--on]="!clase" (click)="clase = ''; paginaSug = 1">Todos</button>
+      <button *ngFor="let c of clases" class="cc-chip" [class.cc-chip--on]="clase === c.clave" (click)="clase = c.clave; paginaSug = 1" [disabled]="!pc[c.clave]?.n">
         {{ c.etiqueta }} <b>{{ pc[c.clave]?.n || 0 }}</b>
         <span class="cc-chip-sub">{{ (pc[c.clave]?.monto || 0) | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
       </button>
@@ -82,7 +82,7 @@
             <tr><th>Fecha</th><th>Banco</th><th>Folio</th><th>Autorización</th><th class="num">Depósito</th><th>Quién pagó</th><th>Cliente probable</th><th>Venta sugerida</th></tr>
           </thead>
           <tbody>
-            <tr *ngFor="let d of depositosVisibles" class="cc-fila" [class.cc-fila--anticipo]="esAnticipo(d)" (click)="abrirDeposito(d)" title="Ver detalle">
+            <tr *ngFor="let d of depositosPagina" class="cc-fila" [class.cc-fila--anticipo]="esAnticipo(d)" (click)="abrirDeposito(d)" title="Ver detalle">
               <td class="text-xs cc-nw">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
               <td class="text-xs">{{ d.banco }}</td>
               <td class="text-xs font-mono">{{ d.folio || '—' }}<div *ngIf="d.status === 'nuevo'"><span class="cc-pill cc-pill--nuevo">Nuevo</span></div></td>
@@ -166,6 +166,13 @@
           </tbody>
         </table>
       </div>
+    <div class="cc-pag" *ngIf="paginasSug > 1">
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaSug <= 1" (click)="paginaSug = 1" title="Primera">«</button>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaSug <= 1" (click)="paginaSug = paginaSug - 1">‹</button>
+      <span class="text-xs">Página {{ paginaSug }} de {{ paginasSug }} · {{ depositosVisibles.length | number }} depósitos</span>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaSug >= paginasSug" (click)="paginaSug = paginaSug + 1">›</button>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaSug >= paginasSug" (click)="paginaSug = paginasSug" title="Última">»</button>
+    </div>
     </div>
   </ng-container>
 
@@ -188,7 +195,7 @@
         <option value="netcash">Net Cash BBVA</option>
       </select>
       <button class="btn btn-primary btn-sm" (click)="buscarCuentas()" [disabled]="cargandoCtas">{{ cargandoCtas ? 'Buscando…' : 'Buscar' }}</button>
-      <span class="text-xs text-muted" *ngIf="cuentas">{{ totalCuentas }} cuenta{{ totalCuentas === 1 ? '' : 's' }}{{ totalCuentas > cuentas.length ? ' (se muestran ' + cuentas.length + ')' : '' }}</span>
+      <span class="text-xs text-muted" *ngIf="cuentas">{{ totalCuentas | number }} cuenta{{ totalCuentas === 1 ? '' : 's' }}</span>
     </div>
     <div class="text-xs text-muted cc-nota">
       Clic en una cuenta para ver su historial de depósitos. En amarillo las cuentas que han pagado a más de un cliente:
@@ -229,6 +236,13 @@
           </tbody>
         </table>
       </div>
+    <div class="cc-pag" *ngIf="paginasCtas > 1">
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaCtas <= 1" (click)="buscarCuentas(1)" title="Primera">«</button>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaCtas <= 1" (click)="buscarCuentas(paginaCtas - 1)">‹</button>
+      <span class="text-xs">Página {{ paginaCtas }} de {{ paginasCtas }} · {{ totalCuentas | number }} cuentas</span>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaCtas >= paginasCtas" (click)="buscarCuentas(paginaCtas + 1)">›</button>
+      <button class="btn btn-secondary btn-sm" [disabled]="paginaCtas >= paginasCtas" (click)="buscarCuentas(paginasCtas)" title="Última">»</button>
+    </div>
     </div>
   </ng-container>
 
@@ -550,6 +564,7 @@
   .cc-nota { margin:.1rem 0 .5rem; line-height:1.7; }
   .cc-scroll { overflow-x:auto; }
   .cc-tabla { min-width:1000px; }
+  .cc-pag { display:flex; gap:.4rem; align-items:center; justify-content:flex-end; padding:.5rem .75rem; }
   .cc-tabla td, .cc-tabla th { vertical-align:top; }
   .cc-fila { cursor:pointer; }
   .cc-fila:hover td { background:#eff6ff !important; }
