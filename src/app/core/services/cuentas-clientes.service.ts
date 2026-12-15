@@ -4,6 +4,8 @@ import { ApiService } from './api.service';
 
 /** Reportes › Cuentas y clientes (2026-12-10): rastro cuenta → cliente y sugerencias de no identificados. */
 /** referencia (2026-12-14): SPEI de BBVA, banco de origen + referencia + concepto (rastro débil). */
+export type EstatusSugerencias = 'no_identificados' | 'por_conciliar';
+
 export type TipoHuella = 'cuenta' | 'clabe' | 'emisor' | 'referencia' | 'netcash';
 
 export interface ClienteDeCuenta {
@@ -192,8 +194,9 @@ export class CuentasClientesService {
     return this.api.get(`${this.path}/cuentas`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}), pagina: String(pagina), limite: String(limite) });
   }
 
-  sugerencias(banco: string, todos = false): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
-    return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}) });
+  /** estatus (2026-12-15): 'por_conciliar' = los "Por conciliar" de Bancos, en su propia pestaña. */
+  sugerencias(banco: string, todos = false, estatus: EstatusSugerencias = 'no_identificados'): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
+    return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}), estatus });
   }
 
   /** Recalcula en vivo la venta sugerida de un depósito (al abrirlo) y la guarda. */
