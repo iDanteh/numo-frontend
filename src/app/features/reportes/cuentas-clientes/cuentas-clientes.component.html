@@ -16,7 +16,7 @@
         <input type="file" accept=".xlsx" hidden (change)="cargarCatalogo($event)" [disabled]="cargandoCatalogo">
       </label>
       <button class="btn btn-secondary btn-sm" (click)="descargarExcel()" [disabled]="descargando"
-              title="Hoja de cuentas → clientes (con el buscador actual) y hoja de no identificados con sugerencia">
+              title="Hoja de cuentas → clientes (con el buscador actual), hoja de no identificados con sugerencia y hoja de por conciliar">
         {{ descargando ? 'Generando…' : '⬇ Excel' }}
       </button>
       <button class="btn btn-secondary btn-sm" (click)="recalcular()" [disabled]="recalculando"
@@ -27,7 +27,9 @@
   </div>
 
   <div class="cc-tabs">
-    <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias'" (click)="cambiar('sugerencias')">🔎 No identificados con sugerencia</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias' && estatus === 'no_identificados'" (click)="cambiar('sugerencias', 'no_identificados')">🔎 No identificados con sugerencia</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias' && estatus === 'por_conciliar'" (click)="cambiar('sugerencias', 'por_conciliar')"
+            title="Depósitos marcados en Bancos como «Por conciliar», con las mismas sugerencias">🕓 Por conciliar</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'cuentas'" (click)="cambiar('cuentas')">🏦 Cuentas → clientes</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'catalogo'" (click)="cambiar('catalogo')">📇 Catálogo de clientes</button>
   </div>
@@ -47,7 +49,7 @@
         <option *ngFor="let o of origenes" [value]="o">De {{ o }}</option>
       </select>
       <span class="text-xs" *ngIf="resumen">
-        <b>{{ resumen.conSugerencia }}</b> de {{ resumen.noIdentificados }} depósitos no identificados tienen cliente probable
+        <b>{{ resumen.conSugerencia }}</b> de {{ resumen.noIdentificados }} depósitos {{ txtEstatus }} tienen cliente probable
         ({{ resumen.montoConSugerencia | currency:'MXN':'symbol-narrow' }}).
         <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
       </span>
@@ -56,7 +58,7 @@
         <input type="checkbox" [(ngModel)]="soloOtrosIngresos" (ngModelChange)="paginaSug = 1; $event && (clase = '')"> Solo otros ingresos ({{ otrosIngresos }})
       </label>
       <label class="text-xs cc-nw" title="También los que no tienen cliente probable, con el motivo">
-        <input type="checkbox" [(ngModel)]="verTodos" (ngModelChange)="cargarSugerencias()"> Ver todos los no identificados
+        <input type="checkbox" [(ngModel)]="verTodos" (ngModelChange)="cargarSugerencias()"> Ver todos los {{ txtEstatus }}
       </label>
       <span class="text-xs text-muted" *ngIf="cargandoSug">Buscando…</span>
     </div>
@@ -162,7 +164,7 @@
                 <ng-template #sinCalc><span class="text-muted" *ngIf="d.candidatos.length && !d.yaLigado?.variacion">Por calcular</span></ng-template>
               </td>
             </tr>
-            <tr *ngIf="!cargandoSug && !depositosVisibles.length"><td colspan="8" class="text-xs text-muted">{{ verTodos ? 'No hay depósitos no identificados.' : 'No hay depósitos no identificados con cliente probable.' }}</td></tr>
+            <tr *ngIf="!cargandoSug && !depositosVisibles.length"><td colspan="8" class="text-xs text-muted">{{ verTodos ? 'No hay depósitos ' + txtEstatus + '.' : 'No hay depósitos ' + txtEstatus + ' con cliente probable.' }}</td></tr>
           </tbody>
         </table>
       </div>

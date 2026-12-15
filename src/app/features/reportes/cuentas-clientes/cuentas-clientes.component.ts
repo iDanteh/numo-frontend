@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
   CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
-  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo, ClaseDeposito, FichaCercana, VentasPlataforma,
+  ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo, ClaseDeposito, FichaCercana, VentasPlataforma, EstatusSugerencias,
 } from '../../../core/services/cuentas-clientes.service';
 
 /**
@@ -18,6 +18,9 @@ import {
 })
 export class CuentasClientesComponent implements OnInit, OnDestroy {
   vista: 'sugerencias' | 'cuentas' | 'catalogo' = 'sugerencias';
+  /** 2026-12-15 (pedido del usuario): los "Por conciliar" de Bancos en su propia pestaña, con las mismas sugerencias. */
+  estatus: EstatusSugerencias = 'no_identificados';
+  get txtEstatus(): string { return this.estatus === 'por_conciliar' ? 'por conciliar' : 'no identificados'; }
 
   // Sugerencias
   banco = '';
@@ -108,9 +111,11 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   refrescarEnSilencio(): void {
     if (this.vista !== 'sugerencias' || this.cargandoSug || this.refrescando) return;
     this.refrescando = true;
-    this.svc.sugerencias(this.banco, this.verTodos).subscribe({
+    const estatus = this.estatus;
+    this.svc.sugerencias(this.banco, this.verTodos, estatus).subscribe({
       next: r => {
         this.refrescando = false;
+        if (estatus !== this.estatus) return; // cambió de pestaña mientras tanto
         const antes = new Map(this.depositos.map(d => [d.id, d]));
         this.depositos = r.depositos.map(n => {
           const v = antes.get(n.id);
@@ -159,16 +164,26 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return `${c.depositos} pago${c.depositos === 1 ? '' : 's'} desde esa cuenta`;
   }
 
-  cambiar(v: 'sugerencias' | 'cuentas' | 'catalogo'): void {
+  cambiar(v: 'sugerencias' | 'cuentas' | 'catalogo', estatus?: EstatusSugerencias): void {
     this.vista = v;
+    if (v === 'sugerencias' && estatus && estatus !== this.estatus) {
+      this.estatus = estatus;
+      this.depositos = [];
+      this.resumen = null;
+      this.cargarSugerencias();
+    }
     if (v === 'cuentas' && !this.cuentas) this.buscarCuentas();
   }
 
   cargarSugerencias(): void {
     this.cargandoSug = true;
     this.paginaSug = 1;
-    this.svc.sugerencias(this.banco, this.verTodos).subscribe({
-      next: r => { this.cargandoSug = false; this.resumen = r.resumen; this.depositos = r.depositos; },
+    const estatus = this.estatus;
+    this.svc.sugerencias(this.banco, this.verTodos, estatus).subscribe({
+      next: r => {
+        if (estatus !== this.estatus) return; // ya se cambió de pestaña: la otra respuesta manda
+        this.cargandoSug = false; this.resumen = r.resumen; this.depositos = r.depositos;
+      },
       error: err => { this.cargandoSug = false; this.toast.error(err?.error?.message || 'No se pudieron traer las sugerencias'); },
     });
   }
