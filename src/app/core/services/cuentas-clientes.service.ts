@@ -6,7 +6,7 @@ import { ApiService } from './api.service';
 /** referencia (2026-12-14): SPEI de BBVA, banco de origen + referencia + concepto (rastro débil). */
 export type EstatusSugerencias = 'no_identificados' | 'por_conciliar';
 
-export type TipoHuella = 'cuenta' | 'clabe' | 'emisor' | 'referencia' | 'netcash';
+export type TipoHuella = 'cuenta' | 'clabe' | 'emisor' | 'referencia' | 'netcash' | 'ordenante';
 
 export interface ClienteDeCuenta {
   rfc:        string | null;
@@ -61,6 +61,8 @@ export interface DepositoSugerido {
   } | null;
   /** Banco desde el que se transfirió (BanCoppel, Mercado Pago…), aunque no traiga cuenta */
   bancoOrigen?: string | null;
+  /** El concepto trae un folio con serie (factura o nota): al abrirlo se busca la nota en Kore (2026-12-15). */
+  folioEnConcepto?: boolean;
   /** null cuando el concepto no trae quién pagó */
   huella:     { tipo: TipoHuella; valor: string } | null;
   candidatos: ClienteDeCuenta[];
@@ -200,7 +202,7 @@ export class CuentasClientesService {
   }
 
   /** Recalcula en vivo la venta sugerida de un depósito (al abrirlo) y la guarda. */
-  recalcularVenta(id: string): Observable<{ ventaSugerida: VentaSugerida | null; liquidacion: Record<string, LiquidacionKore> | null }> {
+  recalcularVenta(id: string): Observable<{ ventaSugerida: VentaSugerida | null; liquidacion: Record<string, LiquidacionKore> | null; candidatos?: ClienteDeCuenta[] }> {
     return this.api.post(`${this.path}/sugerencias/${id}/recalcular`, {});
   }
 
