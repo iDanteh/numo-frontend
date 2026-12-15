@@ -188,8 +188,8 @@ export class CuentasClientesService {
   private readonly path = '/cuentas-clientes';
   constructor(private api: ApiService) {}
 
-  cuentas(q: string, tipo: TipoHuella | ''): Observable<{ total: number; cuentas: CuentaConClientes[]; actualizadoEn: string | null }> {
-    return this.api.get(`${this.path}/cuentas`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}) });
+  cuentas(q: string, tipo: TipoHuella | '', pagina = 1, limite = 50): Observable<{ total: number; pagina?: number; limite?: number; cuentas: CuentaConClientes[]; actualizadoEn: string | null }> {
+    return this.api.get(`${this.path}/cuentas`, { ...(q ? { q } : {}), ...(tipo ? { tipo } : {}), pagina: String(pagina), limite: String(limite) });
   }
 
   sugerencias(banco: string, todos = false): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {

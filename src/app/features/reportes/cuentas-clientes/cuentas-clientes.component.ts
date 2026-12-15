@@ -58,6 +58,11 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   cargandoCtas = false;
   cuentas: CuentaConClientes[] | null = null;
   totalCuentas = 0;
+  /** Paginación (2026-12-15, pedido del usuario: todas las pestañas con paginación). */
+  paginaCtas = 1;
+  readonly porPaginaCtas = 50;
+  paginaSug = 1;
+  readonly porPaginaSug = 50;
   actualizadoEn: string | null = null;
 
   recalculando = false;
@@ -161,6 +166,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
 
   cargarSugerencias(): void {
     this.cargandoSug = true;
+    this.paginaSug = 1;
     this.svc.sugerencias(this.banco, this.verTodos).subscribe({
       next: r => { this.cargandoSug = false; this.resumen = r.resumen; this.depositos = r.depositos; },
       error: err => { this.cargandoSug = false; this.toast.error(err?.error?.message || 'No se pudieron traer las sugerencias'); },
@@ -294,9 +300,12 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return Math.abs((monto ?? 0) - (deposito ?? 0)) <= 0.05;
   }
 
-  buscarCuentas(): void {
+  get paginasCtas(): number { return Math.max(1, Math.ceil(this.totalCuentas / this.porPaginaCtas)); }
+
+  buscarCuentas(pagina = 1): void {
     this.cargandoCtas = true;
-    this.svc.cuentas(this.q.trim(), this.tipo).subscribe({
+    this.paginaCtas = pagina;
+    this.svc.cuentas(this.q.trim(), this.tipo, pagina, this.porPaginaCtas).subscribe({
       next: r => { this.cargandoCtas = false; this.cuentas = r.cuentas; this.totalCuentas = r.total; this.actualizadoEn = r.actualizadoEn; },
       error: err => { this.cargandoCtas = false; this.toast.error(err?.error?.message || 'No se pudieron traer las cuentas'); },
     });
@@ -376,6 +385,14 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
       (!this.soloConVenta || this.tieneVenta(d)) && (!this.origen || d.bancoOrigen === this.origen)
       && (!this.soloOtrosIngresos || this.esOtrosIngresos(d))
       && (!this.clase || d.clase === this.clase));
+  }
+
+  get paginasSug(): number { return Math.max(1, Math.ceil(this.depositosVisibles.length / this.porPaginaSug)); }
+
+  /** Página actual de los depósitos visibles (si los filtros dejan menos páginas, la última). */
+  get depositosPagina(): DepositoSugerido[] {
+    const p = Math.min(this.paginaSug, this.paginasSug);
+    return this.depositosVisibles.slice((p - 1) * this.porPaginaSug, p * this.porPaginaSug);
   }
 
   esOtrosIngresos(d: DepositoSugerido): boolean {

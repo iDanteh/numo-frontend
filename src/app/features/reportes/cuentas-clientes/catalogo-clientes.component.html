@@ -76,7 +76,7 @@
         </tbody>
       </table>
     </div>
-    <div class="cat-pag" *ngIf="paginasDup > 1 && tipo !== 'invalidos'">
+    <div class="cat-pag" *ngIf="paginasDup > 1">
       <button class="btn btn-secondary btn-sm" [disabled]="paginaDup <= 1" (click)="verDuplicados(tipo, paginaDup - 1)">‹</button>
       <span class="text-xs">Página {{ paginaDup }} de {{ paginasDup }}</span>
       <button class="btn btn-secondary btn-sm" [disabled]="paginaDup >= paginasDup" (click)="verDuplicados(tipo, paginaDup + 1)">›</button>
