@@ -80,7 +80,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
   /** Ventana flotante: cuenta (pestaña Cuentas → clientes) abierta */
   cuentaDetalle: CuentaConClientes | null = null;
 
-  readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor', referencia: 'Referencia SPEI', netcash: 'Net Cash BBVA' };
+  readonly etiquetaTipo: Record<TipoHuella, string> = { cuenta: 'Cuenta BBVA', clabe: 'CLABE', emisor: 'Emisor', referencia: 'Referencia SPEI', netcash: 'Net Cash BBVA', ordenante: 'Ordenante' };
 
   constructor(private svc: CuentasClientesService, private toast: ToastService) {}
 
@@ -222,7 +222,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     this.errorVenta = false;
     this.recalculandoVenta = false;
     this.verMenores = false;
-    if (d.candidatos.length || d.yaLigado) this.recalcularVenta(d);
+    if (d.candidatos.length || d.yaLigado || d.folioEnConcepto) this.recalcularVenta(d);
     this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
     if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
   }
@@ -239,7 +239,11 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     this.svc.recalcularVenta(d.id).subscribe({
       next: r => {
         if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida;
+        // La nota del concepto se encontró en Kore al abrirlo (2026-12-15): ya tiene cliente probable.
+        const nuevo = !d.candidatos.length && !!r.candidatos?.length;
+        if (nuevo) d.candidatos = r.candidatos!;
         if (this.detalle !== d) return;
+        if (nuevo && !this.clienteDetalle) this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
         this.recalculandoVenta = false;
         this.liquidacion = r.liquidacion;
       },
@@ -356,7 +360,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
 
   /** Clave de la huella (igual que en el backend) a partir del tipo y valor. */
   claveHuella(tipo: TipoHuella, valor: string): string {
-    return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : tipo === 'referencia' ? `SPEI:${valor}` : tipo === 'netcash' ? `NETCASH:${valor}` : `EMISOR:${valor}`;
+    return tipo === 'cuenta' ? `BBVA-CTA:${valor}` : tipo === 'clabe' ? `CLABE:${valor}` : tipo === 'referencia' ? `SPEI:${valor}` : tipo === 'netcash' ? `NETCASH:${valor}` : tipo === 'ordenante' ? `ORDENANTE:${valor}` : `EMISOR:${valor}`;
   }
 
   cargarHistorial(clave: string): void {
