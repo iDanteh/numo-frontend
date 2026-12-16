@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import {
-  ConciliacionRealRun, ConciliacionRealRunListItem,
+  ConciliacionRealRun, ConciliacionRealRunListItem, ConciliacionRealCorrerResponse,
 } from '../models/conciliacion-real.model';
 import { CruceConPolizasResponse } from '../models/conciliacion-manual.model';
 
@@ -21,8 +21,8 @@ export class BankConciliacionRealService {
    *  Mismo criterio de FormData que loyalty.service.ts#generarConcentrado: ApiService.uploadFiles()
    *  arma el multipart con un solo File bajo el campo 'pdf' (nombre exacto que espera
    *  `uploadEstadoCuenta.single('pdf')` en bank.routes.js) + los 3 campos extra como texto. */
-  correr(pdf: File, banco: string, year: number, month: number): Observable<ConciliacionRealRun> {
-    return this.api.uploadFiles<ConciliacionRealRun>(
+  correr(pdf: File, banco: string, year: number, month: number): Observable<ConciliacionRealCorrerResponse> {
+    return this.api.uploadFiles<ConciliacionRealCorrerResponse>(
       '/banks/conciliacion-real/correr',
       [pdf],
       'pdf',
