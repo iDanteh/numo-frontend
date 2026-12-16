@@ -187,7 +187,7 @@
   <ng-container *ngIf="vista === 'cuentas'">
     <div class="table-card cc-barra">
       <input type="search" class="form-control form-control-sm cc-buscar" [(ngModel)]="q" (keyup.enter)="buscarCuentas()"
-             placeholder="Cuenta, CLABE, nombre del emisor, cliente o RFC">
+             placeholder="Cuenta, CLABE, emisor, cliente, RFC, nota, autorización o folio del depósito">
       <select class="form-control form-control-sm" style="width:150px" [(ngModel)]="tipo" (ngModelChange)="buscarCuentas()">
         <option value="">Todos</option>
         <option value="cuenta">Cuenta BBVA</option>
