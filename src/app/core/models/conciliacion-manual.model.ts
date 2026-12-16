@@ -12,12 +12,19 @@
 
 import { ConciliacionRealResultadoLinea } from './conciliacion-real.model';
 
+/** CONTPAQ lleva folio de contado y de crédito en columnas separadas -- un folio
+ *  pelado es ambiguo, por eso elegirFolioContpaq ahora dice también de cuál tipo es. */
+export interface FolioContpaq {
+  folio: number;
+  tipo: 'contado' | 'credito';
+}
+
 /** Póliza de CONTPAQ encontrada para una CxC (Fase B, poliza-busqueda-por-cxc.pure.js
  *  #elegirFolioContpaq) — array vacío si no se encontró ninguna. */
 export interface CxcPoliza {
   polizaId: number;
   polizaNumero: number;
-  folioContpaq: number | null;
+  folioContpaq: FolioContpaq | null;
 }
 
 /** Una CxC vinculada a un BankMovement (snapshot de erpLinks[], backend) ya cruzada
@@ -31,6 +38,14 @@ export interface CxcConPolizas {
 
 export interface MovimientoConCxcs {
   movementId: string;
+  /** BankMovement.folio — "folio de NUMO", para filtrar/buscar un movimiento puntual. */
+  folioNumo: string | null;
+  /** BankMovement.ficha — identificado por ficha física (ticket de depósito), sin CxC.
+   *  Cuando viene presente, `cxcs` está vacío: no son casos "sin resolver". */
+  ficha: string | null;
+  /** BankMovement.saldoErp — lado Numo del cálculo de erpDiferencia(mov), para el
+   *  modal de detalle cuando la línea está en 'diferencia'. */
+  saldoErp: number | null;
   cxcs: CxcConPolizas[];
 }
 
@@ -40,6 +55,10 @@ export interface LineaConCruce {
   fecha: string | null;
   concepto: string | null;
   deposito: number | null;
+  retiro: number | null;
+  /** Snapshot de erpDiferencia(mov) ya persistido (erp-cuadre.util.js) — null cuando
+   *  no aplica (falta/fuera_mes/ambiguo/conciliado/registrado sin match de Capa A). */
+  diferencia: number | null;
   movimientos: MovimientoConCxcs[];
 }
 

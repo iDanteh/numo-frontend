@@ -28,4 +28,10 @@ export class ConciliacionManualCruceDetalleComponent {
   get sinPoliza(): boolean {
     return !this.cxc?.polizas || this.cxc.polizas.length === 0;
   }
+
+  /** "folio de contado"/"folio de crédito" en vez de "folio CONTPAQ" a secas -- un
+   *  folio pelado es ambiguo, CONTPAQ los lleva en columnas separadas. */
+  etiquetaFolioContpaq(tipo: 'contado' | 'credito'): string {
+    return tipo === 'contado' ? 'folio de contado' : 'folio de crédito';
+  }
 }
