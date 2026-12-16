@@ -41,6 +41,21 @@ export interface CuentaConClientes {
   clientes:   ClienteDeCuenta[];
 }
 
+/** Nota de crédito (CFDI de egreso) de los CFDI RECIBIDOS: la emitió el proveedor a nuestro nombre. */
+export interface NotaProveedor {
+  uuid: string; serie: string; folio: string; fecha: string; total: number; concepto: string;
+  relacionadas: { tipoRelacion: string; uuids: string[] }[];
+}
+
+/** Depósito sin identificar que cuadra con notas de crédito de un proveedor (reembolso / bonificación). */
+export interface PosibleProveedor {
+  id: string; banco: string; fecha: string; folio: string | null; numeroAutorizacion: string | null;
+  deposito: number; status: string; concepto: string; ordenante: string | null;
+  proveedor: { rfc: string; nombre: string };
+  notas: NotaProveedor[]; sumaNotas: number; dif: number; motivos: string[];
+  confianza: 'alta' | 'media'; varios: boolean;
+}
+
 export interface DepositoSugerido {
   id:         string;
   banco:      string;
@@ -201,6 +216,10 @@ export class CuentasClientesService {
   }
 
   /** estatus (2026-12-15): 'por_conciliar' = los "Por conciliar" de Bancos, en su propia pestaña. */
+  posiblesProveedores(refrescar = false): Observable<{ depositos: PosibleProveedor[]; total: number; revisados: number; calculadoEn: string }> {
+    return this.api.get(`${this.path}/posibles-proveedores`, refrescar ? { refrescar: '1' } : {});
+  }
+
   sugerencias(banco: string, todos = false, estatus: EstatusSugerencias = 'no_identificados'): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
     return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}), estatus });
   }
