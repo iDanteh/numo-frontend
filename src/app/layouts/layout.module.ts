@@ -32,6 +32,7 @@ import {
   LucidePanelLeftClose,
   LucideBell,
   LucideCreditCard,
+  LucideShoppingCart,
 } from '@lucide/angular';
 import { SharedModule } from '../shared/shared.module';
 import { SidebarComponent } from './sidebar/sidebar.component';
@@ -77,6 +78,10 @@ import { AvisoCredencialesSatComponent } from './aviso-credenciales-sat/aviso-cr
     // se fusiona al injector raíz, así que necesita su propio ícono acá
     // (LealtadModule, lazy, ya trae LucideCreditCard en el suyo).
     LucideCreditCard,
+    // solicitud-cobro-numo-shopify (PR3): ítem "Cobros Numo-Shopify" del sidebar
+    // (sidebar.component.ts) — @lucide/angular exige registrar cada ícono explícito
+    // vía provideLucideIcons(), no hay resolución dinámica por nombre de string.
+    LucideShoppingCart,
   )],
   exports:      [SidebarComponent, NotificationBellComponent, AvisoCredencialesSatComponent],
 })

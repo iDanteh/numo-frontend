@@ -4,6 +4,7 @@ import { ApiService } from './api.service';
 import {
   ConciliacionRealRun, ConciliacionRealRunListItem,
 } from '../models/conciliacion-real.model';
+import { CruceConPolizasResponse } from '../models/conciliacion-manual.model';
 
 /**
  * Conciliación Bancaria contra Estado de Cuenta Real — Fase 6 (frontend), topic Engram
@@ -49,6 +50,24 @@ export class BankConciliacionRealService {
     return this.api.post<ConciliacionRealRun>(
       `/banks/conciliacion-real/corridas/${encodeURIComponent(runId)}/revertir`,
       {},
+    );
+  }
+
+  /** GET /banks/conciliacion-real/corridas/:runId/export (banks:read, misma que ver el
+   *  panel — sin gating extra) — Excel con las líneas NO matcheadas de la corrida. Mismo
+   *  patrón que bank.service.ts#exportarNetpayReporte: ApiService.downloadBlob() con
+   *  responseType:'blob'. */
+  exportarNoConciliados(runId: string): Observable<Blob> {
+    return this.api.downloadBlob(`/banks/conciliacion-real/corridas/${encodeURIComponent(runId)}/export`);
+  }
+
+  /** GET /banks/conciliacion-real/corridas/:runId/cruce-polizas (banks:read, misma
+   *  gating que obtenerCorrida) — change conciliacion-manual-fase-c (2026-12-16):
+   *  cruza el resultado de Fase A con el de Fase B por movimiento/CxC. Vista de
+   *  solo lectura, submódulo "Conciliación Manual". */
+  obtenerCrucePolizas(runId: string): Observable<CruceConPolizasResponse> {
+    return this.api.get<CruceConPolizasResponse>(
+      `/banks/conciliacion-real/corridas/${encodeURIComponent(runId)}/cruce-polizas`,
     );
   }
 }

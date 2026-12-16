@@ -1,0 +1,83 @@
+<div class="modal-backdrop" (click)="cerrar()">
+  <div class="modal-box modal-lg" (click)="$event.stopPropagation()">
+
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">Agregar CxC a la solicitud</div>
+        <div class="modal-sub">Busca y agrega CxC adicionales a esta solicitud ya existente</div>
+      </div>
+      <button class="modal-close" (click)="cerrar()">✕</button>
+    </div>
+
+    <div class="modal-body">
+
+      <div class="ncd-cxc-list" *ngIf="solicitud?.cxcs?.length">
+        <div class="form-label">Ya tiene estas CxC:</div>
+        <div class="ncd-cxc-row ncd-cxc-row-readonly" *ngFor="let c of solicitud.cxcs">
+          <div class="ncd-cxc-info">
+            <strong>{{ c.serie }}-{{ c.folioExterno }}</strong>
+            <span>{{ c.cliente || '—' }}</span>
+            <span>Monto venta: {{ c.montoVenta | number:'1.2-2' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Buscador de CxC: mismo patrón de UN SOLO input "Serie-Folio de la venta" que
+           create-dialog -> resolverCuentaPorSerieFolio (nunca buscarCfdis). -->
+      <div class="form-field">
+        <label class="form-label">Serie-Folio de la venta a agregar</label>
+        <div class="ncd-search-row">
+          <input class="form-input" type="text" placeholder="Ej. M0-260802013"
+                 [(ngModel)]="cxcSearchInput"
+                 (keyup.enter)="buscarCxc()"
+                 [disabled]="searching">
+          <button type="button" class="btn-import" [disabled]="searching || !cxcSearchInput.trim()" (click)="buscarCxc()">
+            {{ searching ? 'Buscando…' : 'Agregar CxC' }}
+          </button>
+        </div>
+        <div *ngIf="searchError" class="form-error">{{ searchError }}</div>
+      </div>
+
+      <div class="ncd-cxc-list" *ngIf="cxcs.length">
+        <div class="form-label">Estás por agregar:</div>
+        <div class="ncd-cxc-row" *ngFor="let c of cxcs">
+          <div class="ncd-cxc-info">
+            <strong>{{ c.serie }}-{{ c.folioExterno }}</strong>
+            <span>{{ c.cliente || '—' }}</span>
+            <span>Saldo: {{ c.saldo | number:'1.2-2' }}</span>
+          </div>
+          <div class="ncd-cxc-fields">
+            <label class="form-label-sm">Monto de esta venta</label>
+            <input class="form-input" type="number" step="0.01" min="0.01"
+                   [(ngModel)]="c.montoVenta" name="montoVenta-{{c.erpId}}">
+            <label class="form-label-sm">Pedido Shopify (opcional)</label>
+            <input class="form-input" type="text" placeholder="Mismo número = mismo fee fijo"
+                   [(ngModel)]="c.pedidoShopify" name="pedidoShopify-{{c.erpId}}">
+            <label class="form-label-sm">Forma de pago</label>
+            <select class="form-input" [(ngModel)]="c.formaPago" name="formaPago-{{c.erpId}}">
+              <option *ngFor="let fp of formasPago" [value]="fp.value">{{ fp.label }}</option>
+            </select>
+            <ng-container *ngIf="c.formaPago === 'msi'">
+              <label class="form-label-sm">% de comisión de esta venta</label>
+              <input class="form-input" type="number" step="0.01" min="0.01" max="99.99"
+                     placeholder="8.5"
+                     [(ngModel)]="c.feeManualPctUi" name="feeManualPctUi-{{c.erpId}}">
+            </ng-container>
+          </div>
+          <button type="button" class="btn-ghost" (click)="removeCxc(c.erpId)">Quitar</button>
+        </div>
+      </div>
+
+      <div *ngIf="confirmarError" class="form-error">{{ confirmarError }}</div>
+
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn-ghost" (click)="cerrar()">Cancelar</button>
+      <button class="btn-import" [disabled]="!cxcs.length" (click)="confirmar()">
+        Agregar {{ cxcs.length }} CxC
+      </button>
+    </div>
+
+  </div>
+</div>

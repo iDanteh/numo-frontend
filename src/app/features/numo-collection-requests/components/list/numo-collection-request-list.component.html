@@ -1,0 +1,65 @@
+<div class="ncr-empty" *ngIf="!solicitudes.length">No hay solicitudes para mostrar.</div>
+
+<table class="ncr-table" *ngIf="solicitudes.length">
+  <thead>
+    <tr>
+      <th>Solicitante</th>
+      <th>Fecha venta</th>
+      <th>CxC</th>
+      <th>Monto venta</th>
+      <th>Esperado</th>
+      <th>Estatus</th>
+      <th>Revisión manual</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <ng-container *ngFor="let s of solicitudes">
+      <tr class="ncr-row">
+        <td>{{ s.solicitante.nombre || '—' }}</td>
+        <td>{{ s.fechaVenta | date:'dd/MM/yyyy' }}</td>
+        <td>
+          <div *ngFor="let c of s.cxcs">{{ folioLabel(c) }} · {{ c.cliente || '—' }}</div>
+        </td>
+        <td>{{ montoVentaTotal(s) | number:'1.2-2' }}</td>
+        <td>{{ s.montoEsperado | number:'1.2-2' }}</td>
+        <td><span class="ncr-status" [ngClass]="'ncr-status-' + s.status">{{ s.status }}</span></td>
+        <td>
+          <button type="button" class="ncr-flag-btn" [class.ncr-flag-on]="s.revisionManual.activo"
+                  [disabled]="isBusy(s) || !puedeCambiarRevision(s)"
+                  (click)="onToggleRevisionManual(s)">
+            {{ s.revisionManual.activo ? 'Revisión manual: ON' : 'Revisión manual: OFF' }}
+          </button>
+        </td>
+        <td class="ncr-actions">
+          <button type="button" class="btn-ghost" [disabled]="isBusy(s)"
+                  *ngIf="s.status === 'buscando' || s.status === 'candidatos'"
+                  (click)="onBuscarAhora(s)">
+            Buscar ahora
+          </button>
+          <button type="button" class="btn-ghost" [disabled]="isBusy(s) || !puedeCancelar(s)"
+                  *ngIf="puedeCancelar(s)"
+                  (click)="onCancelar(s)">
+            Cancelar
+          </button>
+          <button type="button" class="btn-ghost" [disabled]="isBusy(s)"
+                  *ngIf="puedeAgregarCxc(s)"
+                  (click)="onAgregarCxc(s)">
+            Agregar CxC
+          </button>
+        </td>
+      </tr>
+      <tr class="ncr-candidates-row" *ngIf="s.status === 'candidatos'">
+        <td colspan="8">
+          <app-numo-candidates-panel
+            [candidatos]="s.candidatos"
+            [montoEsperado]="s.montoEsperado"
+            [busy]="isBusy(s)"
+            [canConfirm]="canConfirm"
+            (confirmar)="onConfirmar(s, $event)">
+          </app-numo-candidates-panel>
+        </td>
+      </tr>
+    </ng-container>
+  </tbody>
+</table>

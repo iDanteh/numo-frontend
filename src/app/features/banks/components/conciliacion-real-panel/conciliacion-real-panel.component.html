@@ -70,6 +70,11 @@
              verificarlo visualmente contra el filtro seleccionado arriba. -->
         <span class="crp-run-filtro">{{ run.banco }} · {{ mesLabel(run.month) }} {{ run.year }}</span>
         <span class="crp-archivo" *ngIf="run.archivo?.nombre">{{ run.archivo.nombre }}</span>
+        <button class="btn-exportar-no-matcheados"
+                [disabled]="exportandoNoConciliados"
+                (click)="exportarNoConciliados(run)">
+          {{ exportandoNoConciliados ? 'Exportando…' : 'Exportar no-matcheados' }}
+        </button>
         <button class="btn-revertir"
                 *ngIf="puedeRevertir(run)"
                 [disabled]="revirtiendo"
@@ -78,6 +83,7 @@
         </button>
       </div>
       <div class="crp-error" *ngIf="revertError">{{ revertError }}</div>
+      <div class="crp-error" *ngIf="exportNoConciliadosError">{{ exportNoConciliadosError }}</div>
 
       <!-- Tabs de las 6 categorías -->
       <div class="crp-tabs">
@@ -97,6 +103,12 @@
           <span class="crp-linea-concepto" [title]="linea.concepto ?? ''">{{ linea.concepto }}</span>
           <span class="crp-linea-monto">{{ (linea.deposito ?? linea.retiro) | number:'1.2-2' }}</span>
           <span class="crp-linea-diferencia" *ngIf="linea.diferencia">Dif. {{ linea.diferencia | number:'1.2-2' }}</span>
+          <!-- WARNING de resiliencia (revisión 4R): Capa 1f es un match heurístico
+               (orden del día), no determinístico como 1a-1e — se distingue de un
+               vistazo para que un humano sepa que conviene revisarlo con más cuidado. -->
+          <span class="crp-linea-capa-heuristica" *ngIf="linea.capa === '1f'" title="Emparejado por orden de aparición (día+tipo+monto), no por un identificador real">
+            Match por orden
+          </span>
         </div>
       </ng-container>
 

@@ -1,0 +1,44 @@
+.cm-wrap { padding: 1.25rem 1.5rem; }
+
+.cm-head { margin-bottom: 1rem; }
+.cm-title { font-size: 1.15rem; font-weight: 700; color: #0F172A; margin: 0; }
+.cm-sub   { font-size: .82rem; color: #64748B; margin: .2rem 0 0; max-width: 640px; }
+
+.cm-filtros { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.cm-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: #64748B; font-weight: 600; }
+.cm-campo select, .cm-campo input {
+  border: 1px solid #E2E8F0; border-radius: 7px; padding: .4rem .6rem; font-size: 12.5px; color: #0F172A;
+  font-family: inherit; min-width: 140px;
+}
+
+.cm-body { display: grid; grid-template-columns: 320px 1fr; gap: 1.25rem; align-items: start; }
+
+.cm-historial {
+  border: 1px solid #E2E8F0; border-radius: 10px; padding: .75rem; max-height: 70vh; overflow-y: auto;
+}
+.cm-historial-title { font-size: 10px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .5rem; }
+.cm-historial-item {
+  display: flex; align-items: center; gap: .5rem; font-size: 11.5px; color: #334155; padding: .45rem .3rem;
+  border-radius: 7px; cursor: pointer;
+}
+.cm-historial-item:hover { background: #F8FAFF; }
+.cm-historial-item--activo { background: #EEF2FF; }
+.cm-historial-fecha { color: #94A3B8; font-variant-numeric: tabular-nums; }
+.cm-historial-usuario { margin-left: auto; color: #94A3B8; }
+
+.cm-estado-aplicada    { color: #166534; background: #DCFCE7; }
+.cm-estado-procesando  { color: #92400E; background: #FEF3C7; }
+.cm-estado-reemplazada { color: #475569; background: #F1F5F9; }
+.cm-estado-revertida   { color: #92400E; background: #FEF3C7; }
+.cm-estado-fallida     { color: #B91C1C; background: #FEE2E2; }
+.cm-historial-estado {
+  font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: .1rem .5rem; text-transform: uppercase;
+}
+
+.cm-cruce {
+  border: 1px solid #E2E8F0; border-radius: 10px; padding: .9rem; min-height: 200px;
+}
+
+.cm-state { font-size: 12px; color: #64748B; padding: .6rem 0; }
+.cm-state-error { color: #B91C1C; }
+.cm-empty { font-size: 12px; color: #94A3B8; padding: 1rem 0; text-align: center; }

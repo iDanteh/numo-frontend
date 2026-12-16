@@ -44,10 +44,13 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
     { value: 10, label: 'Octubre' }, { value: 11, label: 'Noviembre' }, { value: 12, label: 'Diciembre' },
   ];
 
-  /** Las 6 pestañas del resultado — 5 categorías de línea + 'sobra' (extra en Numo,
-   *  vive en sobraIds). Mismo orden que ConciliacionRealResumen (ConciliacionRealRun.model.js). */
+  /** Las 7 pestañas del resultado — 6 categorías de línea + 'sobra' (extra en Numo,
+   *  vive en sobraIds). Mismo orden que ConciliacionRealResumen (ConciliacionRealRun.model.js).
+   *  'registrado' (Fase A, 2026-12-15): cruce con pólizas CONTPAQ — diferencia===0 e
+   *  identificado, pero al menos una CxC vinculada aún no tiene folioFiscal (no facturado). */
   readonly TABS: { value: ConciliacionRealTab; label: string }[] = [
     { value: 'conciliado', label: 'Conciliado' },
+    { value: 'registrado', label: 'Registrado' },
     { value: 'diferencia', label: 'Diferencia' },
     { value: 'ambiguo',    label: 'Ambiguo' },
     { value: 'falta',      label: 'Falta en Numo' },
@@ -74,6 +77,10 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
 
   revirtiendo = false;
   revertError: string | null = null;
+
+  // Exportar no-matcheados (Excel) — mismo patrón que netpay-reporte-panel.component.ts#exportar.
+  exportandoNoConciliados = false;
+  exportNoConciliadosError: string | null = null;
 
   // Fix 2 (CRITICAL, review 4R sdd/conciliacion-bancaria-estado-cuenta-real): cancela
   // cualquier correr()/verCorrida()/revertir() en vuelo. Se dispara tanto en ngOnDestroy()
@@ -120,6 +127,8 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
     this.detalleError    = null;
     this.revertError     = null;
     this.activeTab       = 'conciliado';
+    this.exportandoNoConciliados = false;
+    this.exportNoConciliadosError = null;
   }
 
   get puedeSubir(): boolean {
@@ -299,6 +308,44 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
             });
         },
       });
+  }
+
+  // ── Exportar Excel de no-matcheados ──────────────────────────────────────────────────
+  // Mismo patrón que netpay-reporte-panel.component.ts#exportar: ApiService.downloadBlob()
+  // (responseType:'blob') -> createObjectURL -> <a download> -> revokeObjectURL. El nombre
+  // de archivo se arma local con el mismo patrón que usa el backend para el header
+  // Content-Disposition (ver conciliacion-real.routes.js: GET .../export), sin depender de
+  // leer ese header (downloadBlob() solo entrega el body, no la respuesta completa).
+  exportarNoConciliados(run: ConciliacionRealRun): void {
+    if (this.exportandoNoConciliados) return;
+    this.exportandoNoConciliados = true;
+    this.exportNoConciliadosError = null;
+
+    this.service.exportarNoConciliados(run.runId).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Conciliacion-${run.banco}-${run.year}-${run.month}-NoMatcheados.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.exportandoNoConciliados = false;
+      },
+      error: (err) => {
+        this.exportandoNoConciliados = false;
+        // exportarNoConciliados pide responseType:'blob' (ver ApiService#downloadBlob) —
+        // Angular también entrega el cuerpo de ERROR como Blob en vez de JSON ya parseado.
+        if (err?.error instanceof Blob) {
+          err.error.text().then((text: string) => {
+            let msg = 'Error al generar el Excel de no-matcheados';
+            try { msg = JSON.parse(text)?.error || msg; } catch { /* respuesta no era JSON */ }
+            this.exportNoConciliadosError = msg;
+          });
+          return;
+        }
+        this.exportNoConciliadosError = err?.error?.error || err?.message || 'Error al generar el Excel de no-matcheados';
+      },
+    });
   }
 
   cerrar(): void {

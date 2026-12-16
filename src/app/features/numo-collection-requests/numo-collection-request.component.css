@@ -1,0 +1,11 @@
+.ncr-page { padding: 1.5rem; }
+.ncr-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.ncr-subtitle { color: #6b7280; font-size: .88rem; margin: .2rem 0 0; }
+.ncr-stats { display: flex; gap: .75rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.ncr-stat-card {
+  display: flex; flex-direction: column; gap: .15rem; padding: .6rem 1rem;
+  border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; min-width: 110px;
+}
+.ncr-stat-label { font-size: .74rem; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
+.ncr-stat-value { font-size: 1.3rem; font-weight: 700; color: #111827; }
+.ncr-loading { color: #6b7280; padding: 1rem 0; }

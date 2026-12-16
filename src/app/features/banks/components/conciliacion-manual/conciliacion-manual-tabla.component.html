@@ -1,0 +1,49 @@
+<div *ngIf="lineas.length === 0" class="cmt-empty">Sin líneas para esta corrida.</div>
+
+<table *ngIf="lineas.length > 0" class="cmt-tabla">
+  <thead>
+    <tr>
+      <th></th>
+      <th>Fecha</th>
+      <th>Concepto</th>
+      <th>Depósito</th>
+      <th>Fase A</th>
+      <th>CxCs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <ng-container *ngFor="let linea of lineas">
+      <tr class="cmt-fila" (click)="toggle(linea.idx)">
+        <td class="cmt-toggle">{{ isExpanded(linea.idx) ? '▾' : '▸' }}</td>
+        <td class="cmt-fecha">{{ linea.fecha | date:'dd/MM/yyyy' }}</td>
+        <td class="cmt-concepto">{{ linea.concepto }}</td>
+        <td class="cmt-deposito">{{ linea.deposito | number:'1.2-2' }}</td>
+        <td>
+          <span class="cmt-badge" [ngClass]="'cmt-badge--' + linea.resultado">
+            {{ resultadoLabel(linea.resultado) }}
+          </span>
+        </td>
+        <td class="cmt-total-cxcs">{{ totalCxcs(linea) }}</td>
+      </tr>
+
+      <tr *ngIf="isExpanded(linea.idx)" class="cmt-detalle-fila">
+        <td [attr.colspan]="6">
+          <div *ngIf="linea.movimientos.length === 0" class="cmt-sin-movimientos">
+            Esta línea no matcheó ningún movimiento en Numo (sin CxC que cruzar contra pólizas).
+          </div>
+
+          <div *ngFor="let mov of linea.movimientos" class="cmt-movimiento">
+            <div class="cmt-movimiento-id">Movimiento {{ mov.movementId }}</div>
+
+            <div *ngIf="mov.cxcs.length === 0" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+
+            <app-conciliacion-manual-cruce-detalle
+              *ngFor="let cxc of mov.cxcs"
+              [cxc]="cxc">
+            </app-conciliacion-manual-cruce-detalle>
+          </div>
+        </td>
+      </tr>
+    </ng-container>
+  </tbody>
+</table>

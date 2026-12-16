@@ -1,0 +1,14 @@
+.ncp-wrap { display: flex; flex-direction: column; gap: .5rem; }
+.ncp-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  padding: .5rem .75rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa;
+}
+.ncp-main { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; font-size: .85rem; }
+.ncp-concepto { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4b5563; }
+.ncp-diferencia { font-variant-numeric: tabular-nums; }
+.ncp-diferencia-neg { color: #b45309; }
+.ncp-badge { font-size: .72rem; padding: .1rem .45rem; border-radius: 999px; font-weight: 600; }
+.ncp-badge-shopify { background: #ecfdf5; color: #047857; }
+.ncp-badge-compartido { background: #fef3c7; color: #92400e; }
+.ncp-confirm-btn { white-space: nowrap; }
+.ncp-empty { color: #6b7280; font-size: .85rem; padding: .5rem 0; }

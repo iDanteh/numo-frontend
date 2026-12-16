@@ -16,7 +16,7 @@ function fakeRun(overrides: Partial<ConciliacionRealRun> = {}): ConciliacionReal
     estado: 'aplicada',
     error: null,
     recuperacionCarreraCron: null,
-    resumen: { conciliado: 2, diferencia: 1, ambiguo: 1, falta: 1, sobra: 1, fueraDeMes: 1 },
+    resumen: { conciliado: 2, registrado: 0, diferencia: 1, ambiguo: 1, falta: 1, sobra: 1, fueraDeMes: 1 },
     lineas: [
       { idx: 1, fecha: '2026-11-01T00:00:00Z', concepto: 'SPEI', deposito: 100, retiro: null, saldo: 500, numeroAutorizacion: '123', referenciaNumerica: '456', resultado: 'conciliado', movementIds: ['m-1'], capa: '1a', diferencia: 0 },
       { idx: 2, fecha: '2026-11-02T00:00:00Z', concepto: 'TPV', deposito: 200, retiro: null, saldo: 700, numeroAutorizacion: '124', referenciaNumerica: '457', resultado: 'conciliado', movementIds: ['m-2'], capa: '1a', diferencia: 0 },
@@ -42,7 +42,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
 
   beforeEach(async () => {
     serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
-      'correr', 'listarCorridas', 'obtenerCorrida', 'revertirCorrida',
+      'correr', 'listarCorridas', 'obtenerCorrida', 'revertirCorrida', 'exportarNoConciliados',
     ]);
     authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
     authServiceSpy.hasPermission.and.returnValue(true);
@@ -86,6 +86,26 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
     const texto = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(texto).toContain('Conciliado');
     expect(texto).toContain('Extra en Numo');
+  });
+
+  // WARNING de resiliencia (revisión 4R): badge "Match por orden" para líneas de
+  // Capa 1f (match heurístico, no determinístico) — visible solo en esa categoría.
+  it('muestra el badge "Match por orden" solo en líneas con capa==="1f"', () => {
+    serviceSpy.listarCorridas.and.returnValue(of([]));
+    abrir();
+    component.corridaResultado = fakeRun({
+      resumen: { conciliado: 2, registrado: 0, diferencia: 0, ambiguo: 0, falta: 0, sobra: 0, fueraDeMes: 0 },
+      lineas: [
+        { idx: 1, fecha: '2026-11-01T00:00:00Z', concepto: 'SPEI', deposito: 100, retiro: null, saldo: 500, numeroAutorizacion: '123', referenciaNumerica: '456', resultado: 'conciliado', movementIds: ['m-1'], capa: '1a', diferencia: 0 },
+        { idx: 2, fecha: '2026-11-02T00:00:00Z', concepto: 'ORDEN DIA', deposito: 200, retiro: null, saldo: 700, numeroAutorizacion: null, referenciaNumerica: null, resultado: 'conciliado', movementIds: ['m-2'], capa: '1f', diferencia: 0 },
+      ],
+    });
+    component.activeTab = 'conciliado';
+    fixture.detectChanges();
+
+    const badges = (fixture.nativeElement as HTMLElement).querySelectorAll('.crp-linea-capa-heuristica');
+    expect(badges.length).toBe(1);
+    expect(badges[0].textContent?.trim()).toBe('Match por orden');
   });
 
   it('al abrir (visible=true), carga el historial del banco/año/mes por defecto', () => {
@@ -550,6 +570,59 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
       expect(texto).toContain('BBVA');
       expect(texto).toContain('Noviembre');
       expect(texto).toContain('2026');
+    });
+  });
+
+  // ── Exportar no-matcheados (Excel) — mismo patrón de blob-download que
+  // netpay-reporte-panel.component.spec.ts#exportar() ─────────────────────────────────────
+  describe('exportarNoConciliados()', () => {
+    it('el botón "Exportar no-matcheados" es visible en cuanto hay un resultado cargado', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      abrir();
+      component.corridaResultado = fakeRun();
+
+      fixture.detectChanges();
+
+      const boton = (fixture.nativeElement as HTMLElement).querySelector('.btn-exportar-no-matcheados');
+      expect(boton).toBeTruthy();
+      expect(boton?.textContent).toContain('Exportar no-matcheados');
+    });
+
+    it('éxito: llama al servicio con el runId y dispara la descarga del blob', () => {
+      const run = fakeRun();
+      const blob = new Blob(['excel']);
+      serviceSpy.exportarNoConciliados.and.returnValue(of(blob));
+      const createObjectURLSpy = spyOn(URL, 'createObjectURL').and.returnValue('blob:fake');
+      spyOn(URL, 'revokeObjectURL');
+
+      component.exportarNoConciliados(run);
+
+      expect(serviceSpy.exportarNoConciliados).toHaveBeenCalledWith('run-1');
+      expect(createObjectURLSpy).toHaveBeenCalledWith(blob);
+      expect(component.exportandoNoConciliados).toBe(false);
+      expect(component.exportNoConciliadosError).toBeNull();
+    });
+
+    it('error entregado como Blob (mismo patrón que netpay-reporte-panel): lo lee como texto y muestra el mensaje real', (done) => {
+      const run = fakeRun();
+      const errorBlob = new Blob([JSON.stringify({ error: 'Corrida de conciliación no encontrada' })], { type: 'application/json' });
+      serviceSpy.exportarNoConciliados.and.returnValue(throwError(() => ({ error: errorBlob })));
+
+      component.exportarNoConciliados(run);
+
+      setTimeout(() => {
+        expect(component.exportNoConciliadosError).toBe('Corrida de conciliación no encontrada');
+        expect(component.exportandoNoConciliados).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('no permite exportar 2 veces en simultáneo', () => {
+      component.exportandoNoConciliados = true;
+
+      component.exportarNoConciliados(fakeRun());
+
+      expect(serviceSpy.exportarNoConciliados).not.toHaveBeenCalled();
     });
   });
 });

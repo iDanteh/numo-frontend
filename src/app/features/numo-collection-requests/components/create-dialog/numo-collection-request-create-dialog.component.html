@@ -1,0 +1,150 @@
+<div class="modal-backdrop" (click)="cerrar()">
+  <div class="modal-box modal-lg" (click)="$event.stopPropagation()">
+
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">Nueva solicitud de cobro Numo-Shopify</div>
+        <div class="modal-sub">Registra una venta liquidada por Shopify Payments — independiente de Kore</div>
+      </div>
+      <button class="modal-close" [disabled]="creating" (click)="cerrar()">✕</button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- Buscador de CxC: UN SOLO input "Serie-Folio de la venta" -> UNA sola llamada a
+           GET /erp/cuenta-por-serie-folio (ver comentario en el .ts) -->
+      <div class="form-field">
+        <label class="form-label">Serie-Folio de la venta</label>
+        <div class="ncd-search-row">
+          <input class="form-input" type="text" placeholder="Ej. M0-260802013"
+                 [(ngModel)]="cxcSearchInput"
+                 (keyup.enter)="buscarCxc()"
+                 [disabled]="searching">
+          <button type="button" class="btn-import" [disabled]="searching || !cxcSearchInput.trim()" (click)="buscarCxc()">
+            {{ searching ? 'Buscando…' : 'Agregar CxC' }}
+          </button>
+        </div>
+        <div *ngIf="searchError" class="form-error">{{ searchError }}</div>
+      </div>
+
+      <div class="ncd-cxc-section" *ngIf="cxcs.length">
+        <div class="ncd-cxc-section-head">
+          CxC agregadas
+          <span class="ncd-cxc-count">{{ cxcs.length }}</span>
+        </div>
+        <div class="ncd-cxc-list">
+          <div class="ncd-cxc-card" *ngFor="let c of cxcs">
+            <div class="ncd-cxc-card-head">
+              <div class="ncd-cxc-meta">
+                <strong class="ncd-cxc-folio">{{ c.serie }}-{{ c.folioExterno }}</strong>
+                <span class="ncd-cxc-cliente">{{ c.cliente || 'Sin nombre registrado' }}</span>
+              </div>
+              <div class="ncd-cxc-saldo">
+                <span class="ncd-cxc-saldo-label">Saldo</span>
+                <span class="ncd-cxc-saldo-valor">{{ c.saldo | number:'1.2-2' }}</span>
+              </div>
+              <button type="button" class="ncd-cxc-remove" (click)="removeCxc(c.erpId)"
+                      aria-label="Quitar esta CxC" title="Quitar">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>
+                </svg>
+              </button>
+            </div>
+            <div class="ncd-cxc-grid">
+              <div class="form-field">
+                <label class="form-label-sm">Monto de esta venta</label>
+                <input class="form-input" type="number" step="0.01" min="0.01"
+                       [(ngModel)]="c.montoVenta" name="montoVenta-{{c.erpId}}">
+              </div>
+              <div class="form-field">
+                <label class="form-label-sm">Pedido Shopify <span class="ncd-optional">(opcional)</span></label>
+                <input class="form-input" type="text" placeholder="Mismo número = mismo fee fijo"
+                       [(ngModel)]="c.pedidoShopify" name="pedidoShopify-{{c.erpId}}">
+              </div>
+              <div class="form-field">
+                <label class="form-label-sm">Forma de pago</label>
+                <select class="form-input" [(ngModel)]="c.formaPago" name="formaPago-{{c.erpId}}">
+                  <option *ngFor="let fp of formasPago" [value]="fp.value">{{ fp.label }}</option>
+                </select>
+              </div>
+              <div class="form-field" *ngIf="c.formaPago === 'msi'">
+                <label class="form-label-sm">% de comisión de esta venta</label>
+                <input class="form-input" type="number" step="0.01" min="0.01" max="99.99"
+                       placeholder="8.5"
+                       [(ngModel)]="c.feeManualPctUi" name="feeManualPctUi-{{c.erpId}}">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ncd-row-2col">
+        <div class="form-field">
+          <label class="form-label">Fecha de la venta</label>
+          <input class="form-input" type="date" [(ngModel)]="fechaVenta">
+        </div>
+        <div class="form-field">
+          <label class="form-label">Comprobante de la venta</label>
+          <input class="form-input" type="file" accept="image/*,.pdf" (change)="onFileSelected($event)">
+          <div class="ncd-file-name" *ngIf="comprobante">{{ comprobante.name }}</div>
+        </div>
+      </div>
+
+      <div *ngIf="createError" class="form-error">{{ createError }}</div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn-ghost" [disabled]="creating" (click)="cerrar()">Cancelar</button>
+      <button class="btn-import" [disabled]="creating" (click)="submit()">
+        <div *ngIf="creating" class="spinner spinner-sm"></div>
+        {{ creating ? 'Creando…' : 'Crear solicitud' }}
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- Confirmación: descartar solicitud con datos ya capturados (cerrar sin crear) -->
+<div *ngIf="showConfirmDescartar" class="modal-backdrop ncd-confirm-overlay" (click)="cancelarDescartar()">
+  <div class="confirm-box confirm-box--warning" (click)="$event.stopPropagation()">
+    <div class="confirm-icon-wrap confirm-icon-warning">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+    </div>
+    <div class="confirm-title">¿Descartar esta solicitud?</div>
+    <div class="confirm-msg">
+      Agregaste <strong>{{ cxcs.length }}</strong> CxC y todavía no se crea la solicitud.
+      Si cierras ahora, se pierde lo capturado.
+    </div>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" (click)="cancelarDescartar()">Seguir editando</button>
+      <button class="btn btn-confirm-warning" (click)="confirmarDescartar()">Descartar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmación: revisar el resumen antes de crear la solicitud -->
+<div *ngIf="showConfirmCrear" class="modal-backdrop ncd-confirm-overlay" (click)="cancelarConfirmarCrear()">
+  <div class="confirm-box confirm-box--success" (click)="$event.stopPropagation()">
+    <div class="confirm-icon-wrap confirm-icon-success">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M20 6L9 17l-5-5"/>
+      </svg>
+    </div>
+    <div class="confirm-title">Confirma la solicitud</div>
+    <div class="confirm-msg">
+      <strong>{{ cxcs.length }}</strong> CxC por un total de <strong>{{ totalMontoVenta | number:'1.2-2' }}</strong>,
+      venta del <strong>{{ fechaVenta | date:'dd/MM/yyyy' }}</strong>.<br>
+      Comprobante: <strong>{{ comprobante?.name }}</strong>
+    </div>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" (click)="cancelarConfirmarCrear()">Revisar de nuevo</button>
+      <button class="btn btn-confirm-success" (click)="confirmarCrear()">Confirmar y crear</button>
+    </div>
+  </div>
+</div>
