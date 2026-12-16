@@ -1,0 +1,122 @@
+<app-modal [title]="titulo" size="xl" (close)="cerrar.emit()">
+  <div *ngIf="pila.length" style="margin-bottom:.4rem"><button class="btn btn-secondary btn-sm" (click)="regresar()">‹ Regresar</button></div>
+  <div *ngIf="cargando" class="text-muted">⏳ Cargando…</div>
+  <div *ngIf="error" class="fc-mal">No se pudo cargar la información del cliente.</div>
+
+  <ng-container *ngIf="ficha as f">
+    <div class="fc-datos">
+      <div><span class="text-muted">Nombre (catálogo)</span><b>{{ f.cliente.nombre || '—' }}</b>
+        <span *ngIf="f.cliente.nombreInvalido" class="fc-pill fc-pill--no">nombre no válido</span></div>
+      <div><span class="text-muted">RFC</span><b class="font-mono">{{ f.cliente.rfc || 'sin RFC' }}</b></div>
+      <div><span class="text-muted">Id Kore</span><b class="font-mono">{{ f.cliente.kid || '—' }}</b></div>
+      <div *ngIf="f.cliente.nombreEnFacturas && f.cliente.nombreEnFacturas !== f.cliente.nombre"><span class="text-muted">Nombre en sus facturas</span><b>{{ f.cliente.nombreEnFacturas }}</b></div>
+    </div>
+    <div *ngIf="!f.cliente.kid" class="text-xs text-muted">No está en el catálogo cargado (o el catálogo no se ha cargado).</div>
+
+    <!-- Posibles duplicados -->
+    <ng-container *ngIf="f.duplicados.mismoRfc.length || f.duplicados.mismoNombre.length">
+      <div class="fc-sec">⚠ Posibles duplicados en el catálogo</div>
+      <table class="data-table fc-sub">
+        <thead><tr><th>Por qué</th><th>Nombre</th><th>RFC</th><th>Id Kore</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let x of f.duplicados.mismoRfc" class="fc-link" (click)="abrirOtro(x)"><td>Mismo RFC</td><td>{{ x.nombre }}</td><td class="font-mono">{{ x.rfc }}</td><td class="font-mono text-muted">{{ x.kid }}</td></tr>
+          <tr *ngFor="let x of f.duplicados.mismoNombre" class="fc-link" (click)="abrirOtro(x)"><td>Mismo nombre</td><td>{{ x.nombre }}</td><td class="font-mono" [class.fc-mal]="x.rfc && f.cliente.rfc && x.rfc !== f.cliente.rfc">{{ x.rfc || '—' }}</td><td class="font-mono text-muted">{{ x.kid }}</td></tr>
+        </tbody>
+      </table>
+    </ng-container>
+
+    <!-- Cuentas que le pagan -->
+    <div class="fc-sec">Cuentas / CLABEs que le han pagado</div>
+    <div *ngIf="!f.cliente.rfc" class="text-xs text-muted">Sin RFC no se puede ligar con sus pagos.</div>
+    <div *ngIf="f.cliente.rfc && !f.cuentas.length" class="text-xs text-muted">Ningún depósito ligado a sus facturas trae cuenta, CLABE o emisor reconocible.</div>
+    <table class="data-table fc-sub" *ngIf="f.cuentas.length">
+      <thead><tr><th>Cuenta</th><th>Banco</th><th class="num">Depósitos</th><th class="num">Total</th><th>Primer / último pago</th><th>Facturas (recientes)</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let c of f.cuentas">
+          <td><span class="text-muted">{{ etiquetaTipo[c.tipo] }}</span> <span class="font-mono">{{ c.valor }}</span></td>
+          <td>{{ c.banco || '—' }}</td>
+          <td class="num">{{ c.depositos }}</td>
+          <td class="num">{{ c.total | currency:'MXN':'symbol-narrow' }}</td>
+          <td>{{ c.primerPago | date:'dd/MM/yy':'UTC' }} – {{ c.ultimoPago | date:'dd/MM/yy':'UTC' }}</td>
+          <td class="font-mono">{{ c.facturas.join(', ') }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Facturas en NUMO -->
+    <div class="fc-sec">Facturas a su RFC en NUMO</div>
+    <div *ngIf="!f.cliente.rfc" class="text-xs text-muted">Sin RFC.</div>
+    <ng-container *ngIf="f.cliente.rfc">
+      <div class="text-xs">
+        {{ f.facturas.total }} CFDI ({{ f.facturas.vigentes }} vigentes)<span *ngIf="f.facturas.limitado"> · se muestran los 400 más recientes</span>
+        <span *ngFor="let a of f.facturas.porAnio" class="fc-pill fc-pill--anio">{{ a.anio }}: {{ a.facturas }} fact. · {{ a.total | currency:'MXN':'symbol-narrow' }}</span>
+      </div>
+      <table class="data-table fc-sub" *ngIf="f.facturas.ultimas.length">
+        <thead><tr><th>Factura</th><th>Fecha</th><th>Tipo</th><th>Método / forma</th><th class="num">Total</th><th>Estado</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let x of f.facturas.ultimas" [class.fc-cancel]="!x.vigente">
+            <td class="font-mono">{{ x.factura }}</td>
+            <td>{{ x.fecha | date:'dd/MM/yy' }}</td>
+            <td>{{ x.tipo }}</td>
+            <td>{{ x.metodoPago || '—' }} / {{ x.formaPago || '—' }}</td>
+            <td class="num">{{ x.total | currency:'MXN':'symbol-narrow' }}</td>
+            <td>{{ x.estado || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="text-xs text-muted" *ngIf="f.facturas.total > f.facturas.ultimas.length">Se muestran las 30 más recientes.</div>
+    </ng-container>
+
+    <!-- Depósitos sugeridos -->
+    <ng-container *ngIf="f.depositosSugeridos.length">
+      <div class="fc-sec">Depósitos no identificados que se le sugieren</div>
+      <table class="data-table fc-sub">
+        <thead><tr><th>Fecha</th><th>Banco</th><th class="num">Depósito</th><th>Venta sugerida</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let d of f.depositosSugeridos">
+            <td>{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td><td>{{ d.banco }}</td>
+            <td class="num">{{ d.deposito | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="font-mono">{{ d.remisiones.join(', ') || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </ng-container>
+
+    <!-- Kore -->
+    <div class="fc-sec">Facturas con saldo en Kore</div>
+    <button *ngIf="!pend && !cargandoPend" class="btn btn-secondary btn-sm" (click)="verPendientes()" [disabled]="!nombreKore">Consultar en Kore (últimos 6 meses)</button>
+    <div *ngIf="cargandoPend && !pend" class="text-muted text-xs">⏳ Consultando Kore…</div>
+    <ng-container *ngIf="pend as p">
+      <div class="text-xs">
+        {{ p.cuentas.length }} con saldo · total {{ p.saldoTotal | currency:'MXN':'symbol-narrow' }}
+        <span class="text-muted" *ngIf="cargandoPend"> · consulta guardada del {{ p.guardadoEn | date:'dd/MM HH:mm' }}, actualizando…</span>
+        <span class="fc-mal" *ngIf="p.advertencia"> · {{ p.advertencia }}</span>
+      </div>
+      <table class="data-table fc-sub" *ngIf="p.cuentas.length">
+        <thead><tr><th>Remisión</th><th>Factura</th><th>Fecha</th><th>Sucursal</th><th class="num">Total</th><th class="num">Saldo</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let k of p.cuentas">
+            <td class="font-mono">{{ k.remision || '—' }}</td><td class="font-mono">{{ k.factura || '—' }}</td>
+            <td>{{ k.fecha | date:'dd/MM/yy':'UTC' }}</td><td>{{ k.almacen || '—' }}</td>
+            <td class="num">{{ k.total | currency:'MXN':'symbol-narrow' }}</td><td class="num">{{ k.saldo | currency:'MXN':'symbol-narrow' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </ng-container>
+  </ng-container>
+
+  <style>
+    .fc-datos { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; margin-bottom:.4rem; }
+    .fc-datos > div { display:flex; flex-direction:column; font-size:.8rem; }
+    .fc-sec { font-weight:700; font-size:.8rem; margin:.9rem 0 .3rem; color:#1e3a8a; }
+    .fc-sub { font-size:.75rem; flex-shrink:0; }
+    .fc-link { cursor:pointer; }
+    .fc-link:hover td { background:#eff6ff; }
+    .fc-cancel td { color:#9ca3af; text-decoration:line-through; }
+    .fc-mal { color:#b91c1c; }
+    .fc-pill { display:inline-block; font-size:.65rem; font-weight:700; padding:0 6px; border-radius:6px; margin-left:.3rem; }
+    .fc-pill--no { background:#fee2e2; color:#991b1b; }
+    .fc-pill--anio { background:#e0e7ff; color:#3730a3; }
+    .num { text-align:right; }
+  </style>
+</app-modal>

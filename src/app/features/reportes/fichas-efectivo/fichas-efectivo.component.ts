@@ -77,6 +77,7 @@ const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
   cobroOtraSucursal:   'Cobro de otra sucursal',
   cobroOtraSucursalSinFactura: 'Cobro de otra sucursal sin factura',
   devoluciones:        'Devolución',
+  devolucionSinFactura: 'Devolución / cancelación sin factura',
   pagoGastos:          'Pago de gastos',
   pagoViaticos:        'Pago de viáticos',
   retiroEfectivo:      'Retiro de efectivo',
@@ -131,6 +132,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   motivoCancelacion = '';
   cancelando = false;
 
+  // Actualizar ficha guardada (2026-12-10): recalcula con los datos actuales y guarda quién.
+  actualizarTarget: { id: string; folio: number } | null = null;
+  actualizandoFicha = false;
+
   // Historial
   buscandoHistorial = false;
   historial: FichaGuardadaResumen[] | null = null;
@@ -182,6 +187,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     { clave: 'bonificacionGlobal', etiqueta: 'Bonificación de globales BN (cobrado que no se factura ni se deposita)', informativo: true },
     // 2026-11-27: devolución antes de timbrar la global que quedó como saldo a favor del cliente.
     { clave: 'saldoFavorDevolucion', etiqueta: 'Devoluciones que quedaron como saldo a favor (efectivo en caja sin factura)', informativo: true },
+    // 2026-12-14: retiro por devolución / cancelación (RETD) de una venta sin factura; no se resta.
+    { clave: 'devolucionSinFactura', etiqueta: 'Saldo a favor por devolución o cancelación sin factura (retirado en efectivo, no se resta)', informativo: true },
   ];
 
   private readonly destroy$ = new Subject<void>();
@@ -402,6 +409,42 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── Actualizar ficha guardada (2026-12-10) ────────────────────────────────
+  actualizar(h: { id: string; folio: number }): void {
+    this.actualizarTarget = { id: h.id, folio: h.folio };
+  }
+
+  cerrarActualizar(): void {
+    if (this.actualizandoFicha) return;
+    this.actualizarTarget = null;
+  }
+
+  confirmarActualizar(): void {
+    const rfc = this.rfc;
+    const h = this.actualizarTarget;
+    if (!rfc || !h) return;
+    this.actualizandoFicha = true;
+    this.svc.actualizarFicha(rfc, h.id).subscribe({
+      next: g => {
+        this.actualizandoFicha = false;
+        this.actualizarTarget = null;
+        const ultima = g.actualizaciones?.[g.actualizaciones.length - 1];
+        const cambio = ultima && ultima.totalAntes != null && ultima.totalDespues != null && Math.abs(ultima.totalAntes - ultima.totalDespues) >= 0.005
+          ? ` — total ${ultima.totalAntes.toFixed(2)} → ${ultima.totalDespues.toFixed(2)}` : ' — el total no cambió';
+        this.toast.success(`Ficha ${this.folioTexto(g.folio)} actualizada${cambio}`);
+        // Si esa ficha está abierta se refresca; desde el historial no se cambia de vista.
+        if (this.ficha?.folio === g.folio) {
+          const vista = this.vistaActual;
+          this.mostrarGuardada(g);
+          this.vistaActual = vista;
+          this.ficha!.advertencias = g.advertencias ?? null;
+        }
+        if (this.historial) this.buscarHistorial();
+      },
+      error: err => { this.actualizandoFicha = false; this.toast.error(err?.error?.message || 'No se pudo actualizar la ficha'); },
+    });
+  }
+
   // ── Anexo › Actualizar (2026-11-06) ───────────────────────────────────────
   /** Ventas del anexo que siguen sin factura. */
   /** Ficha con los renglones del 2026-11-25 (trae consignación facturada). */
@@ -554,6 +597,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     if (f.retiroEfectivoInformativo) {
       orden.push({ clave: 'retiroEfectivo', etiqueta: 'Retiros de efectivo — informativo, no se restan del total a entregar' });
     }
+    orden.push({ clave: 'devolucionSinFactura', etiqueta: 'Saldo a favor por devolución o cancelación sin factura — informativo, no se resta del total a entregar' });
     const grupos: GrupoAnexo[] = [];
     for (const r of orden) {
       const filas = detalle.filter(d => d.concepto === r.clave && (!r.filtro || r.filtro(d)));
@@ -581,7 +625,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   sinFacturaAnexo(f: FichaVista): number {
-    return (f.detalle ?? []).filter(d => d.remision && !d.factura && d.concepto !== 'devoluciones' && d.concepto !== 'retiroEfectivo' && d.concepto !== 'faltante').length;
+    return (f.detalle ?? []).filter(d => d.remision && !d.factura && d.concepto !== 'devoluciones' && d.concepto !== 'devolucionSinFactura' && d.concepto !== 'retiroEfectivo' && d.concepto !== 'faltante').length;
   }
 
   /** Pregunta a Kore si las ventas sin factura ya se facturaron (los importes no cambian). */

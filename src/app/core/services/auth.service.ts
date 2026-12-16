@@ -387,7 +387,7 @@ export class AuthService implements OnDestroy {
     if (this.hasPermission('loyalty:read'))      return '/lealtad';
     if (this.hasPermission('config:manage') || this.hasPermission('loyalty:config')) return '/config';
     if (this.hasPermission('visor:reports') || this.hasPermission('reportes:por-facturar')
-      || this.hasPermission('reportes:fichas-efectivo'))  return '/reportes';
+      || this.hasPermission('reportes:fichas-efectivo') || this.hasPermission('reportes:cuentas-clientes'))  return '/reportes';
     if (this.hasPermission('system:monitor:read')) return '/system-monitor';
     if (this.hasPermission('polizas:audit:read'))  return '/polizas-auditoria';
     // Ningún permiso de módulo reconocido (2026-11-17, pedido explícito del usuario): antes caía

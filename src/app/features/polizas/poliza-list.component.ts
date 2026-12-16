@@ -2576,6 +2576,16 @@ export class PolizaListComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.exportandoContpaq = false;
+        // responseType 'blob': el cuerpo del error también llega como Blob (2026-12-15: p. ej. "Kore no
+        // respondió las ventas con tarjeta (NetPay)…"); se lee como texto para mostrar el mensaje real.
+        if (err?.error instanceof Blob) {
+          err.error.text().then((text: string) => {
+            let msg = 'Error al exportar la póliza para CONTPAQ';
+            try { msg = JSON.parse(text)?.error || msg; } catch { /* respuesta no era JSON */ }
+            this.toast.error(msg);
+          });
+          return;
+        }
         this.toast.error(err?.error?.error ?? 'Error al exportar la póliza para CONTPAQ');
       },
     });

@@ -62,7 +62,7 @@
         {{ vista === 'cobranza' ? 'Pólizas de pagos/cobros de cartera (CxC)' : 'Registro de asientos contables' }}
       </div>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2" style="flex-wrap:wrap; justify-content:flex-end;">
       <select class="form-control form-control-sm" style="width:90px;"
               [(ngModel)]="ejercicioActual" [ngModelOptions]="{standalone:true}" (ngModelChange)="onEjercicioChangeSelector()"
               [disabled]="loadingPeriodosDisponibles"
@@ -1545,9 +1545,9 @@
     </div>
 
     <!-- Footer -->
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap">
       <!-- Acciones izquierda -->
-      <div style="display:flex;gap:.5rem;flex:1">
+      <div style="display:flex;gap:.5rem;flex:1;flex-wrap:wrap">
         <button class="btn btn-secondary" (click)="exportarPoliza()" title="Descargar como Excel .xlsx"
                 *ngIf="movimientos.length > 0" [disabled]="exportando">
           <span *ngIf="exportando" class="spinner spinner-sm" style="margin-right:4px"></span>
@@ -1583,7 +1583,7 @@
       </div>
 
       <!-- Acciones derecha -->
-      <div style="flex:1;display:flex;justify-content:flex-end;gap:.5rem">
+      <div style="flex:1;display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap">
         <ng-container *ngIf="!viewMode">
           <button class="btn btn-secondary" (click)="closeModal()">Cancelar</button>
           <button class="btn btn-primary" (click)="save()" [disabled]="saving || (!isBalanced && totalDebe > 0)">
