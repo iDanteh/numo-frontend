@@ -40,6 +40,9 @@ import { NetpayReportePanelComponent }      from './components/netpay-reporte-pa
 import { ShopifyReportePanelComponent }     from './components/shopify-reporte-panel/shopify-reporte-panel.component';
 import { NetpayRecordatorioComponent }      from './components/netpay-recordatorio/netpay-recordatorio.component';
 import { ConciliacionRealPanelComponent }   from './components/conciliacion-real-panel/conciliacion-real-panel.component';
+import { ConciliacionManualComponent }      from './components/conciliacion-manual/conciliacion-manual.component';
+import { ConciliacionManualTablaComponent } from './components/conciliacion-manual/conciliacion-manual-tabla.component';
+import { ConciliacionManualCruceDetalleComponent } from './components/conciliacion-manual/conciliacion-manual-cruce-detalle.component';
 
 @NgModule({
   declarations: [
@@ -67,6 +70,9 @@ import { ConciliacionRealPanelComponent }   from './components/conciliacion-real
     ShopifyReportePanelComponent,
     NetpayRecordatorioComponent,
     ConciliacionRealPanelComponent,
+    ConciliacionManualComponent,
+    ConciliacionManualTablaComponent,
+    ConciliacionManualCruceDetalleComponent,
   ],
   imports: [
     CommonModule,
@@ -76,7 +82,12 @@ import { ConciliacionRealPanelComponent }   from './components/conciliacion-real
     SharedModule,
     LucideDynamicIcon,
     BaseChartDirective, // gráfico de tendencia del panel de Cortes (2026-10-22)
-    RouterModule.forChild([{ path: '', component: BanksComponent }]),
+    RouterModule.forChild([
+      { path: '', component: BanksComponent },
+      // Ruta hermana de pantalla completa — change conciliacion-manual-fase-c
+      // (2026-12-16, design.md "Frontend/Routing"). Resultante: /banks/conciliacion-manual.
+      { path: 'conciliacion-manual', component: ConciliacionManualComponent },
+    ]),
   ],
   providers: [
     // Solo los íconos del rediseño de botones de netpay-reporte-panel.component — NO es
