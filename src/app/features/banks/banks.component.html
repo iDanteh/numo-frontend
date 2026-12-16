@@ -113,6 +113,20 @@
           </svg>
         </button>
 
+        <!-- 3.8 Conciliación manual (Fase C) — pantalla completa, solo lectura, cruza
+             Fase A (clasificación) contra Fase B (póliza/folio CONTPAQ real). Mismo
+             gate de visibilidad que el botón anterior, es la misma familia de datos. -->
+        <a *ngIf="auth.hasPermission('banks:import') || auth.hasPermission('banks:read')"
+           class="btn-icon btn-icon-conciliacion-manual"
+           routerLink="/banks/conciliacion-manual"
+           title="Conciliación manual (cruce con pólizas CONTPAQ)">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
+               stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="14" height="14" rx="2"/>
+            <path d="M7 7h6M7 10h6M7 13h3"/>
+          </svg>
+        </a>
+
         <span class="toolbar-sep"></span>
 
         <!-- 4. Exportar plantilla -->

@@ -1,0 +1,129 @@
+import { TestBed } from '@angular/core/testing';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { of, throwError, Subject } from 'rxjs';
+
+import { ConciliacionManualComponent } from './conciliacion-manual.component';
+import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
+import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
+import { CruceConPolizasResponse } from '../../../../core/models/conciliacion-manual.model';
+
+function fakeItem(overrides: Partial<ConciliacionRealRunListItem> = {}): ConciliacionRealRunListItem {
+  return {
+    runId: 'run-1', banco: 'BBVA', year: 2026, month: 10,
+    archivo: { nombre: 'estado.pdf', sha256: 'abc' },
+    usuario: { userId: 'u-1', nombre: 'Ana' },
+    estado: 'aplicada',
+    error: null,
+    recuperacionCarreraCron: null,
+    resumen: { conciliado: 2, registrado: 0, diferencia: 0, ambiguo: 0, falta: 0, sobra: 0, fueraDeMes: 0 },
+    revertidaPor: null,
+    revertidaEn: null,
+    createdAt: '2026-10-10T00:00:00Z',
+    updatedAt: '2026-10-10T00:00:00Z',
+    ...overrides,
+  } as ConciliacionRealRunListItem;
+}
+
+const FAKE_CRUCE: CruceConPolizasResponse = {
+  runId: 'run-1', banco: 'BBVA', year: 2026, month: 10,
+  lineas: [{
+    idx: 0, resultado: 'registrado', fecha: '2026-10-02', concepto: 'PAGO E0', deposito: 1234.56,
+    movimientos: [{
+      movementId: 'mov-1',
+      cxcs: [{ serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
+    }],
+  }],
+};
+
+describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => {
+  let serviceSpy: jasmine.SpyObj<BankConciliacionRealService>;
+  let component: ConciliacionManualComponent;
+  let fixture: import('@angular/core/testing').ComponentFixture<ConciliacionManualComponent>;
+
+  beforeEach(async () => {
+    serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
+      'listarCorridas', 'obtenerCrucePolizas',
+    ]);
+    serviceSpy.listarCorridas.and.returnValue(of([fakeItem()]));
+
+    await TestBed.configureTestingModule({
+      imports: [CommonModule, FormsModule],
+      declarations: [ConciliacionManualComponent],
+      providers: [{ provide: BankConciliacionRealService, useValue: serviceSpy }],
+      schemas: [NO_ERRORS_SCHEMA], // child components (tabla/cruce-detalle) ya tienen specs propios
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(ConciliacionManualComponent);
+    component = fixture.componentInstance;
+  });
+
+  it('ngOnInit: carga el historial del banco/año/mes por defecto', () => {
+    fixture.detectChanges();
+    expect(serviceSpy.listarCorridas).toHaveBeenCalledWith(component.banco, component.year, component.month);
+    expect(component.historial.length).toBe(1);
+  });
+
+  it('historial vacío: no es error, solo lista vacía', () => {
+    serviceSpy.listarCorridas.and.returnValue(of([]));
+    fixture.detectChanges();
+    expect(component.historial).toEqual([]);
+    expect(component.historialError).toBeNull();
+  });
+
+  it('error al cargar historial: setea historialError con el mensaje del backend', () => {
+    serviceSpy.listarCorridas.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+    fixture.detectChanges();
+    expect(component.historialError).toBe('boom');
+  });
+
+  it('onFiltroChange: limpia la corrida/cruce seleccionados y recarga el historial', () => {
+    fixture.detectChanges();
+    component.runIdSeleccionado = 'run-1';
+    component.cruce = FAKE_CRUCE;
+
+    component.banco = 'Banamex';
+    component.onFiltroChange();
+
+    expect(component.runIdSeleccionado).toBeNull();
+    expect(component.cruce).toBeNull();
+    expect(serviceSpy.listarCorridas).toHaveBeenCalledWith('Banamex', component.year, component.month);
+  });
+
+  it('verCruce: pide el cruce con pólizas del runId elegido y lo expone', () => {
+    fixture.detectChanges();
+    serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+
+    component.verCruce(fakeItem({ runId: 'run-1' }));
+
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-1');
+    expect(component.runIdSeleccionado).toBe('run-1');
+    expect(component.cruce).toEqual(FAKE_CRUCE);
+    expect(component.cruceLoading).toBe(false);
+  });
+
+  it('verCruce: error -> cruceError con el mensaje del backend, cruce queda null', () => {
+    fixture.detectChanges();
+    serviceSpy.obtenerCrucePolizas.and.returnValue(throwError(() => ({ error: { error: 'No se encontró la corrida' } })));
+
+    component.verCruce(fakeItem({ runId: 'run-1' }));
+
+    expect(component.cruceError).toBe('No se encontró la corrida');
+    expect(component.cruce).toBeNull();
+  });
+
+  it('verCruce: una respuesta tardía de una corrida YA NO seleccionada no pisa el cruce actual', () => {
+    fixture.detectChanges();
+    const respuesta$ = new Subject<CruceConPolizasResponse>();
+    serviceSpy.obtenerCrucePolizas.and.returnValue(respuesta$.asObservable());
+
+    component.verCruce(fakeItem({ runId: 'run-viejo' }));
+    // El usuario elige OTRA corrida antes de que la primera responda.
+    component.runIdSeleccionado = 'run-nuevo';
+
+    respuesta$.next(FAKE_CRUCE);
+
+    expect(component.cruce).toBeNull();
+  });
+});

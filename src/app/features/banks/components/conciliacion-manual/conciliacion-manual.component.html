@@ -1,0 +1,72 @@
+<div class="cm-wrap">
+
+  <div class="cm-head">
+    <p class="cm-title">Conciliación Manual</p>
+    <p class="cm-sub">
+      Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
+      póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
+    </p>
+  </div>
+
+  <div class="cm-filtros">
+    <label class="cm-campo">
+      <span>Banco</span>
+      <select [(ngModel)]="banco" (ngModelChange)="onFiltroChange()">
+        <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
+      </select>
+    </label>
+
+    <label class="cm-campo">
+      <span>Año</span>
+      <input type="number" [(ngModel)]="year" (ngModelChange)="onFiltroChange()">
+    </label>
+
+    <label class="cm-campo">
+      <span>Mes</span>
+      <select [(ngModel)]="month" (ngModelChange)="onFiltroChange()">
+        <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="cm-body">
+
+    <div class="cm-historial">
+      <p class="cm-historial-title">Corridas de {{ banco }} — {{ mesLabel(month) }} {{ year }}</p>
+
+      <div *ngIf="historialLoading" class="cm-state">Cargando corridas…</div>
+      <div *ngIf="historialError" class="cm-state cm-state-error">{{ historialError }}</div>
+      <div *ngIf="!historialLoading && !historialError && historial.length === 0" class="cm-empty">
+        Sin corridas para este banco+mes.
+      </div>
+
+      <div
+        *ngFor="let item of historial"
+        class="cm-historial-item"
+        [class.cm-historial-item--activo]="runIdSeleccionado === item.runId"
+        (click)="verCruce(item)">
+        <span class="cm-historial-estado" [ngClass]="'cm-estado-' + item.estado">{{ item.estado }}</span>
+        <span class="cm-historial-fecha">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+        <span class="cm-historial-usuario">{{ item.usuario.nombre }}</span>
+      </div>
+    </div>
+
+    <div class="cm-cruce">
+      <ng-container *ngIf="runIdSeleccionado">
+        <div *ngIf="cruceLoading" class="cm-state">Cargando cruce con pólizas…</div>
+        <div *ngIf="cruceError" class="cm-state cm-state-error">{{ cruceError }}</div>
+
+        <app-conciliacion-manual-tabla
+          *ngIf="cruce"
+          [lineas]="cruce.lineas">
+        </app-conciliacion-manual-tabla>
+      </ng-container>
+
+      <div *ngIf="!runIdSeleccionado" class="cm-empty">
+        Elige una corrida del historial para ver el cruce con pólizas.
+      </div>
+    </div>
+
+  </div>
+
+</div>
