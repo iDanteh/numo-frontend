@@ -1,6 +1,6 @@
 import { Component, Input } from '@angular/core';
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
-import { LineaConCruce } from '../../../../core/models/conciliacion-manual.model';
+import { LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
 
 /** Etiqueta legible por `resultado` — mismas 6 categorías de línea que
  *  conciliacion-real-panel.component.ts#TABS (Fase A, sin 'sobra': esta vista solo
@@ -29,6 +29,8 @@ const RESULTADO_LABELS: Record<ConciliacionRealResultadoLinea, string> = {
  * color por categoría). Esta tabla define su propia paleta mínima y neutra por
  * `resultado`, sin inventar ni forzar una reutilización que no existe en el código.
  */
+export type FiltroFacturado = 'todos' | 'facturado' | 'no_facturado';
+
 @Component({
   standalone: false,
   selector: 'app-conciliacion-manual-tabla',
@@ -38,9 +40,42 @@ const RESULTADO_LABELS: Record<ConciliacionRealResultadoLinea, string> = {
 export class ConciliacionManualTablaComponent {
   @Input() lineas: LineaConCruce[] = [];
 
+  /** Filtro en memoria sobre `lineas[]` ya cargadas — sin ida al backend. */
+  filtroFacturado: FiltroFacturado = 'todos';
+
+  /** Modal de detalle de movimiento (monto banco / saldoErp / erpDiferencia),
+   *  abierto desde el Folio NUMO de cualquier línea, sin importar su `resultado`
+   *  (pedido explícito del usuario, 2026-12-16: "todos los folios, no solo
+   *  Diferencia") — null cuando está cerrado. */
+  diferenciaAbierta: { linea: LineaConCruce; movimiento: MovimientoConCxcs } | null = null;
+
   private _expandedIdx = new Set<number>();
 
   readonly RESULTADO_LABELS = RESULTADO_LABELS;
+
+  /** Líneas sin movimientos (falta/fuera_mes) quedan fuera en cuanto se filtra por
+   *  Facturado/No facturado: no tienen ningún CxC con el que coincidir. */
+  get lineasFiltradas(): LineaConCruce[] {
+    return this.lineas.filter((linea) => this._coincideFacturado(linea));
+  }
+
+  private _coincideFacturado(linea: LineaConCruce): boolean {
+    if (this.filtroFacturado === 'todos') return true;
+    const buscaFacturado = this.filtroFacturado === 'facturado';
+    return linea.movimientos.some((m) => m.cxcs.some((c) => !!c.folioFiscal === buscaFacturado));
+  }
+
+  /** Cualquier folio NUMO con movimiento real (no ausente) abre el modal -- ya no
+   *  se restringe a 'diferencia': el usuario también quiere consultar el detalle
+   *  de líneas conciliadas/registradas/etc. */
+  abrirDiferencia(linea: LineaConCruce, movimiento: MovimientoConCxcs): void {
+    if (!movimiento.folioNumo) return;
+    this.diferenciaAbierta = { linea, movimiento };
+  }
+
+  cerrarDiferencia(): void {
+    this.diferenciaAbierta = null;
+  }
 
   resultadoLabel(resultado: ConciliacionRealResultadoLinea): string {
     return RESULTADO_LABELS[resultado] ?? resultado;

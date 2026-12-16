@@ -7,5 +7,6 @@
 }
 .cmcd-facturado--si { color: #166534; background: #DCFCE7; }
 .cmcd-facturado--no { color: #92400E; background: #FEF3C7; }
+.cmcd-folio-fiscal { color: #64748B; font-size: 10.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .cmcd-sin-poliza { color: #B91C1C; font-style: italic; margin-top: .15rem; }
 .cmcd-polizas { margin: .15rem 0 0; padding-left: 1.1rem; }

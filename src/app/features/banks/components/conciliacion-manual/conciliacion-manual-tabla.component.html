@@ -1,33 +1,61 @@
 <div *ngIf="lineas.length === 0" class="cmt-empty">Sin líneas para esta corrida.</div>
 
-<table *ngIf="lineas.length > 0" class="cmt-tabla">
+<div *ngIf="lineas.length > 0" class="cmt-filtros">
+  <label class="cmt-campo">
+    <span>Facturación</span>
+    <select [(ngModel)]="filtroFacturado">
+      <option value="todos">Todos</option>
+      <option value="facturado">Facturado</option>
+      <option value="no_facturado">No facturado</option>
+    </select>
+  </label>
+</div>
+
+<div *ngIf="lineas.length > 0 && lineasFiltradas.length === 0" class="cmt-empty">
+  Ningún movimiento coincide con los filtros.
+</div>
+
+<table *ngIf="lineasFiltradas.length > 0" class="cmt-tabla">
   <thead>
     <tr>
       <th></th>
       <th>Fecha</th>
       <th>Concepto</th>
       <th>Depósito</th>
+      <th>Retiro</th>
       <th>Fase A</th>
+      <th>Folio NUMO</th>
       <th>CxCs</th>
     </tr>
   </thead>
   <tbody>
-    <ng-container *ngFor="let linea of lineas">
+    <ng-container *ngFor="let linea of lineasFiltradas">
       <tr class="cmt-fila" (click)="toggle(linea.idx)">
         <td class="cmt-toggle">{{ isExpanded(linea.idx) ? '▾' : '▸' }}</td>
         <td class="cmt-fecha">{{ linea.fecha | date:'dd/MM/yyyy' }}</td>
         <td class="cmt-concepto">{{ linea.concepto }}</td>
         <td class="cmt-deposito">{{ linea.deposito | number:'1.2-2' }}</td>
+        <td class="cmt-retiro">{{ linea.retiro | number:'1.2-2' }}</td>
         <td>
           <span class="cmt-badge" [ngClass]="'cmt-badge--' + linea.resultado">
             {{ resultadoLabel(linea.resultado) }}
+          </span>
+        </td>
+        <td class="cmt-folio-numo" (click)="$event.stopPropagation()">
+          <span
+            *ngFor="let mov of linea.movimientos"
+            class="cmt-folio-numo-item"
+            [class.cmt-folio-numo-item--clickable]="!!mov.folioNumo"
+            [title]="mov.folioNumo ? 'Ver detalle del movimiento' : null"
+            (click)="abrirDiferencia(linea, mov)">
+            {{ mov.folioNumo ?? '—' }}
           </span>
         </td>
         <td class="cmt-total-cxcs">{{ totalCxcs(linea) }}</td>
       </tr>
 
       <tr *ngIf="isExpanded(linea.idx)" class="cmt-detalle-fila">
-        <td [attr.colspan]="6">
+        <td [attr.colspan]="8">
           <div *ngIf="linea.movimientos.length === 0" class="cmt-sin-movimientos">
             Esta línea no matcheó ningún movimiento en Numo (sin CxC que cruzar contra pólizas).
           </div>
@@ -35,7 +63,10 @@
           <div *ngFor="let mov of linea.movimientos" class="cmt-movimiento">
             <div class="cmt-movimiento-id">Movimiento {{ mov.movementId }}</div>
 
-            <div *ngIf="mov.cxcs.length === 0" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+            <div *ngIf="mov.cxcs.length === 0 && mov.ficha" class="cmt-con-ficha">
+              Identificado con ficha {{ mov.ficha }} (sin CxC: no corresponde a factura/pago en el ERP).
+            </div>
+            <div *ngIf="mov.cxcs.length === 0 && !mov.ficha" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
 
             <app-conciliacion-manual-cruce-detalle
               *ngFor="let cxc of mov.cxcs"
@@ -47,3 +78,10 @@
     </ng-container>
   </tbody>
 </table>
+
+<app-conciliacion-manual-diferencia-modal
+  *ngIf="diferenciaAbierta"
+  [linea]="diferenciaAbierta.linea"
+  [movimiento]="diferenciaAbierta.movimiento"
+  (cerrar)="cerrarDiferencia()">
+</app-conciliacion-manual-diferencia-modal>
