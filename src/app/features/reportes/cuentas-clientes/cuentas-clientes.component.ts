@@ -414,8 +414,9 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return this.depositosVisibles.slice((p - 1) * this.porPaginaSug, p * this.porPaginaSug);
   }
 
+  /** Sin rastreabilidad, o sugerido como otros ingresos (venta / cliente PPD, 2026-12-16). */
   esOtrosIngresos(d: DepositoSugerido): boolean {
-    return d.claseDetalle === 'Sin rastreabilidad';
+    return d.claseDetalle === 'Sin rastreabilidad' || d.sugerencia?.tipo === 'otros_ingresos';
   }
 
   get otrosIngresos(): number {
@@ -429,8 +430,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
    */
   /** Posible anticipo (2026-12-14): el cliente probable no tiene cuentas pendientes por pagar en Kore. */
   esAnticipo(d: DepositoSugerido): boolean {
-    const v = d.ventaSugerida;
-    return !!(d.candidatos.length && !d.yaLigado?.variacion && v && !v.tipo && !v.aproximadas?.length && v.sinPendientes);
+    return d.sugerencia?.tipo === 'anticipo';
   }
 
   tieneVenta(d: DepositoSugerido): boolean {
