@@ -5,6 +5,7 @@ import { BankConciliacionRealService } from '../../../../core/services/bank-conc
 import { AuthService } from '../../../../core/services/auth.service';
 import {
   ConciliacionRealRun, ConciliacionRealRunListItem, ConciliacionRealLinea, ConciliacionRealTab,
+  ConciliacionRealArchivoDuplicado,
 } from '../../../../core/models/conciliacion-real.model';
 
 // Fix 1 (BLOCKER, review 4R sdd/conciliacion-bancaria-estado-cuenta-real): ApiService.uploadFiles()
@@ -71,6 +72,10 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
   historialError: string | null = null;
 
   corridaResultado: ConciliacionRealRun | null = null;
+  /** Solo advertencia (nunca bloquea): el archivo recién subido ya se había subido
+   *  antes (mismo sha256), en la corrida que indica. Solo se puebla tras POST /correr
+   *  — GET /corridas/:runId no lo trae, así que verCorrida() lo limpia. */
+  archivoDuplicadoAviso: ConciliacionRealArchivoDuplicado | null = null;
   activeTab: ConciliacionRealTab = 'conciliado';
   detalleLoading = false;
   detalleError: string | null = null;
@@ -124,6 +129,7 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
     this.pdfFile         = null;
     this.correrError     = null;
     this.corridaResultado = null;
+    this.archivoDuplicadoAviso = null;
     this.detalleError    = null;
     this.revertError     = null;
     this.activeTab       = 'conciliado';
@@ -144,6 +150,7 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
    *  y recarga el historial para la combinación nueva. */
   onFiltroChange(): void {
     this.corridaResultado = null;
+    this.archivoDuplicadoAviso = null;
     this.activeTab         = 'conciliado';
     this._cargarHistorial();
   }
@@ -180,6 +187,7 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
           this.pdfFile  = null;
           if (!this._sigueVigente(filtroSolicitado)) return;
           this.corridaResultado = run;
+          this.archivoDuplicadoAviso = run.archivoDuplicado;
           this.activeTab        = 'conciliado';
           this._cargarHistorial();
         },
@@ -209,6 +217,7 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
           this.detalleLoading = false;
           if (!this._sigueVigente(filtroSolicitado)) return;
           this.corridaResultado = run;
+          this.archivoDuplicadoAviso = null;
           this.activeTab         = 'conciliado';
         },
         error: (err) => {

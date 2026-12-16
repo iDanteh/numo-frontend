@@ -39,6 +39,10 @@
         {{ subiendo ? 'Corriendo…' : 'Correr conciliación' }}
       </button>
       <div class="crp-error" *ngIf="correrError">{{ correrError }}</div>
+      <div class="crp-aviso-duplicado" *ngIf="archivoDuplicadoAviso as dup">
+        Este mismo archivo ya se había subido el {{ dup.fecha | date:'dd/MM/yyyy HH:mm' }}
+        ({{ dup.banco }} {{ dup.month }}/{{ dup.year }}). La conciliación se corrió igual.
+      </div>
     </div>
     <div class="crp-sin-permiso" *ngIf="!puedeSubir">
       No tienes permiso para subir un estado de cuenta (banks:import).
