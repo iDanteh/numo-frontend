@@ -47,6 +47,26 @@ export interface NotaProveedor {
   relacionadas: { tipoRelacion: string; uuids: string[] }[];
 }
 
+/** Resumen de un CFDI relacionado (ventana de detalle). */
+export interface CfdiResumen {
+  uuid: string; serie?: string; folio?: string; fecha?: string; tipo?: string; total?: number;
+  emisor?: string; receptor?: string; satStatus?: string | null; tipoRelacion?: string | null; noEncontrado?: boolean;
+}
+
+/** Detalle de una nota de crédito o factura (ventana flotante de Posibles proveedores). */
+export interface CfdiDetalle {
+  uuid: string; serie: string; folio: string; fecha: string; fechaTimbrado: string | null; tipo: string; recibido: boolean;
+  emisor: { rfc: string; nombre: string | null; regimenFiscal: string | null };
+  receptor: { rfc: string; nombre: string | null; usoCFDI: string | null };
+  subTotal: number; descuento: number; total: number; moneda: string; tipoCambio: number; iva: number; retenciones: number;
+  metodoPago: string | null; formaPago: string | null; condicionesDePago: string | null; lugarExpedicion: string | null;
+  satStatus: string | null; erpStatus: string | null;
+  conceptos: { cantidad: number; claveProdServ: string; noIdentificacion: string | null; unidad: string | null; descripcion: string; valorUnitario: number; importe: number; descuento: number }[];
+  totalConceptos: number;
+  relacionados: { tipoRelacion: string; cfdis: CfdiResumen[] }[];
+  loRelacionan: CfdiResumen[];
+}
+
 /** Depósito sin identificar que cuadra con notas de crédito de un proveedor (reembolso / bonificación). */
 export interface PosibleProveedor {
   id: string; banco: string; fecha: string; folio: string | null; numeroAutorizacion: string | null;
@@ -216,6 +236,10 @@ export class CuentasClientesService {
   }
 
   /** estatus (2026-12-15): 'por_conciliar' = los "Por conciliar" de Bancos, en su propia pestaña. */
+  detalleCfdi(uuid: string): Observable<CfdiDetalle> {
+    return this.api.get(`${this.path}/cfdi/${encodeURIComponent(uuid)}`);
+  }
+
   posiblesProveedores(refrescar = false): Observable<{ depositos: PosibleProveedor[]; total: number; revisados: number; calculadoEn: string }> {
     return this.api.get(`${this.path}/posibles-proveedores`, refrescar ? { refrescar: '1' } : {});
   }
