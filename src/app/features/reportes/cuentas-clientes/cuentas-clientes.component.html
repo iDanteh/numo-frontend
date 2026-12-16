@@ -31,6 +31,8 @@
     <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias' && estatus === 'por_conciliar'" (click)="cambiar('sugerencias', 'por_conciliar')"
             title="Depósitos marcados en Bancos como «Por conciliar», con las mismas sugerencias">🕓 Por conciliar</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'cuentas'" (click)="cambiar('cuentas')">🏦 Cuentas → clientes</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'proveedores'" (click)="cambiar('proveedores')"
+            title="Depósitos que cuadran con notas de crédito de proveedores (CFDI recibidos): reembolsos / bonificaciones">🏭 Posibles proveedores</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'catalogo'" (click)="cambiar('catalogo')">📇 Catálogo de clientes</button>
   </div>
 
@@ -185,6 +187,9 @@
 
   <!-- ── Catálogo de clientes (buscar y posibles duplicados) ─────────────── -->
   <app-catalogo-clientes *ngIf="vista === 'catalogo'"></app-catalogo-clientes>
+
+  <!-- ── Posibles proveedores (notas de crédito de CFDI recibidos) ─────── -->
+  <app-posibles-proveedores *ngIf="vista === 'proveedores'"></app-posibles-proveedores>
 
   <!-- ── Cuentas → clientes ───────────────────────────────────────────── -->
   <ng-container *ngIf="vista === 'cuentas'">
