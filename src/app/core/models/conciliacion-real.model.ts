@@ -9,11 +9,14 @@
 export type ConciliacionRealEstado =
   | 'procesando' | 'aplicada' | 'reemplazada' | 'revertida' | 'fallida';
 
-/** Clasificación de una línea del estado de cuenta real (resultado de la Capa A/B). */
+/** Clasificación de una línea del estado de cuenta real (resultado de la Capa A/B).
+ *  'registrado' (Fase A, 2026-12-15, cruce con pólizas CONTPAQ): mismo caso que
+ *  'conciliado' (diferencia===0, identificado) pero al menos una CxC vinculada
+ *  todavía no tiene folioFiscal — no facturado. */
 export type ConciliacionRealResultadoLinea =
-  | 'conciliado' | 'diferencia' | 'ambiguo' | 'falta' | 'fuera_mes';
+  | 'conciliado' | 'registrado' | 'diferencia' | 'ambiguo' | 'falta' | 'fuera_mes';
 
-/** Las 6 pestañas del panel: las 5 categorías de línea más 'sobra' — BankMovement del
+/** Las 7 pestañas del panel: las 6 categorías de línea más 'sobra' — BankMovement del
  *  banco+mes que ninguna línea del estado de cuenta real reclamó ("extra en Numo"),
  *  que vive en `sobraIds`, no en `lineas[]` (no viene del archivo subido). */
 export type ConciliacionRealTab = ConciliacionRealResultadoLinea | 'sobra';
@@ -33,14 +36,19 @@ export interface ConciliacionRealLinea {
   diferencia: number | null;
 }
 
-/** Mismas 6 categorías que las pestañas del panel — conteos para el historial. */
+/** Mismas 7 categorías que las pestañas del panel — conteos para el historial. */
 export interface ConciliacionRealResumen {
   conciliado: number;
+  registrado: number;
   diferencia: number;
   ambiguo: number;
   falta: number;
   sobra: number;
   fueraDeMes: number;
+  /** Desglose por capa de match (MATCH_LAYER) de las líneas conciliado/registrado/diferencia —
+   *  opcional (corridas previas a este campo no lo traen). Ver ConciliacionRealRun.model.js
+   *  (backend) / conciliacion-matching.pure.js#calcularMatching. */
+  porCapa?: Record<string, number>;
 }
 
 export interface ConciliacionRealUsuarioSnapshot {

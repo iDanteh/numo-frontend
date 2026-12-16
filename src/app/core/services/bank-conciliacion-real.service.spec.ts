@@ -5,6 +5,7 @@ import { BankConciliacionRealService } from './bank-conciliacion-real.service';
 import { ApiService } from './api.service';
 import { environment } from '../../../environments/environment';
 import { ConciliacionRealRun, ConciliacionRealRunListItem } from '../models/conciliacion-real.model';
+import { CruceConPolizasResponse } from '../models/conciliacion-manual.model';
 
 const FAKE_RUN: ConciliacionRealRun = {
   runId: 'run-1', banco: 'BBVA', year: 2026, month: 11,
@@ -13,7 +14,7 @@ const FAKE_RUN: ConciliacionRealRun = {
   estado: 'aplicada',
   error: null,
   recuperacionCarreraCron: null,
-  resumen: { conciliado: 3, diferencia: 1, ambiguo: 0, falta: 2, sobra: 1, fueraDeMes: 0 },
+  resumen: { conciliado: 3, registrado: 0, diferencia: 1, ambiguo: 0, falta: 2, sobra: 1, fueraDeMes: 0 },
   lineas: [],
   sobraIds: ['mov-1'],
   revertidaPor: null,
@@ -111,5 +112,46 @@ describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)'
     req.flush(revertida);
 
     expect(resultado).toEqual(revertida);
+  });
+
+  // change conciliacion-manual-fase-c (2026-12-16)
+  it('obtenerCrucePolizas(): hace GET a /banks/conciliacion-real/corridas/:runId/cruce-polizas', () => {
+    const cruce: CruceConPolizasResponse = {
+      runId: 'run-1', banco: 'BBVA', year: 2026, month: 10,
+      lineas: [
+        {
+          idx: 0, resultado: 'registrado', fecha: '2026-10-02', concepto: 'PAGO E0', deposito: 1234.56,
+          movimientos: [{
+            movementId: 'mov-1',
+            cxcs: [{
+              serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
+              polizas: [{ polizaId: 348, polizaNumero: 802, folioContpaq: 802 }],
+            }],
+          }],
+        },
+      ],
+    };
+    let resultado: CruceConPolizasResponse | undefined;
+
+    service.obtenerCrucePolizas('run-1').subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/banks/conciliacion-real/corridas/run-1/cruce-polizas`);
+    expect(req.request.method).toBe('GET');
+    req.flush(cruce);
+
+    expect(resultado).toEqual(cruce);
+  });
+
+  it('obtenerCrucePolizas(): escapa el runId en la URL', () => {
+    let resultado: CruceConPolizasResponse | undefined;
+    service.obtenerCrucePolizas('run/raro con espacio').subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(
+      `${environment.apiUrl}/banks/conciliacion-real/corridas/${encodeURIComponent('run/raro con espacio')}/cruce-polizas`,
+    );
+    const fake: CruceConPolizasResponse = { runId: 'x', banco: 'BBVA', year: 2026, month: 10, lineas: [] };
+    req.flush(fake);
+
+    expect(resultado).toEqual(fake);
   });
 });
