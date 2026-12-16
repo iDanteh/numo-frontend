@@ -56,6 +56,8 @@ export interface DepositoSugerido {
     facturas: string[]; aplicado: number; resta: number;
     /** resta ≤ $50: sobrante chico (redondeo/comisión), no algo por aplicar */
     variacion: boolean;
+    /** Sobrante > $50: de qué tipo es la venta ligada (ppd | contado), si todas son del mismo */
+    sobranteDe?: 'ppd' | 'contado' | null;
     /** Con cuánto se liquidó cada factura contra su total */
     detalle: { remision: string; total: number | null; liquidaCon: number }[];
   } | null;
@@ -75,6 +77,8 @@ export interface DepositoSugerido {
   efectivo?:  { sumaDia: number; fichas: FichaCercana[] } | null;
   /** Precalculada (cada noche): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
   ventaSugerida: VentaSugerida | null;
+  /** Ninguna venta cuadra (2026-12-16): venta PPD / cliente PPD → otros ingresos; contado → posible anticipo */
+  sugerencia?: { tipo: 'otros_ingresos' | 'anticipo'; motivo: string } | null;
 }
 
 export interface VentaSugerida {
