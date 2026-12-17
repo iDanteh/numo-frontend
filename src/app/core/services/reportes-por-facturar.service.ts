@@ -244,8 +244,18 @@ export class ReportesPorFacturarService {
   }
 
   /** Recalcula, valida las denominaciones y guarda la ficha con folio (2026-11-05). */
-  guardarFicha(body: { rfc: string; centroCostoId: number; fechaInicio: string; fechaFin: string }): Observable<FichaGuardada> {
+  guardarFicha(body: {
+    rfc: string; centroCostoId: number; fechaInicio: string; fechaFin: string;
+    /** 2026-12-17 (botón "Ventas"): renglones a quitar con su motivo y ventas quitadas a agregar. */
+    quitar?: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[];
+    motivo?: string; agregar?: string[];
+  }): Observable<FichaGuardada> {
     return this.api.post<FichaGuardada>(`${this.path}/fichas/guardar`, body);
+  }
+
+  /** Ventas quitadas de fichas de la sucursal, pendientes de agregar (botón "Ventas", 2026-12-17). */
+  ventasQuitadas(rfc: string, centroCostoId: number): Observable<VentaQuitadaFicha[]> {
+    return this.api.get<VentaQuitadaFicha[]>(`${this.path}/fichas/ventas-quitadas`, { rfc, centroCostoId });
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
@@ -333,6 +343,9 @@ export interface MontosFicha {
   regresoFondo?: number;
   dotacionGastos?: number;
   dotacionViaticos?: number;
+  /** 2026-12-17 (botón "Ventas"): venta quitada de otra ficha que suma aquí / ventas quitadas (no suman). */
+  ventaAgregada?: number;
+  ventaQuitada?: number;
   totalEntregar:       number;
 }
 
@@ -385,6 +398,10 @@ export interface DetalleFicha {
   saldoFavorDe?:          string | null;
   /** Renglón de "Recibí efectivo" al que pertenece: recibidoCobranza, recibidoOtrasSucursales, contadoFacturadoEfectivo… (2026-12-01). */
   recibi?:      string | null;
+  /** 2026-12-17 (botón "Ventas"): por qué se quitó / de qué venta quitada viene. */
+  motivo?:           string | null;
+  conceptoOriginal?: string | null;
+  ventaQuitadaId?:   string | null;
   fecha:        string;
   importe:      number;
 }
@@ -452,6 +469,13 @@ export interface FichaGuardadaResumen {
   actualizadaPor?: UsuarioFicha | null;
   /** Renglones que coinciden con la búsqueda (remisión / factura). */
   coincidencias?: DetalleFicha[];
+}
+
+export interface VentaQuitadaFicha {
+  id: string; serie: string; dia: string; concepto: string;
+  remision: string | null; factura: string | null; cobro: string | null; cliente: string | null;
+  fecha: string | null; importe: number; motivo: string; quitadaPor: string | null; quitadaEn: string;
+  fichaQuitaFolio: string | null;
 }
 
 export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'coincidencias'> {
