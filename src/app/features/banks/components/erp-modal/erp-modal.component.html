@@ -340,7 +340,10 @@
             <span *ngIf="!movement?.fichaDriveWebViewLink" class="erp-ficha-requisito-dot"></span>
             Comprobante
           </span>
-          <span class="erp-ficha-requisito" [class.erp-ficha-requisito--ok]="!!movement?.ficha">
+          <!-- AJUSTE 2026-12-17: 'ficha-efectivo-transferencia' ya autocompleta movement.ficha
+               al confirmar (ver folioManualRequerido en el .ts) — este requisito solo aplica
+               a 'transferencia-caja' (Kore), que no tiene ningún folio digital de respaldo. -->
+          <span class="erp-ficha-requisito" *ngIf="folioManualRequerido" [class.erp-ficha-requisito--ok]="!!movement?.ficha">
             <svg *ngIf="movement?.ficha" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3">
               <path d="M4 10l5 5 7-8"/>
             </svg>
@@ -364,10 +367,11 @@
 
       <!-- Mitad izquierda (o "Paso 2" en modo solo ficha): documento de respaldo del depósito.
            Oculto hasta completar el paso 1 (ficha guardada) — salvo que ya hubiera un
-           documento de una sesión anterior, ese caso se muestra siempre. -->
+           documento de una sesión anterior, ese caso se muestra siempre. AJUSTE 2026-12-17:
+           sin folioManualRequerido no hay "paso 1" que esperar, se muestra de entrada. -->
       <div class="erp-ficha-doc-zone"
-           *ngIf="!modoSoloFicha || !!movement?.ficha || !!movement?.fichaDriveWebViewLink">
-        <span class="erp-ficha-paso-label" *ngIf="modoSoloFicha">Paso 2 · Comprobante</span>
+           *ngIf="!modoSoloFicha || !folioManualRequerido || !!movement?.ficha || !!movement?.fichaDriveWebViewLink">
+        <span class="erp-ficha-paso-label" *ngIf="modoSoloFicha && folioManualRequerido">Paso 2 · Comprobante</span>
         <div *ngIf="movement?.fichaDriveWebViewLink" class="erp-ficha-doc-preview">
           <div class="erp-ficha-doc-icon" [class.erp-ficha-doc-icon--pdf]="movement?.fichaDriveMimeType === 'application/pdf'">
             <svg *ngIf="movement?.fichaDriveMimeType !== 'application/pdf'" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -428,8 +432,12 @@
       </div>
 
       <!-- Mitad derecha (o "Paso 1" en modo solo ficha): folio (ficha). El prefijo "Paso 1 · "
-           vive en el mismo label existente (no uno nuevo aparte) para no duplicar texto. -->
-      <div class="erp-ficha-folio-zone">
+           vive en el mismo label existente (no uno nuevo aparte) para no duplicar texto.
+           AJUSTE 2026-12-17 (pedido explícito del usuario): oculta esta mitad entera cuando
+           modoSoloFicha es por 'ficha-efectivo-transferencia' — el backend ya autocompletó
+           movement.ficha con el folio real al confirmar, no hace falta mostrar ni pedir nada
+           acá (ver folioManualRequerido en el .ts). Fuera de modoSoloFicha, sin cambios. -->
+      <div class="erp-ficha-folio-zone" *ngIf="!modoSoloFicha || folioManualRequerido">
         <ng-container *ngIf="movement?.ficha">
           <!-- 2026-09-15 (pedido explícito del usuario, 3er ajuste): el label suelto
                "Nº ficha" se quita del flujo normal — el chip ya dice "Ficha {{n}}" con su

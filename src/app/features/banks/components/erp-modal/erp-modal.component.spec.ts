@@ -55,6 +55,16 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     } as ErpLink;
   }
 
+  // AJUSTE 2026-12-17: segundo origen de modoSoloFicha, distinto de erpLinkTransferenciaCaja()
+  // de arriba — este SÍ autocompleta movement.ficha en el backend al confirmar, así que NO
+  // exige folio manual (ver folioManualRequerido en el .ts).
+  function erpLinkFichaEfectivoTransferencia(erpId = 'FICHA-f-1'): ErpLink {
+    return {
+      erpId, saldoActual: 0, total: 0, folioFiscal: null,
+      origen: 'ficha-efectivo-transferencia',
+    } as ErpLink;
+  }
+
   beforeEach(() => {
     bankServiceSpy = jasmine.createSpyObj<BankService>('BankService', [
       'listErpCuentas', 'setErpIds', 'setFicha', 'deleteFicha',
@@ -108,6 +118,37 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       });
       expect(component.modoSoloFicha).toBeTrue();
     });
+
+    it('es true cuando algún erpLink viene de ficha-efectivo-transferencia', () => {
+      component.movement = buildMovement({
+        erpIds: ['FICHA-f-1'],
+        erpLinks: [erpLinkFichaEfectivoTransferencia()],
+      });
+      expect(component.modoSoloFicha).toBeTrue();
+    });
+  });
+
+  describe('folioManualRequerido', () => {
+    it('es true para transferencia-caja (folio físico, sin respaldo digital)', () => {
+      component.movement = buildMovement({
+        erpIds: ['CAJA-1'],
+        erpLinks: [erpLinkTransferenciaCaja()],
+      });
+      expect(component.folioManualRequerido).toBeTrue();
+    });
+
+    it('es false para ficha-efectivo-transferencia (el backend ya autocompleta movement.ficha)', () => {
+      component.movement = buildMovement({
+        erpIds: ['FICHA-f-1'],
+        erpLinks: [erpLinkFichaEfectivoTransferencia()],
+      });
+      expect(component.folioManualRequerido).toBeFalse();
+    });
+
+    it('es false fuera de modo solo ficha (no aplica)', () => {
+      component.movement = buildMovement(); // sin erpLinks de modo solo ficha
+      expect(component.folioManualRequerido).toBeFalse();
+    });
   });
 
   describe('fichaObligatoriaCompleta', () => {
@@ -151,6 +192,28 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     it('es true en modo solo ficha incompleto si el usuario no tiene permiso banks:ficha (no queda atrapado)', () => {
       authServiceSpy.hasPermission.and.callFake((p: string) => p !== 'banks:ficha');
       component.movement = movimientoTransferenciaCaja();
+      expect(component.fichaObligatoriaCompleta).toBeTrue();
+    });
+
+    // AJUSTE 2026-12-17 (pedido explícito del usuario): ficha-efectivo-transferencia ya NO
+    // exige folio manual — el backend lo autocompleta al confirmar (ver folioManualRequerido).
+    function movimientoFichaEfectivoTransferencia(overrides: Partial<BankMovement> = {}): BankMovement {
+      return buildMovement({
+        erpIds: ['FICHA-f-1'],
+        erpLinks: [erpLinkFichaEfectivoTransferencia()],
+        ...overrides,
+      });
+    }
+
+    it('ficha-efectivo-transferencia: es false sin comprobante, aunque ya tenga ficha autocompletada', () => {
+      component.movement = movimientoFichaEfectivoTransferencia({ ficha: '12001/2026' });
+      expect(component.fichaObligatoriaCompleta).toBeFalse();
+    });
+
+    it('ficha-efectivo-transferencia: es true con solo el comprobante, SIN exigir ficha', () => {
+      component.movement = movimientoFichaEfectivoTransferencia({
+        ficha: null, fichaDriveWebViewLink: 'https://drive/x',
+      });
       expect(component.fichaObligatoriaCompleta).toBeTrue();
     });
   });
