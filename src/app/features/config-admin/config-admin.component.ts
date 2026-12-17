@@ -72,6 +72,8 @@ export class ConfigAdminComponent implements OnInit, OnDestroy {
   // Sección activa en el rail — puramente de presentación (no hay ruta por sección,
   // todo el catálogo se sigue cargando de una).
   selectedSection: ConfigSection | null = null;
+  /** 2026-12-17 — entrada "Alertas de efectivo" (solo administrador; no es ConfigSection). */
+  viewingAlertas = false;
 
   // Valores desenmascarados temporalmente vía "Revelar" — puramente en memoria de
   // este componente, se pierden al navegar fuera (nunca se persisten ni se cachean
@@ -141,7 +143,17 @@ export class ConfigAdminComponent implements OnInit, OnDestroy {
   }
 
   seleccionar(section: ConfigSection): void {
+    this.viewingAlertas = false;
     this.selectedSection = section;
+  }
+
+  showAlertas(): boolean {
+    return this.auth.hasPermission('*');
+  }
+
+  seleccionarAlertas(): void {
+    this.viewingAlertas = true;
+    this.selectedSection = null;
   }
 
   // Estado visual del rail — no viene del backend, se deriva de los valores ya
