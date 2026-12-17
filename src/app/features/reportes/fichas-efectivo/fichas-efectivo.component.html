@@ -95,6 +95,14 @@
           <option *ngFor="let c of centros" [ngValue]="c.id">{{ c.sucursal }} ({{ c.serieFacturacion }})</option>
         </select>
       </div>
+      <div class="form-group-sm">
+        <label class="form-label-sm">Estado</label>
+        <div class="fe-hist__filtro" role="group" aria-label="Filtrar por estado">
+          <button type="button" [class.fe-hist__filtro--on]="estadoHistorial === null" (click)="filtrarEstado(null)">Todas</button>
+          <button type="button" [class.fe-hist__filtro--on]="estadoHistorial === 'vigente'" (click)="filtrarEstado('vigente')">🟢 Vigentes</button>
+          <button type="button" [class.fe-hist__filtro--on]="estadoHistorial === 'cancelada'" (click)="filtrarEstado('cancelada')">🔴 Canceladas</button>
+        </div>
+      </div>
       <div class="form-group-sm fe-buscador">
         <label class="form-label-sm">Buscar</label>
         <input type="search" class="form-control-sm" [(ngModel)]="qHistorial" (keyup.enter)="buscarHistorial()" placeholder="Folio de ficha, remisión (C0-261100086) o factura / global (A0-261100676)">
@@ -155,7 +163,7 @@
               </td>
             </tr>
           </ng-container>
-          <tr *ngIf="!historial.length"><td colspan="7" class="fe-hist__vacio">No hay fichas guardadas{{ qHistorial.trim() ? ' con esa búsqueda' : '' }}.</td></tr>
+          <tr *ngIf="!historial.length"><td colspan="7" class="fe-hist__vacio">No hay fichas {{ estadoHistorial === 'vigente' ? 'vigentes' : estadoHistorial === 'cancelada' ? 'canceladas' : 'guardadas' }}{{ qHistorial.trim() ? ' con esa búsqueda' : '' }}.</td></tr>
         </tbody>
       </table>
     </div>
@@ -608,6 +616,12 @@
   .fe-cancelada td:nth-child(6), .fe-cancelada td:last-child { text-decoration: none; }
   .fe-coincide td { background: #f8fafc; }
   /* Fichas guardadas (2026-12-17): tabla propia, columnas fijas y alineadas. */
+  .fe-hist__filtro { display: inline-flex; border: 1px solid #cbd5e1; border-radius: .45rem; overflow: hidden; background: #fff; }
+  .fe-hist__filtro button { border: 0; background: none; padding: .3rem .75rem; font-size: .8rem; color: #475569; cursor: pointer; white-space: nowrap; }
+  .fe-hist__filtro button + button { border-left: 1px solid #e2e8f0; }
+  .fe-hist__filtro button:hover { background: #f1f5f9; }
+  .fe-hist__filtro .fe-hist__filtro--on { background: #4f46e5; color: #fff; font-weight: 600; }
+  .fe-hist__filtro .fe-hist__filtro--on:hover { background: #4338ca; }
   .fe-hist__resumen { font-size: .8rem; color: #64748b; margin: .75rem 0 .4rem; }
   .fe-hist__marco { max-height: 560px; overflow: auto; border: 1px solid #e2e8f0; border-radius: .6rem; background: #fff; }
   .fe-hist { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .82rem; }
