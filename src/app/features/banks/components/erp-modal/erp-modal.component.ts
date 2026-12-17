@@ -1419,6 +1419,21 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     return (this.movement?.erpIds ?? []).filter(eid => this.esErpIdTransferenciaCaja(eid));
   }
 
+  // AJUSTE 2026-12-17 (pedido explícito del usuario): distingue, DENTRO de modoSoloFicha, cuál
+  // de los 2 orígenes lo disparó. 'transferencia-caja' (Kore) nunca tiene un documento digital
+  // de respaldo — el folio es FÍSICO, nadie lo conoce hasta que un humano lo escribe, así que
+  // sigue pidiéndose a mano ("Paso 1"). 'ficha-efectivo-transferencia' en cambio YA sabe qué
+  // Ficha de efectivo explica el depósito desde el momento del match — el backend autocompleta
+  // movement.ficha al confirmar (ver ficha-efectivo-transferencia-confirm.service.js), así que
+  // pedírselo de nuevo acá es redundante. false = no hace falta folio manual, solo comprobante.
+  private esErpIdTransferenciaCajaManual(eid: string): boolean {
+    return (this.movement?.erpLinks ?? []).some((l: ErpLink) => l.erpId === eid && l.origen === 'transferencia-caja');
+  }
+
+  get folioManualRequerido(): boolean {
+    return this.erpIdsTransferenciaCaja().some(eid => this.esErpIdTransferenciaCajaManual(eid));
+  }
+
   // "Modo solo ficha" (2026-09-14, pedido explícito del usuario): un movimiento resuelto
   // por Transferencia entre cajas nunca tiene una CxC real de Kore que vincular — auto-
   // detectado por dato (no importa por dónde se abrió el modal: panel de Transferencias,
@@ -1440,6 +1455,9 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   get fichaObligatoriaCompleta(): boolean {
     if (!this.modoSoloFicha) return true;
     if (!this.auth.hasPermission('banks:ficha')) return true;
+    // Ver folioManualRequerido arriba: 'ficha-efectivo-transferencia' ya trae el folio
+    // autocompletado por el backend, así que acá solo se exige el comprobante.
+    if (!this.folioManualRequerido) return !!this.movement?.fichaDriveWebViewLink;
     return !!this.movement?.ficha && !!this.movement?.fichaDriveWebViewLink;
   }
 
