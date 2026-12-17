@@ -25,7 +25,8 @@
     <div class="fe-fp__intro">
       Ventas retiradas de una ficha que no se agregaron a otra dentro del plazo de Alertas de efectivo<ng-container *ngIf="fpDesde"> (del {{ fpDesde | date:'dd/MM/yy':'UTC' }} en adelante)</ng-container>.
       Mientras una sucursal tenga ventas aquí sin autorizar, <b>no puede generar fichas</b>. Al autorizarlas con el motivo, la sucursal se desbloquea
-      y esas ventas <b>se agregan obligatoriamente a la siguiente ficha</b> que se guarde.
+      y quien autoriza decide: <b>agregarlas a la siguiente ficha</b> (entran obligatoriamente) o <b>no agregarlas</b>
+      (se liberan con un número de autorización y un formato que hay que llenar).
     </div>
     <div *ngIf="sucursalesBloqueadas.length" class="fe-fp__bloq">🔒 Bloqueadas: <b>{{ sucursalesBloqueadas.join(', ') }}</b></div>
     <div *ngIf="cargandoFP" class="text-xs text-muted">Cargando…</div>
@@ -55,12 +56,21 @@
       </div>
       <label class="form-label-sm">¿Por qué venció el plazo?</label>
       <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoFP" placeholder="Motivo (mínimo 10 caracteres). Se envía por correo con el desbloqueo."></textarea>
-      <div class="fe-acciones">
-        <span class="text-xs fe-mal" *ngIf="motivoNoAutorizar as m">⚠ {{ m }}</span>
-        <span class="text-xs" *ngIf="selFP.size">{{ selFP.size }} {{ selFP.size === 1 ? 'venta' : 'ventas' }} · {{ sumaFP | currency:'MXN':'symbol-narrow' }}</span>
-        <button class="btn btn-primary btn-sm" type="button" [disabled]="!!motivoNoAutorizar || autorizandoFP" (click)="autorizarFP()">
-          {{ autorizandoFP ? 'Autorizando…' : '🔓 Autorizar y desbloquear' }}
-        </button>
+      <div class="fe-fp__decision">
+        <div class="fe-fp__pregunta">¿Se agregan estas ventas a la ficha?
+          <span class="text-xs fe-mal" *ngIf="motivoNoAutorizar as m">⚠ {{ m }}</span>
+          <span class="text-xs" *ngIf="selFP.size">{{ selFP.size }} {{ selFP.size === 1 ? 'venta' : 'ventas' }} · {{ sumaFP | currency:'MXN':'symbol-narrow' }}</span>
+        </div>
+        <div class="fe-fp__opciones">
+          <button class="fe-fp__op fe-fp__op--si" type="button" [disabled]="!!motivoNoAutorizar || autorizandoFP" (click)="autorizarFP()">
+            <b>{{ autorizandoFP ? 'Autorizando…' : '✅ Sí, agregar' }}</b>
+            <span>Se desbloquea y entran obligatoriamente en la siguiente ficha de la sucursal.</span>
+          </button>
+          <button class="fe-fp__op fe-fp__op--no" type="button" [disabled]="!!motivoNoAutorizar || autorizandoFP" (click)="abrirLiberar()">
+            <b>🚫 No agregar</b>
+            <span>Se libera con un número de autorización y un formato que debes llenar.</span>
+          </button>
+        </div>
       </div>
     </ng-container>
 
@@ -83,7 +93,106 @@
         </table>
       </div>
     </ng-container>
+
+    <ng-container *ngIf="fpLiberadas.length">
+      <div class="fe-fp__titulo">Liberadas sin agregar <span class="text-xs text-muted">(con autorización; no entran en ninguna ficha)</span></div>
+      <div class="fe-tabla">
+        <table class="cfdi-table fe-ventas__tabla">
+          <thead><tr><th>Autorización</th><th>Sucursal</th><th>Fecha</th><th>Autorizó</th><th>Qué pasó con el efectivo</th><th>Responsable</th><th>Ventas</th><th class="num">Total</th><th></th></tr></thead>
+          <tbody>
+            <tr *ngFor="let g of fpLiberacionesAgrupadas">
+              <td><span class="fe-lib__num">{{ g.numero }}</span></td>
+              <td>{{ g.ventas[0].sucursal || '—' }}</td>
+              <td class="font-mono">{{ g.ventas[0].liberacion?.en | date:'dd/MM/yy HH:mm' }}</td>
+              <td>{{ g.ventas[0].liberacion?.por }}</td>
+              <td>{{ g.ventas[0].liberacion?.destinoTexto }}</td>
+              <td>{{ g.ventas[0].liberacion?.responsable }}</td>
+              <td>{{ g.ventas.length }}</td>
+              <td class="num">{{ g.total | currency:'MXN':'symbol-narrow' }}</td>
+              <td><button class="btn btn-ghost btn-sm" type="button" (click)="verLiberacion(g)">👁 Ver</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
   </div>
+
+  <!-- Autorización de liberación (2026-12-17): ventana flotante con número y formato a llenar. -->
+  <app-modal *ngIf="libVentana as lv" [title]="lv.guardada ? 'Autorización ' + lv.numero : 'Liberar sin agregar · autorización'" size="lg" (close)="cerrarLiberar()">
+    <div class="fe-lib">
+      <div class="fe-lib__cab">
+        <div>
+          <div class="fe-lib__etq">{{ lv.guardada ? 'Número de autorización' : 'Número de autorización (se confirma al guardar)' }}</div>
+          <div class="fe-lib__numero">{{ lv.numero }}</div>
+        </div>
+        <div class="fe-lib__datos">
+          <div><span>Sucursal</span>{{ lv.ventas[0]?.sucursal || '—' }}</div>
+          <div><span>Autoriza</span>{{ lv.guardada ? (lv.ventas[0]?.liberacion?.por || '—') : (nombreUsuario || '—') }}</div>
+          <div><span>Fecha</span>{{ (lv.en || null) | date:'dd/MM/yy HH:mm' }}{{ lv.en ? '' : 'Al guardar' }}</div>
+          <div><span>Total</span><b>{{ libTotal | currency:'MXN':'symbol-narrow' }}</b></div>
+        </div>
+      </div>
+
+      <div *ngIf="lv.guardada" class="fe-lib__ok">
+        ✅ Autorización guardada. {{ lv.siguenBloqueadas ? 'La sucursal sigue bloqueada: faltan ' + lv.siguenBloqueadas + ' ventas por autorizar.' : 'Estas ventas ya no bloquean a la sucursal.' }}
+      </div>
+
+      <div class="fe-tabla">
+        <table class="cfdi-table fe-ventas__tabla">
+          <thead><tr><th>Día</th><th>Remisión</th><th>Cliente</th><th>Se retiró en</th><th class="num">Importe</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let v of lv.ventas">
+              <td class="font-mono">{{ v.dia | date:'dd/MM/yy':'UTC' }}</td>
+              <td class="font-mono">{{ v.remision || '—' }}</td>
+              <td>{{ v.cliente || '—' }}</td>
+              <td class="font-mono">{{ v.fichaQuitaFolio ? 'Ficha ' + v.fichaQuitaFolio : '—' }}</td>
+              <td class="num">{{ v.importe | currency:'MXN':'symbol-narrow' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ng-container *ngIf="!lv.guardada; else libLeer">
+        <div class="fe-lib__motivo"><span>Por qué venció el plazo</span>{{ motivoFP }}</div>
+        <div class="fe-lib__form">
+          <label for="lib-destino">¿Qué pasó con el efectivo? *</label>
+          <select id="lib-destino" class="form-control-sm" [(ngModel)]="libForm.destino">
+            <option value="" disabled>Elige una opción</option>
+            <option *ngFor="let d of libDestinos" [value]="d.clave">{{ d.texto }}</option>
+          </select>
+          <label for="lib-resp">Responsable *</label>
+          <input id="lib-resp" class="form-control-sm" maxlength="120" [(ngModel)]="libForm.responsable" placeholder="Nombre de quien responde por estas ventas">
+          <label for="lib-ref">Referencia o comprobante {{ libForm.destino === 'deposito_otro_medio' ? '*' : '(opcional)' }}</label>
+          <input id="lib-ref" class="form-control-sm" maxlength="120" [(ngModel)]="libForm.referencia" placeholder="Folio del depósito, de la nota de crédito, del descuento…">
+          <label for="lib-exp">¿Por qué no se agregan? *</label>
+          <textarea id="lib-exp" class="form-control-sm" rows="3" maxlength="1000" [(ngModel)]="libForm.explicacion" placeholder="Explica la decisión (mínimo 20 caracteres)"></textarea>
+        </div>
+        <label class="fe-lib__conf"><input type="checkbox" [(ngModel)]="libForm.confirmo"> Confirmo que estas ventas <b>no se agregarán a ninguna ficha</b> y que la información es correcta.</label>
+      </ng-container>
+      <ng-template #libLeer>
+        <div class="fe-lib__leer">
+          <div><span>Por qué venció el plazo</span>{{ lv.ventas[0]?.autorizada?.motivo || '—' }}</div>
+          <div><span>Qué pasó con el efectivo</span>{{ lv.ventas[0]?.liberacion?.destinoTexto || '—' }}</div>
+          <div><span>Responsable</span>{{ lv.ventas[0]?.liberacion?.responsable || '—' }}</div>
+          <div><span>Referencia</span>{{ lv.ventas[0]?.liberacion?.referencia || '—' }}</div>
+          <div><span>Por qué no se agregan</span>{{ lv.ventas[0]?.liberacion?.explicacion || '—' }}</div>
+        </div>
+      </ng-template>
+    </div>
+    <div modal-footer>
+      <ng-container *ngIf="!lv.guardada; else libPie">
+        <span class="text-xs fe-mal" *ngIf="libFalta as f">⚠ {{ f }}</span>
+        <button class="btn btn-ghost" type="button" (click)="cerrarLiberar()" [disabled]="liberandoFP">Regresar</button>
+        <button class="btn btn-primary" type="button" (click)="guardarLiberacion()" [disabled]="!!libFalta || liberandoFP">
+          {{ liberandoFP ? 'Guardando…' : '🔓 Guardar autorización y desbloquear' }}
+        </button>
+      </ng-container>
+      <ng-template #libPie>
+        <button class="btn btn-ghost" type="button" (click)="imprimirLiberacion()">🖨 Imprimir</button>
+        <button class="btn btn-primary" type="button" (click)="cerrarLiberar()">Cerrar</button>
+      </ng-template>
+    </div>
+  </app-modal>
 
   <!-- ═════════════ HISTORIAL ═════════════ -->
   <div class="table-card fe-form fe-no-imprimir" *ngIf="vistaActual === 'historial'">
@@ -762,6 +871,34 @@
   .fe-fp__bloq { font-size: .85rem; color: #7f1d1d; background: #fef2f2; border: 1px solid #fecaca; border-radius: .5rem; padding: .5rem .85rem; margin-bottom: .75rem; }
   .fe-fp__vacio { font-size: .9rem; color: #047857; padding: .75rem 0; }
   .fe-fp__titulo { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: .92rem; margin: .9rem 0 .4rem; }
+  .fe-fp__decision { margin: .6rem 0 .4rem; }
+  .fe-fp__pregunta { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; font-weight: 700; font-size: .9rem; margin-bottom: .45rem; }
+  .fe-fp__opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .fe-fp__op { display: flex; flex-direction: column; gap: .2rem; text-align: left; border: 2px solid #e2e8f0; border-radius: .6rem; padding: .65rem .85rem; background: #fff; cursor: pointer; }
+  .fe-fp__op b { font-size: .9rem; }
+  .fe-fp__op span { font-size: .78rem; color: #475569; }
+  .fe-fp__op--si { border-color: #a7f3d0; background: #f0fdf4; } .fe-fp__op--si:hover:not(:disabled) { border-color: #059669; }
+  .fe-fp__op--si b { color: #047857; }
+  .fe-fp__op--no { border-color: #fecaca; background: #fef2f2; } .fe-fp__op--no:hover:not(:disabled) { border-color: #dc2626; }
+  .fe-fp__op--no b { color: #b91c1c; }
+  .fe-fp__op:disabled { opacity: .5; cursor: default; }
+  @media (max-width: 640px) { .fe-fp__opciones { grid-template-columns: minmax(0, 1fr); } }
+  .fe-lib__num { font-family: ui-monospace, monospace; font-weight: 700; background: #fef2f2; color: #991b1b; border-radius: .35rem; padding: .1rem .45rem; white-space: nowrap; }
+  .fe-lib__cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: center; background: #0f172a; color: #fff; border-radius: .6rem; padding: .85rem 1rem; margin-bottom: .75rem; }
+  .fe-lib__etq { font-size: .72rem; color: #cbd5e1; }
+  .fe-lib__numero { font-family: ui-monospace, monospace; font-size: 1.6rem; font-weight: 800; letter-spacing: .04em; }
+  .fe-lib__datos { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: .2rem 1.4rem; font-size: .85rem; }
+  .fe-lib__datos span, .fe-lib__motivo span, .fe-lib__leer span { display: block; font-size: .7rem; color: #94a3b8; }
+  .fe-lib__ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: .5rem; padding: .55rem .8rem; font-size: .85rem; margin-bottom: .6rem; }
+  .fe-lib__motivo { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .5rem .75rem; font-size: .85rem; margin: .6rem 0; }
+  .fe-lib__motivo span, .fe-lib__leer span { color: #64748b; }
+  .fe-lib__form { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: .5rem .75rem; align-items: center; font-size: .85rem; }
+  .fe-lib__form label { font-weight: 600; margin: 0; }
+  .fe-lib__form textarea { align-self: stretch; }
+  @media (max-width: 640px) { .fe-lib__form { grid-template-columns: minmax(0, 1fr); } }
+  .fe-lib__conf { display: flex; gap: .5rem; align-items: flex-start; font-size: .85rem; margin-top: .75rem; background: #fffbeb; border: 1px solid #fde68a; border-radius: .5rem; padding: .55rem .75rem; }
+  .fe-lib__leer { display: grid; gap: .5rem; font-size: .88rem; margin-top: .6rem; }
+  .fe-lib__leer div { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .45rem .7rem; white-space: pre-wrap; }
   .fe-bloqueo { display: flex; gap: .85rem; align-items: flex-start; margin: .75rem 0; padding: .9rem 1.1rem; border-radius: .6rem; background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; font-size: .88rem; }
   .fe-bloqueo__icono { font-size: 1.6rem; line-height: 1; }
   .fe-bloqueo__titulo { font-weight: 700; font-size: .98rem; margin-bottom: .2rem; }
