@@ -149,7 +149,7 @@
       <span class="text-xs fe-mal" *ngIf="motivoNoGuardar as m">⚠ {{ m }}</span>
       <!-- 2026-12-17 (pedido del usuario): quitar ventas de la ficha (con motivo) o agregar las quitadas antes. -->
       <button *ngIf="puedeVentas && f.detalle" class="btn btn-secondary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="abrirVentas()"
-              title="Quitar ventas que no entran (con su motivo) o agregar ventas quitadas de otras fichas">🧾 Ventas</button>
+              title="Retirar ventas que no entran (con su motivo) o agregar ventas retiradas de otras fichas">🧾 Ventas</button>
       <button class="btn btn-primary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="guardarEImprimir()">
         {{ guardando ? 'Guardando…' : '💾 Guardar e imprimir' }}
       </button>
@@ -160,9 +160,9 @@
     <app-modal *ngIf="ventanaVentas" [title]="'Ventas de la ficha — ' + (f.sucursal || '')" size="xl" (close)="cerrarVentas()">
       <div class="fe-ventas">
         <div class="fe-ventas__lado">
-          <div class="fe-ventas__titulo">➕ Agregar <span class="fe-ventas__sub">ventas quitadas de {{ f.sucursal || 'la sucursal' }} que no se han agregado a ninguna ficha<ng-container *ngIf="pendientesDesde"> (del {{ pendientesDesde | date:'dd/MM/yy':'UTC' }} en adelante)</ng-container></span></div>
+          <div class="fe-ventas__titulo">➕ Agregar <span class="fe-ventas__sub">ventas retiradas de {{ f.sucursal || 'la sucursal' }} que no se han agregado a ninguna ficha<ng-container *ngIf="pendientesDesde"> (del {{ pendientesDesde | date:'dd/MM/yy':'UTC' }} en adelante)</ng-container></span></div>
           <div *ngIf="cargandoPendientes" class="fe-ventas__vacio">Cargando…</div>
-          <div *ngIf="!cargandoPendientes && pendientes && !pendientes.length" class="fe-ventas__vacio">No hay ventas quitadas pendientes.</div>
+          <div *ngIf="!cargandoPendientes && pendientes && !pendientes.length" class="fe-ventas__vacio">No hay ventas retiradas pendientes.</div>
           <input *ngIf="pendientes?.length" class="form-control-sm fe-ventas__buscar" [(ngModel)]="filtroAgregar" placeholder="Buscar remisión, factura, cliente, motivo o ficha">
           <div class="fe-ventas__scroll" *ngIf="pendientes?.length">
             <table class="fe-ventas__tabla">
@@ -182,7 +182,7 @@
           </div>
         </div>
         <div class="fe-ventas__lado">
-          <div class="fe-ventas__titulo">➖ Quitar <span class="fe-ventas__sub">ventas facturadas que suman en esta ficha</span></div>
+          <div class="fe-ventas__titulo">➖ Retirar <span class="fe-ventas__sub">ventas facturadas que suman en esta ficha</span></div>
           <input class="form-control-sm fe-ventas__buscar" [(ngModel)]="filtroVentas" placeholder="Buscar remisión, factura o cliente">
           <div class="fe-ventas__scroll">
             <table class="fe-ventas__tabla">
@@ -208,13 +208,13 @@
           <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoAgregar" placeholder="Motivo (mínimo 5 caracteres)"></textarea>
         </div>
         <div>
-          <label class="form-label-sm">¿Por qué no entran las ventas que quitas?{{ selQuitar.size ? '' : ' (solo si quitas)' }}</label>
+          <label class="form-label-sm">¿Por qué no entran las ventas que retiras?{{ selQuitar.size ? '' : ' (solo si retiras)' }}</label>
           <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoQuitar" placeholder="Motivo (mínimo 5 caracteres)"></textarea>
         </div>
       </div>
       <div class="fe-ventas__resumen">
         Total actual {{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}
-        <span *ngIf="selQuitar.size"> · Quitas {{ selQuitar.size }}: −{{ sumaQuitar | currency:'MXN':'symbol-narrow' }}</span>
+        <span *ngIf="selQuitar.size"> · Retiras {{ selQuitar.size }}: −{{ sumaQuitar | currency:'MXN':'symbol-narrow' }}</span>
         <span *ngIf="selAgregar.size"> · Agregas {{ selAgregar.size }}: +{{ sumaAgregar | currency:'MXN':'symbol-narrow' }}</span>
         · <b>Nuevo total {{ nuevoTotal | currency:'MXN':'symbol-narrow' }}</b>
       </div>
@@ -456,7 +456,7 @@
                   <td class="font-mono">{{ d.remision || '—' }}</td>
                   <td>{{ d.cliente || (d.usuario ? 'Cajero: ' + d.usuario : '—') }}</td>
                   <td class="font-mono">{{ d.factura || (d.remision ? 'sin factura' : '—') }}<b *ngIf="d.esGlobal"> GLOBAL</b><div *ngIf="d.facturaPosterior" class="fe-anexo__tipo" title="Ese día estaba sin factura; suma en la ficha del día de la global">facturada en {{ d.facturaPosterior }} GLOBAL el {{ d.facturaPosteriorDia | date:'dd/MM/yy':'UTC' }}</div><div *ngIf="d.facturadaDespues" class="fe-facturada-despues" title="Estaba sin factura al hacer la ficha; se facturó después">{{ d.facturaUuid || '(facturada después — UUID aún no está en NUMO)' }}</div></td>
-                  <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.motivo" class="fe-anexo__tipo" title="Botón Ventas">{{ d.concepto === 'ventaAgregada' ? 'cobrada el ' + (d.cobradoEl | date:'dd/MM/yy':'UTC') + ' · quitada por: ' : 'quitada: ' }}{{ d.motivo }}</div><div *ngIf="d.motivoAgregar" class="fe-anexo__tipo" title="Botón Ventas">agregada: {{ d.motivoAgregar }}</div><div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
+                  <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.motivo" class="fe-anexo__tipo" title="Botón Ventas">{{ d.concepto === 'ventaAgregada' ? 'cobrada el ' + (d.cobradoEl | date:'dd/MM/yy':'UTC') + ' · retirada por: ' : 'retirada: ' }}{{ d.motivo }}</div><div *ngIf="d.motivoAgregar" class="fe-anexo__tipo" title="Botón Ventas">agregada: {{ d.motivoAgregar }}</div><div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
                   <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                   <td class="num">{{ d.facturado != null ? (d.facturado | currency:'MXN':'symbol-narrow') : '—' }}</td>
                 </tr>
