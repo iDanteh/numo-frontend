@@ -31,6 +31,8 @@
     <button class="cc-tab" [class.cc-tab--on]="vista === 'sugerencias' && estatus === 'por_conciliar'" (click)="cambiar('sugerencias', 'por_conciliar')"
             title="Depósitos marcados en Bancos como «Por conciliar», con las mismas sugerencias">🕓 Por conciliar</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'cuentas'" (click)="cambiar('cuentas')">🏦 Cuentas → clientes</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'proveedores'" (click)="cambiar('proveedores')"
+            title="Depósitos que cuadran con notas de crédito de proveedores (CFDI recibidos): reembolsos / bonificaciones">🏭 Posibles proveedores</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'catalogo'" (click)="cambiar('catalogo')">📇 Catálogo de clientes</button>
   </div>
 
@@ -54,7 +56,7 @@
         <span class="text-muted">{{ resumen.noIdentificados - resumen.conHuella }} no traen cuenta, CLABE ni emisor en el concepto.</span>
       </span>
       <label class="text-xs cc-nw"><input type="checkbox" [(ngModel)]="soloConVenta" (ngModelChange)="paginaSug = 1"> Solo con venta sugerida ({{ conVentaVisibles }})</label>
-      <label class="text-xs cc-nw" title="Depósitos sin datos de quién pagó (Otros ingresos · sin rastreabilidad)">
+      <label class="text-xs cc-nw" title="Depósitos sin datos de quién pagó (Otros ingresos · sin rastreabilidad) y los sugeridos como otros ingresos (venta o cliente PPD)">
         <input type="checkbox" [(ngModel)]="soloOtrosIngresos" (ngModelChange)="paginaSug = 1; $event && (clase = '')"> Solo otros ingresos ({{ otrosIngresos }})
       </label>
       <label class="text-xs cc-nw" title="También los que no tienen cliente probable, con el motivo">
@@ -140,7 +142,9 @@
                     <div class="text-muted">{{ v.plataforma?.procesador }} · comisión {{ v.plataforma?.pct }} %<span class="cc-mal" *ngIf="v.alternativas"> · ⚠ +{{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }}</span></div>
                   </ng-container>
                 </div>
-                <ng-template #sinPla><span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion" class="text-muted">—</span></ng-template>
+                <ng-template #sinPla><span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion && !d.sugerencia" class="text-muted">—</span></ng-template>
+                <div *ngIf="d.yaLigado?.sobranteDe && d.sugerencia as sg" [class]="sg.tipo === 'anticipo' ? 'cc-anticipo' : 'cc-otrosing'">
+                  {{ sg.tipo === 'anticipo' ? '💙' : '🟣' }} <b>{{ sg.tipo === 'anticipo' ? 'Posible anticipo' : 'Otros ingresos' }}</b><div class="text-muted">{{ sg.motivo }}</div></div>
                 <ng-container *ngIf="d.candidatos.length && !d.yaLigado?.variacion && d.ventaSugerida as v; else sinCalc">
                   <div *ngIf="v.tipo" class="cc-venta">
                     <div *ngFor="let k of v.cuentas" class="cc-nw">✅ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}
@@ -156,7 +160,8 @@
                       <div class="text-muted" *ngIf="!esVariacion(v.aproximadas[0].dif)">venta{{ v.aproximadas.length === 1 ? '' : 's' }} sugerida{{ v.aproximadas.length === 1 ? '' : 's' }}</div>
                     </div>
                     <ng-template #ningunaCelda>
-                      <div *ngIf="v.sinPendientes; else ningunaCuadra" class="cc-anticipo">💙 <b>Posible anticipo</b><div class="text-muted">sin cuentas pendientes en Kore</div></div>
+                      <div *ngIf="d.sugerencia && !d.yaLigado?.sobranteDe; else ningunaCuadra" [class]="d.sugerencia.tipo === 'anticipo' ? 'cc-anticipo' : 'cc-otrosing'">
+                        {{ d.sugerencia.tipo === 'anticipo' ? '💙' : '🟣' }} <b>{{ d.sugerencia.tipo === 'anticipo' ? 'Posible anticipo' : 'Otros ingresos' }}</b><div class="text-muted">{{ d.sugerencia.motivo }}</div></div>
                       <ng-template #ningunaCuadra><span class="text-muted">Ninguna cuadra<span class="cc-mal" *ngIf="v.advertencia"> ⚠</span></span></ng-template>
                     </ng-template>
                   </ng-container>
@@ -182,6 +187,9 @@
 
   <!-- ── Catálogo de clientes (buscar y posibles duplicados) ─────────────── -->
   <app-catalogo-clientes *ngIf="vista === 'catalogo'"></app-catalogo-clientes>
+
+  <!-- ── Posibles proveedores (notas de crédito de CFDI recibidos) ─────── -->
+  <app-posibles-proveedores *ngIf="vista === 'proveedores'"></app-posibles-proveedores>
 
   <!-- ── Cuentas → clientes ───────────────────────────────────────────── -->
   <ng-container *ngIf="vista === 'cuentas'">
@@ -309,6 +317,7 @@
         <b>{{ y.aplicado | currency:'MXN':'symbol-narrow' }} en {{ y.facturas.length }} factura{{ y.facturas.length === 1 ? '' : 's' }}</b>
         <span *ngIf="y.variacion" class="cc-pill cc-pill--var">Con variación {{ y.resta | currency:'MXN':'symbol-narrow' }}</span>
         <span *ngIf="!y.variacion && y.resta > 0.05">sobrante <b>{{ y.resta | currency:'MXN':'symbol-narrow' }}</b></span>
+        <span *ngIf="y.sobranteDe && d.sugerencia as sg" [class]="sg.tipo === 'anticipo' ? 'cc-anticipo' : 'cc-otrosing'">{{ sg.tipo === 'anticipo' ? '💙 Posible anticipo' : '🟣 Otros ingresos' }} · venta {{ y.sobranteDe === 'ppd' ? 'PPD' : 'de contado' }}</span>
         <span *ngIf="faltante(y) > 0.05" class="cc-mal">faltante <b>{{ faltante(y) | currency:'MXN':'symbol-narrow' }}</b></span></div>
       <div><span class="text-muted">Quién pagó</span>
         <b *ngIf="d.huella as hu; else qpNo"><span class="cc-tipo">{{ etiquetaTipo[hu.tipo] }}</span> <span class="font-mono">{{ hu.valor }}</span></b>
@@ -447,8 +456,9 @@
           · diferencia <b>{{ a.dif | currency:'MXN':'symbol-narrow' }}</b>
         </div>
       </div>
-      <div *ngIf="!v.tipo && !v.aproximadas?.length && v.sinPendientes" class="cc-anticipo cc-venta--grande">
-        💙 <b>Posible anticipo</b>: ninguno de los clientes probables tiene cuentas pendientes por pagar en Kore.
+      <div *ngIf="!v.tipo && !v.aproximadas?.length && v.sinPendientes && d.sugerencia as sg" [class]="(sg.tipo === 'anticipo' ? 'cc-anticipo' : 'cc-otrosing') + ' cc-venta--grande'">
+        <ng-container *ngIf="sg.tipo === 'anticipo'; else oiDet">💙 <b>Posible anticipo</b>: ninguno de los clientes probables tiene cuentas pendientes por pagar en Kore ({{ sg.motivo }}).</ng-container>
+        <ng-template #oiDet>🟣 <b>Otros ingresos</b>: el cliente compra a crédito (PPD) y no tiene cuentas pendientes por pagar en Kore.</ng-template>
       </div>
       <div *ngIf="!v.tipo && !v.aproximadas?.length && !v.sinPendientes" class="text-xs">
         Ninguna factura con saldo de los clientes probables cuadra con {{ monto(d) | currency:'MXN':'symbol-narrow' }}
@@ -593,6 +603,7 @@
   .cc-actual td { background:#fef9c3 !important; }
   .cc-mal { color:#b45309; }
   .cc-anticipo { background:#e0f2fe; color:#075985; border-radius:6px; padding:4px 8px; }
+  .cc-otrosing { background:#f3e8ff; color:#6b21a8; border-radius:6px; padding:4px 8px; }
   tr.cc-fila--anticipo > td { background:#e0f2fe !important; }
   .cc-ya-identificado { background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:6px; padding:8px 12px; margin-bottom:10px; font-weight:600; }
   .cc-ok { color:#15803d; font-weight:600; }

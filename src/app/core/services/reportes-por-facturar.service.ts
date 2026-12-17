@@ -244,8 +244,20 @@ export class ReportesPorFacturarService {
   }
 
   /** Recalcula, valida las denominaciones y guarda la ficha con folio (2026-11-05). */
-  guardarFicha(body: { rfc: string; centroCostoId: number; fechaInicio: string; fechaFin: string }): Observable<FichaGuardada> {
+  guardarFicha(body: {
+    rfc: string; centroCostoId: number; fechaInicio: string; fechaFin: string;
+    /** 2026-12-17 (botón "Ventas"): renglones a quitar con su motivo y ventas quitadas a agregar. */
+    quitar?: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[];
+    motivo?: string; agregar?: string[];
+    /** 2026-12-17: cálculo de la ficha generada (vale 10 min en el servidor): guardar sin volver a Kore. */
+    calculoId?: string | null;
+  }): Observable<FichaGuardada> {
     return this.api.post<FichaGuardada>(`${this.path}/fichas/guardar`, body);
+  }
+
+  /** Ventas quitadas de fichas de la sucursal, pendientes de agregar (botón "Ventas", 2026-12-17). */
+  ventasQuitadas(rfc: string, centroCostoId: number): Observable<VentaQuitadaFicha[]> {
+    return this.api.get<VentaQuitadaFicha[]>(`${this.path}/fichas/ventas-quitadas`, { rfc, centroCostoId });
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
@@ -328,6 +340,14 @@ export interface MontosFicha {
   mostradorKoreEfectivo?: number;
   /** 2026-11-30: efectivo del día con factura individual (hoja CONTADO FACTURADO del Excel). */
   contadoFacturadoEfectivo?: number;
+  /** 2026-12-17: dotaciones de caja (transferencias entre cajas de Kore), solo informativas. */
+  dotacionFondo?: number;
+  regresoFondo?: number;
+  dotacionGastos?: number;
+  dotacionViaticos?: number;
+  /** 2026-12-17 (botón "Ventas"): venta quitada de otra ficha que suma aquí / ventas quitadas (no suman). */
+  ventaAgregada?: number;
+  ventaQuitada?: number;
   totalEntregar:       number;
 }
 
@@ -380,11 +400,17 @@ export interface DetalleFicha {
   saldoFavorDe?:          string | null;
   /** Renglón de "Recibí efectivo" al que pertenece: recibidoCobranza, recibidoOtrasSucursales, contadoFacturadoEfectivo… (2026-12-01). */
   recibi?:      string | null;
+  /** 2026-12-17 (botón "Ventas"): por qué se quitó / de qué venta quitada viene. */
+  motivo?:           string | null;
+  conceptoOriginal?: string | null;
+  ventaQuitadaId?:   string | null;
   fecha:        string;
   importe:      number;
 }
 
 export interface FichaEfectivo {
+  /** 2026-12-17: id del cálculo guardado 10 min en el servidor (solo ficha generada). */
+  calculoId?:    string | null;
   generadoEn:    string;
   centroCostoId: number;
   sucursal:      string | null;
@@ -403,6 +429,8 @@ export interface FichaEfectivo {
   anexoActualizadoEn?: string | null;
   /** Desde 2026-11-26 el retiro de efectivo (RETEF) es informativo: no resta del total. */
   retiroEfectivoInformativo?: boolean;
+  /** 2026-12-17: devoluciones, gastos, viáticos y faltante ya no restan (van en la leyenda). */
+  salidasInformativas?: boolean;
 }
 
 /** Resultado de Anexo › Actualizar. */
@@ -447,6 +475,13 @@ export interface FichaGuardadaResumen {
   coincidencias?: DetalleFicha[];
 }
 
+export interface VentaQuitadaFicha {
+  id: string; serie: string; dia: string; concepto: string;
+  remision: string | null; factura: string | null; cobro: string | null; cliente: string | null;
+  fecha: string | null; importe: number; motivo: string; quitadaPor: string | null; quitadaEn: string;
+  fichaQuitaFolio: string | null;
+}
+
 export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'coincidencias'> {
   centroCostoId:  number;
   sucursalBanco:  string | null;
@@ -458,6 +493,8 @@ export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'c
   anexoActualizadoEn?: string | null;
   canceladaPor?:  UsuarioFicha | null;
   retiroEfectivoInformativo?: boolean;
+  /** 2026-12-17: devoluciones, gastos, viáticos y faltante ya no restan (van en la leyenda). */
+  salidasInformativas?: boolean;
   actualizaciones?: { en: string; por: UsuarioFicha; totalAntes: number | null; totalDespues: number | null }[];
 }
 

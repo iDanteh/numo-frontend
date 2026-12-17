@@ -41,6 +41,41 @@ export interface CuentaConClientes {
   clientes:   ClienteDeCuenta[];
 }
 
+/** Nota de crédito (CFDI de egreso) de los CFDI RECIBIDOS: la emitió el proveedor a nuestro nombre. */
+export interface NotaProveedor {
+  uuid: string; serie: string; folio: string; fecha: string; total: number; concepto: string;
+  relacionadas: { tipoRelacion: string; uuids: string[] }[];
+}
+
+/** Resumen de un CFDI relacionado (ventana de detalle). */
+export interface CfdiResumen {
+  uuid: string; serie?: string; folio?: string; fecha?: string; tipo?: string; total?: number;
+  emisor?: string; receptor?: string; satStatus?: string | null; tipoRelacion?: string | null; noEncontrado?: boolean;
+}
+
+/** Detalle de una nota de crédito o factura (ventana flotante de Posibles proveedores). */
+export interface CfdiDetalle {
+  uuid: string; serie: string; folio: string; fecha: string; fechaTimbrado: string | null; tipo: string; recibido: boolean;
+  emisor: { rfc: string; nombre: string | null; regimenFiscal: string | null };
+  receptor: { rfc: string; nombre: string | null; usoCFDI: string | null };
+  subTotal: number; descuento: number; total: number; moneda: string; tipoCambio: number; iva: number; retenciones: number;
+  metodoPago: string | null; formaPago: string | null; condicionesDePago: string | null; lugarExpedicion: string | null;
+  satStatus: string | null; erpStatus: string | null;
+  conceptos: { cantidad: number; claveProdServ: string; noIdentificacion: string | null; unidad: string | null; descripcion: string; valorUnitario: number; importe: number; descuento: number }[];
+  totalConceptos: number;
+  relacionados: { tipoRelacion: string; cfdis: CfdiResumen[] }[];
+  loRelacionan: CfdiResumen[];
+}
+
+/** Depósito sin identificar que cuadra con notas de crédito de un proveedor (reembolso / bonificación). */
+export interface PosibleProveedor {
+  id: string; banco: string; fecha: string; folio: string | null; numeroAutorizacion: string | null;
+  deposito: number; status: string; concepto: string; ordenante: string | null;
+  proveedor: { rfc: string; nombre: string };
+  notas: NotaProveedor[]; sumaNotas: number; dif: number; motivos: string[];
+  confianza: 'alta' | 'media'; varios: boolean;
+}
+
 export interface DepositoSugerido {
   id:         string;
   banco:      string;
@@ -56,6 +91,8 @@ export interface DepositoSugerido {
     facturas: string[]; aplicado: number; resta: number;
     /** resta ≤ $50: sobrante chico (redondeo/comisión), no algo por aplicar */
     variacion: boolean;
+    /** Sobrante > $50: de qué tipo es la venta ligada (ppd | contado), si todas son del mismo */
+    sobranteDe?: 'ppd' | 'contado' | null;
     /** Con cuánto se liquidó cada factura contra su total */
     detalle: { remision: string; total: number | null; liquidaCon: number }[];
   } | null;
@@ -75,6 +112,8 @@ export interface DepositoSugerido {
   efectivo?:  { sumaDia: number; fichas: FichaCercana[] } | null;
   /** Precalculada (cada noche): cuenta(s) por cobrar del cliente probable que cuadran con el depósito. */
   ventaSugerida: VentaSugerida | null;
+  /** Ninguna venta cuadra (2026-12-16): venta PPD / cliente PPD → otros ingresos; contado → posible anticipo */
+  sugerencia?: { tipo: 'otros_ingresos' | 'anticipo'; motivo: string } | null;
 }
 
 export interface VentaSugerida {
@@ -197,6 +236,14 @@ export class CuentasClientesService {
   }
 
   /** estatus (2026-12-15): 'por_conciliar' = los "Por conciliar" de Bancos, en su propia pestaña. */
+  detalleCfdi(uuid: string): Observable<CfdiDetalle> {
+    return this.api.get(`${this.path}/cfdi/${encodeURIComponent(uuid)}`);
+  }
+
+  posiblesProveedores(refrescar = false): Observable<{ depositos: PosibleProveedor[]; total: number; revisados: number; calculadoEn: string }> {
+    return this.api.get(`${this.path}/posibles-proveedores`, refrescar ? { refrescar: '1' } : {});
+  }
+
   sugerencias(banco: string, todos = false, estatus: EstatusSugerencias = 'no_identificados'): Observable<{ resumen: ResumenSugerencias; depositos: DepositoSugerido[] }> {
     return this.api.get(`${this.path}/sugerencias`, { ...(banco ? { banco } : {}), ...(todos ? { todos: 1 } : {}), estatus });
   }
