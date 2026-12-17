@@ -2281,6 +2281,18 @@
                     </span>
                   </ng-template>
                 </ng-template>
+
+                <!-- arquitectura-erp-modal-fichas-efectivo (2026-12-17): eje SEPARADO de
+                     status (mismo criterio que conciliacionReal) — informativo ADICIONAL,
+                     nunca reemplaza el badge de status de arriba. Reusa .mov-ficha-chip
+                     (misma clase que el chip "Ficha N" de transferencia entre cajas, columna
+                     IDS ERP) para no sumar una clase de badge más al CSS. -->
+                <span *ngIf="m.fichaEfectivoEstado?.estado === 'vinculado'"
+                      class="mov-ficha-chip"
+                      style="margin-top:.25rem"
+                      [title]="'Las Fichas de efectivo vinculadas cubren el depósito (eje separado de status) — desde ' + (m.fichaEfectivoEstado?.vinculadoEn ? (m.fichaEfectivoEstado?.vinculadoEn | date:'dd/MM/yy') : '?')">
+                  Ficha cuadra
+                </span>
               </td>
 
               <!-- IDs ERP -->
@@ -2293,15 +2305,16 @@
                     ↔ {{ ti.folio || '—' }}
                   </span>
 
-                  <!-- Badge "n CxC" con dropdown de detalle — nunca para un match de
+                  <!-- Badge "n CxC" (+ "m Ficha(s)" — arquitectura-erp-modal-fichas-efectivo,
+                       2026-12-17) con dropdown de detalle — nunca para un match de
                        transferencia entre cajas: el erpLink es sintético (CAJA-<koreId>),
                        no una CxC real, mostrarlo como "1 CxC" es engañoso. -->
-                  <ng-container *ngIf="(m.erpIds || []).length > 0 && !esTransferenciaCaja(m)">
+                  <ng-container *ngIf="((m.erpIds || []).length > 0 || (m.fichaEfectivoLinks || []).length > 0) && !esTransferenciaCaja(m)">
                     <div class="erp-count-wrap" style="position:relative">
                       <button class="erp-count-badge"
                               (click)="toggleErpDetail(m._id, $event)"
-                              [title]="(m.erpIds || []).length + ' CxC vinculada' + ((m.erpIds || []).length !== 1 ? 's' : '')">
-                        {{ (m.erpIds || []).length }} CxC
+                              [title]="erpCountBadgeLabel(m)">
+                        {{ erpCountBadgeLabel(m) }}
                       </button>
 
                       <!-- Dropdown detalle CxC -->
@@ -2310,7 +2323,7 @@
                            [style.top.px]="erpDetailPos?.top"
                            [style.left.px]="erpDetailPos?.left"
                            (click)="$event.stopPropagation()">
-                        <div class="erp-detail-header">CxC vinculadas</div>
+                        <div *ngIf="(m.erpIds || []).length > 0" class="erp-detail-header">CxC vinculadas</div>
                         <div *ngFor="let link of (m.erpLinks || [])" class="erp-detail-row">
                           <span class="erp-detail-folio">
                             {{ (link.serie && link.folioExterno) ? (link.serie + '-' + link.folioExterno) : '—' }}
@@ -2322,6 +2335,18 @@
                                   (click)="removeErpId(m, link.erpId, $event)"
                                   title="Desvincular esta CxC">✕</button>
                         </div>
+                        <!-- Fichas de efectivo vinculadas (arquitectura-erp-modal-fichas-
+                             efectivo, 2026-12-17) — mismo criterio visual que las filas de
+                             CxC de arriba (folio+contexto a la izquierda, importe a la
+                             derecha), sin botón de desvincular acá (eso vive en erp-modal). -->
+                        <div *ngIf="(m.fichaEfectivoLinks || []).length > 0" class="erp-detail-header" style="margin-top:.4rem">Fichas de efectivo</div>
+                        <div *ngFor="let link of (m.fichaEfectivoLinks || [])" class="erp-detail-row">
+                          <span class="erp-detail-folio">
+                            Ficha {{ link.folio ?? '—' }}/{{ link.anio ?? '—' }}{{ link.sucursal ? (' · ' + link.sucursal) : '' }}
+                          </span>
+                          <span class="erp-detail-monto">{{ link.importe | number:'1.2-2' }}</span>
+                        </div>
+
                         <!-- "Puntos" (2026-11-18, pedido explícito del usuario): renglón propio
                              para el monedero Club Tuberos usado como forma de pago — separado de
                              "Otros" para tener rastro de cuánto se cubrió con puntos, de cara a

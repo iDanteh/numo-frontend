@@ -43,6 +43,12 @@
   margin-left: .5rem;
 }
 .modal-close:hover { color: #374151; background: #f1f5f9; }
+/* Guardar (confirmErp) reubicado al header (2026-12-17, pedido explícito del usuario) —
+   agrupa el botón de guardado con la X de cerrar en una sola columna a la derecha,
+   mismo criterio de gap que .erp-cfdi-side. Tamaño reducido respecto al .btn-save del
+   pie: el header tiene menos aire vertical que .modal-foot. */
+.erp-head-actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
+.erp-head-save-btn { padding: .4rem .85rem; font-size: .78rem; }
 .modal-foot {
   display: flex; align-items: center; justify-content: flex-end; gap: .6rem;
   padding: .9rem 1.5rem; border-top: 1px solid #f1f5f9;
@@ -228,6 +234,13 @@
    propio (quedaría espaciado doble). El borde izquierdo se mantiene como separador visual
    frente a la zona de folio. */
 .erp-cfdi-side {
+  display: flex; align-items: center; flex-shrink: 0;
+  padding-left: .85rem; border-left: 1px solid #e2e8f0;
+}
+/* Toggle "Ficha de efectivo" reubicado (2026-12-17, pedido explícito del usuario) — vive
+   al costado del input de ficha, mismo criterio de columna con borde izquierdo separador
+   que .erp-cfdi-side. */
+.erp-ficha-efectivo-side {
   display: flex; align-items: center; flex-shrink: 0;
   padding-left: .85rem; border-left: 1px solid #e2e8f0;
 }

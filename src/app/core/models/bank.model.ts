@@ -326,12 +326,49 @@ export interface ErpCxcAbonoPreview {
 export interface HistorialVinculacionEntry {
   at:         string;
   accion:     'vinculado' | 'desvinculado' | 'ajustado';
-  erpId:      string;
-  origen:     'manual' | 'kore-reversion';
+  // erpId O fichaEfectivoId, nunca ambos (arquitectura-erp-modal-fichas-efectivo, 2026-12-17)
+  // — ver BankMovement.model.js#historialVinculacion.
+  erpId?:            string | null;
+  fichaEfectivoId?:  string | null;
+  origen:     'manual' | 'ficha-efectivo-manual' | 'kore-reversion';
   userId:     string | null;
   userNombre: string | null;
   motivo:     string | null;
-  snapshot:   Partial<ErpLink> | null;
+  snapshot:   Partial<ErpLink> | Partial<FichaEfectivoLink> | null;
+}
+
+// arquitectura-erp-modal-fichas-efectivo (2026-12-17): snapshot por Ficha de efectivo
+// (reportes-por-facturar, feature de Daniel) vinculada a un movimiento bancario — mismo rol
+// que ErpLink, pero para fichas en vez de CxC. Ver BankMovement.model.js#fichaEfectivoLinks.
+export interface FichaEfectivoLink {
+  fichaEfectivoId: string;
+  folio:           number | null;
+  anio:            number | null;
+  sucursal:        string | null;
+  centroCostoId:   number | null;
+  importe:         number | null;
+}
+
+// arquitectura-erp-modal-fichas-efectivo (2026-12-17): eje SEPARADO de `status` (mismo
+// criterio que ConciliacionRealEstado) — indica que las Fichas de efectivo vinculadas, POR SÍ
+// SOLAS, ya cuadran con el depósito.
+export interface FichaEfectivoEstado {
+  estado:      'vinculado' | null;
+  vinculadoEn: string | null;
+}
+
+// Candidata devuelta por GET /erp/fichas-efectivo-candidatas (solo vigentes, sin `detalle` —
+// la lista de ventas que conforman la ficha queda para una fase posterior con mejoras de UI).
+export interface FichaEfectivoCandidata {
+  id:            string;
+  folio:         number | null;
+  anio:          number | null;
+  sucursal:      string | null;
+  centroCostoId: number | null;
+  importe:       number | null;
+  fechaInicio:   string | null;
+  fechaFin:      string | null;
+  createdAt:     string;
 }
 
 // Puntero 1-1 al OTRO BankMovement del par cuando este movimiento es un traspaso entre
@@ -362,6 +399,13 @@ export interface BankMovement {
   uuidXML:            string | null;
   erpIds:             string[];
   erpLinks:           ErpLink[];
+  // arquitectura-erp-modal-fichas-efectivo (2026-12-17): coexisten con erpIds/erpLinks (CxC)
+  // y suman al mismo saldoErp — ver bank.service.js#aplicarLogicaErp.
+  fichaEfectivoIds?:   string[];
+  fichaEfectivoLinks?: FichaEfectivoLink[];
+  // Eje SEPARADO de `status` (mismo criterio que conciliacionReal) — NO reemplaza el badge de
+  // status existente, es informativo adicional. Ver bank.service.js#_aplicarFichaEfectivoEstado.
+  fichaEfectivoEstado?: FichaEfectivoEstado | null;
   historialVinculacion?: HistorialVinculacionEntry[];
   saldoErp:           number | null;
   identificadoPor:    IdentificadoPorEntry[];
@@ -672,6 +716,8 @@ export type IdentificadoPorEntry = {
   nombre:  string | null;
   fechaId: string | null;
   erpId:   string | null;
+  // arquitectura-erp-modal-fichas-efectivo (2026-12-17): ver BankMovement.model.js#identificadoPor.
+  fichaEfectivoId?: string | null;
 };
 
 export interface ErpFormaPago {

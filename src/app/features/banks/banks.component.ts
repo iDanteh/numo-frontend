@@ -1621,6 +1621,20 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     this.closeInlineReclasify();
   }
 
+  // arquitectura-erp-modal-fichas-efectivo (2026-12-17): el badge "N CxC" de la columna IDS
+  // ERP solo contaba erpIds — una ficha de efectivo vinculada sin ninguna CxC no mostraba
+  // nada. Etiqueta compuesta: "N CxC" (como antes, sin fichas), "N Ficha(s)" (sin CxC), o
+  // "N CxC + M Ficha(s)" (ambos) — mismo criterio visual que el resto del badge, un solo
+  // texto corto en vez de 2 badges separados.
+  erpCountBadgeLabel(m: BankMovement): string {
+    const nCxc    = (m.erpIds || []).length;
+    const nFichas = (m.fichaEfectivoLinks || []).length;
+    const partes: string[] = [];
+    if (nCxc > 0)    partes.push(`${nCxc} CxC`);
+    if (nFichas > 0) partes.push(`${nFichas} Ficha${nFichas !== 1 ? 's' : ''}`);
+    return partes.join(' + ');
+  }
+
   /** Abre/cierra el dropdown de detalle de CxC en la columna IDS ERP. */
   // Puerto exacto de _esFormaBancaria() en cobro-panel.component.ts / esFormaBancaria()
   // en collection-request-erp-links.js (triplicado a propósito entre módulos lazy-loaded,
@@ -1749,6 +1763,13 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     for (const e of (mov.identificadoPor ?? [])) {
       const n = e.nombre || (e.userId?.includes('|') ? e.userId.split('|')[1] : e.userId) || '?';
       if (!nombres.includes(n)) nombres.push(n);
+    }
+    // arquitectura-erp-modal-fichas-efectivo (2026-12-17): formato "Ficha {folio}/{anio} ·
+    // {sucursal}" — mismo criterio que erpIdHistorialLabel() de abajo (folio+contexto, no un
+    // ID interno) — se agrega a la lista de nombres existente, una entrada por ficha vinculada.
+    for (const link of (mov.fichaEfectivoLinks ?? [])) {
+      const etiqueta = `Ficha ${link.folio ?? '—'}/${link.anio ?? '—'}` + (link.sucursal ? ` · ${link.sucursal}` : '');
+      if (!nombres.includes(etiqueta)) nombres.push(etiqueta);
     }
     return nombres.length ? nombres.join(', ') : '—';
   }

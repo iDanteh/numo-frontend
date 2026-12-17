@@ -33,6 +33,7 @@ import {
   RefacturacionesCycResult, MostradorCycResult, PagosCycResult, ErpCxC, DuplicatesResult,
   KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, ErpFolioFiscalUltimaCorridaResumen, CfdiBusquedaResult,
   ErpReversion, FormasPagoCxcResult, ErpCxcAbonoPreview,
+  FichaEfectivoCandidata, FichaEfectivoLink, FichaEfectivoEstado,
   BankIndicadoresIdentificacion,
   BankUsuariosConIdentificaciones,
   BankLedgerDiario,
@@ -305,6 +306,39 @@ export class BankService {
 
   setErpIds(id: string, erpLinks: ErpLink[]): Observable<{ _id: string; erpIds: string[]; erpLinks: ErpLink[]; historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null; uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[] }> {
     return this.api.put(`/banks/movements/${id}/erp-ids`, { erpLinks });
+  }
+
+  // arquitectura-erp-modal-fichas-efectivo (2026-12-17): candidatas VIGENTES (reportes-por-
+  // facturar, feature de Daniel) para vincular desde erp-modal — mismo permiso banks:erp:read
+  // que listErpCuentas. rfc sale de EntidadActivaService (BankMovement no tiene rfc propio).
+  // Simplificación explícita del usuario (2026-12-17, tras probar el buscador): "no nos
+  // compliquemos para buscar las fichas... no dependamos de filtrar Sucursal, Folio y año" —
+  // el frontend ya NO manda esos filtros (el backend los sigue aceptando como opcionales,
+  // por si algo más los reusa a futuro).
+  buscarFichasEfectivoCandidatas(params: { rfc: string; limite?: number }): Observable<FichaEfectivoCandidata[]> {
+    const query: Record<string, unknown> = { rfc: params.rfc };
+    if (params.limite != null) query['limite'] = params.limite;
+    return this.api.get('/erp/fichas-efectivo-candidatas', query);
+  }
+
+  // Mismo patrón "replace" que setErpIds — el snapshot (folio/sucursal/importe) lo resuelve
+  // SIEMPRE el backend contra FichaEfectivo, nunca se manda desde acá.
+  setFichaEfectivoIds(id: string, fichaEfectivoIds: string[]): Observable<{
+    _id: string; fichaEfectivoIds: string[]; fichaEfectivoLinks: FichaEfectivoLink[];
+    historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null;
+    uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[];
+    fichaEfectivoEstado: FichaEfectivoEstado | null;
+  }> {
+    return this.api.put(`/banks/movements/${id}/ficha-efectivo-ids`, { fichaEfectivoIds });
+  }
+
+  removeFichaEfectivoId(id: string, fichaEfectivoId: string): Observable<{
+    _id: string; fichaEfectivoIds: string[]; fichaEfectivoLinks: FichaEfectivoLink[];
+    historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null;
+    uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[]; vinculoRemovido?: boolean;
+    fichaEfectivoEstado: FichaEfectivoEstado | null;
+  }> {
+    return this.api.patch(`/banks/movements/${id}/ficha-efectivo-ids`, { action: 'remove', fichaEfectivoId });
   }
 
   getBankConfig(banco: string): Observable<BankConfig> {
