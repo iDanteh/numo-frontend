@@ -267,11 +267,15 @@ export class ReportesPorFacturarService {
   alertasEfectivo(): Observable<AlertasEfectivoConfig> {
     return this.api.get<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`);
   }
-  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar' | 'notificarCancelar'>): Observable<AlertasEfectivoConfig> {
+  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar' | 'notificarCancelar' | 'formato'>): Observable<AlertasEfectivoConfig> {
     return this.api.put<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`, body);
   }
-  probarAlertasEfectivo(correos: string[]): Observable<{ enviado: boolean; correos: string[] }> {
-    return this.api.post<{ enviado: boolean; correos: string[] }>(`${this.path}/fichas/alertas-config/prueba`, { correos });
+  probarAlertasEfectivo(correos: string[], formato?: FormatoCorreoEfectivo): Observable<{ enviado: boolean; correos: string[] }> {
+    return this.api.post<{ enviado: boolean; correos: string[] }>(`${this.path}/fichas/alertas-config/prueba`, { correos, formato });
+  }
+  /** Vista previa del correo con el formato que se está editando (no envía nada). */
+  vistaPreviaAlertasEfectivo(tipo: 'modificada' | 'cancelada', formato: FormatoCorreoEfectivo): Observable<{ subject: string; html: string }> {
+    return this.api.post<{ subject: string; html: string }>(`${this.path}/fichas/alertas-config/vista-previa`, { tipo, formato });
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
@@ -424,6 +428,16 @@ export interface DetalleFicha {
   importe:      number;
 }
 
+export interface FormatoCorreoEfectivo {
+  encabezado: string;
+  asuntoModificada: string;
+  tituloModificada: string;
+  asuntoCancelada: string;
+  tituloCancelada: string;
+  asuntoPrueba: string;
+  pie: string;
+}
+
 export interface AlertasEfectivoConfig {
   /** Días hacia atrás de las ventas quitadas que salen en "Agregar" (0 = sin límite). */
   diasAgregar: number;
@@ -432,6 +446,10 @@ export interface AlertasEfectivoConfig {
   notificarAgregar: boolean;
   /** Avisar cuando se cancela una ficha (con las ventas que se regresan y el motivo). */
   notificarCancelar: boolean;
+  /** Formato del correo (encabezado, asuntos, títulos y pie; admite variables como {folio}). */
+  formato?: FormatoCorreoEfectivo;
+  formatoDefault?: FormatoCorreoEfectivo;
+  variables?: string[];
   actualizadoPor?: string | null;
   actualizadoEn?: string | null;
 }

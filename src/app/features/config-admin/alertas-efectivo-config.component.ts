@@ -1,5 +1,8 @@
 import { Component, OnInit } from '@angular/core';
-import { ReportesPorFacturarService, AlertasEfectivoConfig } from '../../core/services/reportes-por-facturar.service';
+import { Subject } from 'rxjs';
+import { debounceTime, switchMap } from 'rxjs/operators';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { ReportesPorFacturarService, AlertasEfectivoConfig, FormatoCorreoEfectivo } from '../../core/services/reportes-por-facturar.service';
 import { ToastService } from '../../core/services/toast.service';
 
 /**
@@ -93,6 +96,53 @@ import { ToastService } from '../../core/services/toast.service';
         </label>
       </section>
 
+      <section class="ae-card">
+        <div class="ae-card__head">
+          <span class="ae-paso">4</span>
+          <div>
+            <h3>Formato del correo</h3>
+            <p>Personaliza los textos del correo. Puedes usar variables entre llaves; se reemplazan con los datos de cada ficha.</p>
+          </div>
+        </div>
+        <div class="ae-vars">
+          <span class="ae-vars__titulo">Variables:</span>
+          <code *ngFor="let v of variables" class="ae-var" [title]="descripcionVariable(v)">{{ '{' + v + '}' }}</code>
+        </div>
+        <div class="ae-fmt">
+          <div class="ae-fmt__campos">
+            <label class="ae-fmt__campo ae-fmt__campo--ancho">
+              <span>Encabezado (arriba del título)</span>
+              <input name="f_enc" [(ngModel)]="formato.encabezado" (ngModelChange)="cambioFormato()" maxlength="200">
+            </label>
+            <div class="ae-fmt__grupo">Ficha modificada <small>(ventas retiradas o agregadas)</small></div>
+            <label class="ae-fmt__campo"><span>Asunto</span>
+              <input name="f_am" [(ngModel)]="formato.asuntoModificada" (ngModelChange)="cambioFormato('modificada')" maxlength="200"></label>
+            <label class="ae-fmt__campo"><span>Título</span>
+              <input name="f_tm" [(ngModel)]="formato.tituloModificada" (ngModelChange)="cambioFormato('modificada')" maxlength="200"></label>
+            <div class="ae-fmt__grupo">Ficha cancelada</div>
+            <label class="ae-fmt__campo"><span>Asunto</span>
+              <input name="f_ac" [(ngModel)]="formato.asuntoCancelada" (ngModelChange)="cambioFormato('cancelada')" maxlength="200"></label>
+            <label class="ae-fmt__campo"><span>Título</span>
+              <input name="f_tc" [(ngModel)]="formato.tituloCancelada" (ngModelChange)="cambioFormato('cancelada')" maxlength="200"></label>
+            <div class="ae-fmt__grupo">General</div>
+            <label class="ae-fmt__campo ae-fmt__campo--ancho"><span>Asunto del correo de prueba</span>
+              <input name="f_ap" [(ngModel)]="formato.asuntoPrueba" (ngModelChange)="cambioFormato()" maxlength="200"></label>
+            <label class="ae-fmt__campo ae-fmt__campo--ancho"><span>Nota al pie</span>
+              <textarea name="f_pie" rows="2" [(ngModel)]="formato.pie" (ngModelChange)="cambioFormato()" maxlength="500"></textarea></label>
+            <button type="button" class="ae-link" (click)="restablecerFormato()">↺ Restablecer el formato original</button>
+          </div>
+          <div class="ae-prev">
+            <div class="ae-prev__tabs">
+              <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'modificada'" (click)="verPrevia('modificada')">Ficha modificada</button>
+              <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'cancelada'" (click)="verPrevia('cancelada')">Ficha cancelada</button>
+            </div>
+            <div class="ae-prev__asunto"><span>Asunto</span>{{ previaAsunto || '…' }}</div>
+            <iframe class="ae-prev__marco" title="Vista previa del correo" [srcdoc]="previaHtml"></iframe>
+            <div class="ae-prev__nota">Vista previa con datos de ejemplo. No se envía nada.</div>
+          </div>
+        </div>
+      </section>
+
       <footer class="ae-pie">
         <div class="ae-pie__info" *ngIf="config?.actualizadoEn">
           Última modificación por <b>{{ config?.actualizadoPor || '—' }}</b> el {{ config?.actualizadoEn | date:"dd/MM/yy 'a las' HH:mm" }}
@@ -109,7 +159,8 @@ import { ToastService } from '../../core/services/toast.service';
     </form>
   `,
   styles: [`
-    :host { display: block; max-width: 760px; }
+    :host { display: block; max-width: 1100px; }
+    .ae-card, .ae-head { max-width: 1100px; }
     .ae-head { display: flex; gap: 16px; align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid #e5e7eb; }
     .ae-head__icono { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px;
       color: #fff; background: linear-gradient(135deg, #1e40af, #3b82f6); box-shadow: 0 4px 10px rgba(30, 64, 175, .25); }
@@ -152,6 +203,29 @@ import { ToastService } from '../../core/services/toast.service';
     .ae-aviso__marca--cancelar { background: #ef4444; }
     .ae-aviso b { display: block; color: #0f172a; font-size: .9rem; }
     .ae-aviso small { display: block; color: #64748b; font-size: .8rem; margin-top: 2px; line-height: 1.4; }
+    .ae-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px 38px; }
+    .ae-vars__titulo { color: #64748b; font-size: .8rem; margin-right: 2px; }
+    .ae-var { font-size: .78rem; padding: 2px 8px; border-radius: 6px; background: #f1f5f9; color: #1e40af; border: 1px solid #e2e8f0; cursor: help; }
+    .ae-fmt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; margin-left: 38px; }
+    @media (max-width: 1100px) { .ae-fmt { grid-template-columns: 1fr; } }
+    .ae-fmt__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-content: start; }
+    .ae-fmt__campo { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: #475569; font-weight: 600; }
+    .ae-fmt__campo--ancho { grid-column: 1 / -1; }
+    .ae-fmt__campo input, .ae-fmt__campo textarea { font: inherit; font-weight: 400; font-size: .86rem; color: #0f172a; padding: 7px 10px;
+      border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; }
+    .ae-fmt__campo input:focus, .ae-fmt__campo textarea:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .15); }
+    .ae-fmt__grupo { grid-column: 1 / -1; margin-top: 6px; padding-top: 10px; border-top: 1px dashed #e2e8f0; font-size: .82rem; font-weight: 700; color: #0f172a; }
+    .ae-fmt__grupo small { font-weight: 400; color: #64748b; }
+    .ae-link { grid-column: 1 / -1; justify-self: start; border: 0; background: none; color: #1e40af; font-size: .82rem; cursor: pointer; padding: 4px 0; }
+    .ae-link:hover { text-decoration: underline; }
+    .ae-prev { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #f8fafc; display: flex; flex-direction: column; }
+    .ae-prev__tabs { display: flex; border-bottom: 1px solid #e2e8f0; background: #fff; }
+    .ae-prev__tabs button { flex: 1; border: 0; background: none; padding: 9px; font-size: .82rem; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; }
+    .ae-prev__tabs .ae-prev__tab--activo { color: #1e40af; border-bottom-color: #1e40af; font-weight: 600; }
+    .ae-prev__asunto { padding: 8px 12px; font-size: .82rem; color: #0f172a; background: #fff; border-bottom: 1px solid #e2e8f0; }
+    .ae-prev__asunto span { color: #64748b; margin-right: 8px; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
+    .ae-prev__marco { width: 100%; height: 460px; border: 0; background: #f1f5f9; }
+    .ae-prev__nota { padding: 6px 12px; font-size: .72rem; color: #94a3b8; }
     .ae-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
     .ae-pie__info { color: #64748b; font-size: .8rem; }
     .ae-pie__botones { display: flex; gap: 10px; margin-left: auto; }
@@ -181,8 +255,45 @@ export class AlertasEfectivoConfigComponent implements OnInit {
   notificarQuitar = true;
   notificarAgregar = true;
   notificarCancelar = true;
+  formato: FormatoCorreoEfectivo = {} as FormatoCorreoEfectivo;
+  private formatoDefault: FormatoCorreoEfectivo = {} as FormatoCorreoEfectivo;
+  variables: string[] = [];
+  tipoPrevia: 'modificada' | 'cancelada' = 'modificada';
+  previaAsunto = '';
+  previaHtml: SafeHtml = '';
+  private previa$ = new Subject<void>();
 
-  constructor(private svc: ReportesPorFacturarService, private toast: ToastService) {}
+  constructor(private svc: ReportesPorFacturarService, private toast: ToastService, private sanitizer: DomSanitizer) {
+    this.previa$.pipe(
+      debounceTime(400),
+      switchMap(() => this.svc.vistaPreviaAlertasEfectivo(this.tipoPrevia, this.formato)),
+    ).subscribe({
+      next: r => { this.previaAsunto = r.subject; this.previaHtml = this.sanitizer.bypassSecurityTrustHtml(r.html); },
+      error: () => { this.previaAsunto = 'No se pudo armar la vista previa'; },
+    });
+  }
+
+  private static readonly DESCRIPCION: Record<string, string> = {
+    folio: 'Folio de la ficha (12006)', sucursal: 'Sucursal (CEDIS)', fecha: 'Fecha o rango de la ficha (16/12/26)',
+    usuario: 'Quién guardó o canceló la ficha', acciones: 'Qué se hizo: "retiró 2 ventas ($1,626.97)…" o "se regresan 3 ventas"',
+    borrador: 'Total del borrador (antes de retirar o agregar)', guardada: 'Total de la ficha guardada',
+  };
+  descripcionVariable(v: string): string { return AlertasEfectivoConfigComponent.DESCRIPCION[v] ?? v; }
+
+  cambioFormato(tipo?: 'modificada' | 'cancelada'): void {
+    if (tipo) this.tipoPrevia = tipo;
+    this.previa$.next();
+  }
+
+  verPrevia(tipo: 'modificada' | 'cancelada'): void {
+    this.tipoPrevia = tipo;
+    this.previa$.next();
+  }
+
+  restablecerFormato(): void {
+    this.formato = { ...this.formatoDefault };
+    this.previa$.next();
+  }
 
   ngOnInit(): void {
     this.svc.alertasEfectivo().subscribe({
@@ -198,6 +309,10 @@ export class AlertasEfectivoConfigComponent implements OnInit {
     this.notificarQuitar = !!c.notificarQuitar;
     this.notificarAgregar = !!c.notificarAgregar;
     this.notificarCancelar = c.notificarCancelar !== false;
+    this.formatoDefault = { ...(c.formatoDefault ?? c.formato ?? {}) } as FormatoCorreoEfectivo;
+    this.formato = { ...this.formatoDefault, ...(c.formato ?? {}) } as FormatoCorreoEfectivo;
+    this.variables = c.variables ?? [];
+    this.previa$.next();
   }
 
   valido(c: string): boolean {
@@ -250,6 +365,7 @@ export class AlertasEfectivoConfigComponent implements OnInit {
     this.svc.guardarAlertasEfectivo({
       diasAgregar: Math.max(0, Math.trunc(Number(this.dias) || 0)), correos,
       notificarQuitar: this.notificarQuitar, notificarAgregar: this.notificarAgregar, notificarCancelar: this.notificarCancelar,
+      formato: this.formato,
     }).subscribe({
       next: c => { this.guardando = false; this.aplicar(c); this.toast.success('Cambios guardados'); },
       error: err => { this.guardando = false; this.toast.error(err?.error?.message || 'No se pudieron guardar los cambios'); },
@@ -260,7 +376,7 @@ export class AlertasEfectivoConfigComponent implements OnInit {
     const correos = this.correosFinales();
     if (!correos?.length) return;
     this.probando = true;
-    this.svc.probarAlertasEfectivo(correos).subscribe({
+    this.svc.probarAlertasEfectivo(correos, this.formato).subscribe({
       next: r => { this.probando = false; this.toast.success(`Correo de prueba enviado a ${r.correos.join(', ')}`); },
       error: err => { this.probando = false; this.toast.error(err?.error?.message || 'No se pudo enviar el correo de prueba'); },
     });
