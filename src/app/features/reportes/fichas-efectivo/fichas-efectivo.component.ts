@@ -287,6 +287,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   // "Guardar e imprimir" ajusta la ficha, la guarda con folio y la imprime.
   ventanaVentas = false;
   pendientes: VentaQuitadaFicha[] | null = null;
+  /** Periodo de Alertas de efectivo: desde qué día salen las quitadas en "Agregar" (null = todas). */
+  pendientesDesde: string | null = null;
   cargandoPendientes = false;
   selQuitar = new Set<string>();
   selAgregar = new Set<string>();
@@ -304,7 +306,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.pendientes = null;
     this.cargandoPendientes = true;
     this.svc.ventasQuitadas(rfc, this.ficha.centroCostoId).subscribe({
-      next: v => { this.cargandoPendientes = false; this.pendientes = v; },
+      next: r => { this.cargandoPendientes = false; this.pendientes = r.ventas ?? []; this.pendientesDesde = r.desde ?? null; },
       error: err => { this.cargandoPendientes = false; this.pendientes = []; this.toast.error(err?.error?.message || 'No se pudieron traer las ventas quitadas'); },
     });
   }

@@ -22,7 +22,7 @@
     Todavía no hay secciones en el catálogo.
   </div>
 
-  <div class="cfg-console" *ngIf="!loadingSections && sections.length">
+  <div class="cfg-console" *ngIf="!loadingSections && (sections.length || showAlertas())">
 
     <!-- ══ Rail de secciones ══════════════════════════════════════════════════ -->
     <nav class="cfg-rail" aria-label="Secciones de configuración">
@@ -33,6 +33,13 @@
               [attr.title]="estadoSeccion(section) === 'con-secretos' ? 'Contiene secretos' : (estadoSeccion(section) === 'vacia' ? 'Sin valores' : 'Completa')"></span>
         <span class="cfg-rail-name">{{ section.nombre }}</span>
         <span class="cfg-rail-count">{{ configsFor(section.id).length }}</span>
+      </button>
+      <!-- "Alertas de efectivo" (2026-12-17) — solo administrador; no es una ConfigSection. -->
+      <button type="button" *ngIf="showAlertas()"
+              class="cfg-rail-item" [class.cfg-rail-item--active]="viewingAlertas"
+              (click)="seleccionarAlertas()">
+        <span class="cfg-rail-dot cfg-rail-dot--completa" title="Alertas de efectivo"></span>
+        <span class="cfg-rail-name">Alertas de efectivo</span>
       </button>
     </nav>
 
@@ -95,6 +102,9 @@
           Sin valores todavía en esta sección.
         </div>
       </div>
+    </section>
+    <section class="cfg-detail" *ngIf="viewingAlertas">
+      <app-alertas-efectivo-config></app-alertas-efectivo-config>
     </section>
   </div>
 

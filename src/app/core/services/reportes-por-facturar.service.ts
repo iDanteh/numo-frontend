@@ -256,8 +256,20 @@ export class ReportesPorFacturarService {
   }
 
   /** Ventas quitadas de fichas de la sucursal, pendientes de agregar (botón "Ventas", 2026-12-17). */
-  ventasQuitadas(rfc: string, centroCostoId: number): Observable<VentaQuitadaFicha[]> {
-    return this.api.get<VentaQuitadaFicha[]>(`${this.path}/fichas/ventas-quitadas`, { rfc, centroCostoId });
+  /** Ventas quitadas pendientes; solo las del periodo de Alertas de efectivo (diasAgregar, 0 = todas). */
+  ventasQuitadas(rfc: string, centroCostoId: number): Observable<{ diasAgregar: number; desde: string | null; ventas: VentaQuitadaFicha[] }> {
+    return this.api.get<{ diasAgregar: number; desde: string | null; ventas: VentaQuitadaFicha[] }>(`${this.path}/fichas/ventas-quitadas`, { rfc, centroCostoId });
+  }
+
+  /** Alertas de efectivo (2026-12-17): configuración que solo ve y cambia el administrador. */
+  alertasEfectivo(): Observable<AlertasEfectivoConfig> {
+    return this.api.get<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`);
+  }
+  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar'>): Observable<AlertasEfectivoConfig> {
+    return this.api.put<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`, body);
+  }
+  probarAlertasEfectivo(correos: string[]): Observable<{ enviado: boolean; correos: string[] }> {
+    return this.api.post<{ enviado: boolean; correos: string[] }>(`${this.path}/fichas/alertas-config/prueba`, { correos });
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
@@ -406,6 +418,16 @@ export interface DetalleFicha {
   ventaQuitadaId?:   string | null;
   fecha:        string;
   importe:      number;
+}
+
+export interface AlertasEfectivoConfig {
+  /** Días hacia atrás de las ventas quitadas que salen en "Agregar" (0 = sin límite). */
+  diasAgregar: number;
+  correos: string[];
+  notificarQuitar: boolean;
+  notificarAgregar: boolean;
+  actualizadoPor?: string | null;
+  actualizadoEn?: string | null;
 }
 
 export interface FichaEfectivo {
