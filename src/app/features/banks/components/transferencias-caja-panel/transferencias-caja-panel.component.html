@@ -4,32 +4,25 @@
   <div class="tc-sidebar-head">
     <div>
       <div class="tc-eyebrow">Bancos</div>
-      <div class="tc-sidebar-title">Transferencias entre cajas</div>
-      <div class="tc-sidebar-sub">Depósitos en efectivo que se explican por un movimiento interno de caja</div>
+      <div class="tc-sidebar-title">Fichas de efectivo sin vincular</div>
+      <div class="tc-sidebar-sub">Depósitos en efectivo que se explican por un banco de una Ficha de efectivo guardada</div>
     </div>
     <button class="modal-close" (click)="cerrar()">✕</button>
   </div>
 
-  <!-- Sincronización manual — banks:transferencias-caja (2026-09-03: antes banks:admin,
-       mismo criterio que el resto de la sección, admin-only por ahora de cualquier forma). -->
+  <!-- Sincronización manual — banks:transferencias-caja. A diferencia de Transferencias
+       entre cajas (traía de Kore, necesitaba un rango de fechas), acá todo es Mongo local
+       y el GET de la bandeja ya sincroniza solo — este botón solo fuerza una vuelta extra. -->
   <div class="tc-sync" *ngIf="auth.hasPermission('banks:transferencias-caja')">
-    <div class="tc-sync-lbl">Sincronizar rango manual</div>
     <div class="tc-sync-row">
-      <app-date-range-popover
-        [fechaInicio]="syncFechaDesde"
-        [fechaFin]="syncFechaHasta"
-        placeholder="Rango a sincronizar"
-        variant="field"
-        (rangeChange)="syncFechaDesde = $event.fechaInicio; syncFechaHasta = $event.fechaFin">
-      </app-date-range-popover>
       <button class="btn-sync"
-              [disabled]="syncing || !syncFechaDesde || !syncFechaHasta"
+              [disabled]="syncing"
               (click)="sincronizarManual()">
         {{ syncing ? 'Sincronizando…' : 'Sincronizar' }}
       </button>
     </div>
     <div class="tc-sync-msg tc-sync-msg--ok" *ngIf="syncResultado">
-      {{ syncResultado.sincronizadas }} sincronizada(s), {{ syncResultado.descartadas }} descartada(s) por filtro.
+      {{ syncResultado.nuevos }} ficha(s) nueva(s) agregada(s) a la bandeja.
     </div>
     <div class="tc-sync-msg tc-sync-msg--error" *ngIf="syncError">{{ syncError }}</div>
   </div>
@@ -75,7 +68,7 @@
             </app-date-range-popover>
           </div>
 
-          <!-- Pedido explícito del usuario: filtrar por si la transferencia tiene o no
+          <!-- Pedido explícito del usuario: filtrar por si el match tiene o no
                candidato(s) — "con" agrupa TANTO 1 candidato como ambigüedad (2+), el
                criterio es "hay algo que revisar", no una cantidad exacta. -->
           <div class="tc-chips-row">
@@ -86,15 +79,15 @@
         </div>
 
         <div *ngIf="bandeja.pendientes.length === 0" class="tc-empty">
-          No hay transferencias pendientes de revisar.
+          No hay fichas de efectivo pendientes de revisar.
         </div>
         <div *ngIf="bandeja.pendientes.length > 0 && pendientesFiltrados.length === 0" class="tc-empty">
-          Ninguna transferencia coincide con los filtros elegidos.
+          Ninguna ficha coincide con los filtros elegidos.
         </div>
 
         <div class="tc-card" *ngFor="let item of pendientesFiltrados">
           <div class="tc-card-head">
-            <div class="tc-monto">{{ item.transferencia.monto | currency:'MXN' }}</div>
+            <div class="tc-monto">{{ item.match.importe | currency:'MXN' }}</div>
             <div class="tc-badge"
                  [class.tc-badge--sin]="item.candidatos.length === 0"
                  [class.tc-badge--ambiguo]="item.candidatos.length > 1">
@@ -102,33 +95,32 @@
             </div>
           </div>
           <div class="tc-meta">
-            <span>{{ item.transferencia.nombreCajaOrigen || '—' }} → {{ item.transferencia.nombreCajaDestino || '—' }}</span>
-            <span>{{ item.transferencia.nombreTipoTransferencia || '—' }}</span>
-            <span *ngIf="item.transferencia.fechaRecepcion">{{ item.transferencia.fechaRecepcion | date:'dd/MM/yyyy':'UTC' }}</span>
+            <span>Ficha {{ item.match.folio }}/{{ item.match.anio }} — {{ item.match.sucursal || '—' }}</span>
+            <span>{{ item.match.banco }} · {{ item.match.numeroCuenta }}</span>
+            <span *ngIf="item.match.fechaFin">{{ item.match.fechaFin | date:'dd/MM/yyyy':'UTC' }}</span>
           </div>
-          <div class="tc-obs" *ngIf="item.transferencia.observacion">{{ item.transferencia.observacion }}</div>
 
-          <!-- Descarte MANUAL (pedido explícito del usuario 2026-09-10): solo para "Sin
-               candidatos" — el contador puede saber, por fuera de este panel, que ya fue
-               identificada. NUNCA vincula nada contra Kore/CxC, solo la saca de la bandeja. -->
+          <!-- Descarte MANUAL: solo para "Sin candidatos" — el contador puede saber, por
+               fuera de este panel, que ya fue identificado. NUNCA vincula nada contra
+               CxC, solo saca el match de la bandeja. -->
           <div class="tc-descartar" *ngIf="item.candidatos.length === 0 && auth.hasPermission('banks:transferencias-caja')">
             <button class="tc-descartar-trigger"
-                    *ngIf="!pideConfirmacionDescarte(item.transferencia._id)"
-                    (click)="togglePedirConfirmacionDescarte(item.transferencia._id)">
-              ¿Este movimiento ya fue identificado?
+                    *ngIf="!pideConfirmacionDescarte(item.match._id)"
+                    (click)="togglePedirConfirmacionDescarte(item.match._id)">
+              ¿Este depósito ya fue identificado?
             </button>
-            <div class="tc-descartar-confirm" *ngIf="pideConfirmacionDescarte(item.transferencia._id)">
-              <span class="tc-descartar-texto">¿Marcar esta transferencia como ya identificada y quitarla de la bandeja?</span>
+            <div class="tc-descartar-confirm" *ngIf="pideConfirmacionDescarte(item.match._id)">
+              <span class="tc-descartar-texto">¿Marcar esta ficha/banco como ya identificada y quitarla de la bandeja?</span>
               <div class="tc-descartar-actions">
                 <button class="tc-prompt-btn tc-prompt-btn--ghost"
-                        [disabled]="descartandoId === item.transferencia._id"
-                        (click)="togglePedirConfirmacionDescarte(item.transferencia._id)">
+                        [disabled]="descartandoId === item.match._id"
+                        (click)="togglePedirConfirmacionDescarte(item.match._id)">
                   Cancelar
                 </button>
                 <button class="tc-prompt-btn tc-prompt-btn--primary"
-                        [disabled]="descartandoId === item.transferencia._id"
+                        [disabled]="descartandoId === item.match._id"
                         (click)="descartarManual(item)">
-                  {{ descartandoId === item.transferencia._id ? 'Descartando…' : 'Sí, descartar' }}
+                  {{ descartandoId === item.match._id ? 'Descartando…' : 'Sí, descartar' }}
                 </button>
               </div>
             </div>
@@ -147,9 +139,9 @@
               </div>
               <button class="btn-confirmar"
                       *ngIf="auth.hasPermission('banks:transferencias-caja')"
-                      [disabled]="confirmandoId === item.transferencia._id"
+                      [disabled]="confirmandoId === item.match._id"
                       (click)="confirmar(item, grupo)">
-                {{ confirmandoId === item.transferencia._id ? 'Confirmando…' : 'Confirmar' }}
+                {{ confirmandoId === item.match._id ? 'Confirmando…' : 'Confirmar' }}
               </button>
             </div>
           </ng-container>
@@ -162,20 +154,20 @@
                elige UNA opción antes de poder confirmar — el sistema ya no ofrece un
                botón "Confirmar" por candidato, que invitaba a apurar la elección. -->
           <div class="tc-ambiguo" *ngIf="item.candidatos.length > 1">
-            <button class="tc-ambiguo-toggle" (click)="toggleExpandido(item.transferencia._id)">
+            <button class="tc-ambiguo-toggle" (click)="toggleExpandido(item.match._id)">
               <span class="tc-ambiguo-icon">⚠</span>
               <span class="tc-ambiguo-texto">{{ item.candidatos.length }} depósitos coinciden con este monto</span>
-              <span class="tc-ambiguo-chevron" [class.tc-ambiguo-chevron--open]="estaExpandido(item.transferencia._id)">⌄</span>
+              <span class="tc-ambiguo-chevron" [class.tc-ambiguo-chevron--open]="estaExpandido(item.match._id)">⌄</span>
             </button>
 
-            <ng-container *ngIf="estaExpandido(item.transferencia._id)">
+            <ng-container *ngIf="estaExpandido(item.match._id)">
               <div class="tc-opciones">
                 <label class="tc-opcion" *ngFor="let grupo of item.candidatos; let i = index"
-                       [class.tc-opcion--activa]="seleccionActiva(item.transferencia._id) === i">
+                       [class.tc-opcion--activa]="seleccionActiva(item.match._id) === i">
                   <input type="radio"
-                         [name]="'opcion-' + item.transferencia._id"
-                         [checked]="seleccionActiva(item.transferencia._id) === i"
-                         (change)="seleccionar(item.transferencia._id, i)" />
+                         [name]="'opcion-' + item.match._id"
+                         [checked]="seleccionActiva(item.match._id) === i"
+                         (change)="seleccionar(item.match._id, i)" />
                   <span class="tc-opcion-datos" *ngFor="let mov of grupo">
                     <span class="tc-mov-banco">{{ mov.banco }}</span>
                     <span class="tc-mov-fecha">{{ mov.fecha | date:'dd/MM/yyyy':'UTC' }}</span>
@@ -186,9 +178,9 @@
               </div>
               <button class="btn-confirmar"
                       *ngIf="auth.hasPermission('banks:transferencias-caja')"
-                      [disabled]="confirmandoId === item.transferencia._id || seleccionActiva(item.transferencia._id) === null"
+                      [disabled]="confirmandoId === item.match._id || seleccionActiva(item.match._id) === null"
                       (click)="confirmarSeleccionActiva(item)">
-                {{ confirmandoId === item.transferencia._id ? 'Confirmando…' : 'Confirmar opción elegida' }}
+                {{ confirmandoId === item.match._id ? 'Confirmando…' : 'Confirmar opción elegida' }}
               </button>
             </ng-container>
           </div>

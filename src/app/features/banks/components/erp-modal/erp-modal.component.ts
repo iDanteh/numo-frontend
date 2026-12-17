@@ -1367,13 +1367,24 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.movement.erpIds = [...actuales];
   }
 
-  // Un erpId de transferencia entre cajas (erpLink sintético CAJA-<koreId>, ver
-  // caja-transferencia-confirm.service.js) no es una CxC real de Kore — separado de
-  // erpIdsReales() para no mostrarlo bajo el label "CxC:" (mismo criterio que
-  // banks.component.ts#esTransferenciaCaja, aplicado acá por eid individual porque el
-  // modal itera erpIds uno por uno en vez de recibir el BankMovement completo cada vez).
+  // "Modo solo ficha" lo disparan 2 orígenes de erpLink sintético, no uno solo
+  // (2026-12-17): 'transferencia-caja' (CAJA-<koreId>, Kore) y el reemplazo
+  // 'ficha-efectivo-transferencia' (FICHA-<fichaEfectivoId>-<bancoIndex>, matcheo
+  // automático contra Fichas de efectivo guardadas, ver
+  // ficha-efectivo-transferencia-confirm.service.js) — mismo motivo en ambos casos:
+  // el depósito ya lo explica otra cosa que NO es una CxC real, así que no tiene
+  // sentido mostrar la sección de CxC/CFDI para ese movimiento.
+  private static readonly ORIGENES_MODO_SOLO_FICHA = new Set(['transferencia-caja', 'ficha-efectivo-transferencia']);
+
+  // Un erpId de este tipo (erpLink sintético, ver ORIGENES_MODO_SOLO_FICHA arriba) no es
+  // una CxC real de Kore — separado de erpIdsReales() para no mostrarlo bajo el label
+  // "CxC:" (mismo criterio que banks.component.ts#esTransferenciaCaja, aplicado acá por
+  // eid individual porque el modal itera erpIds uno por uno en vez de recibir el
+  // BankMovement completo cada vez). El nombre quedó igual que antes de agregar el 2do
+  // origen (renombrarlo tocaría muchos lugares) — sigue significando "modo solo ficha".
   esErpIdTransferenciaCaja(eid: string): boolean {
-    return (this.movement?.erpLinks ?? []).some((l: ErpLink) => l.erpId === eid && l.origen === 'transferencia-caja');
+    return (this.movement?.erpLinks ?? []).some((l: ErpLink) =>
+      l.erpId === eid && !!l.origen && ErpModalComponent.ORIGENES_MODO_SOLO_FICHA.has(l.origen));
   }
 
   // Fix 3 (2026-09-25): mismo patrón que esErpIdTransferenciaCaja de arriba, para un erpLink
