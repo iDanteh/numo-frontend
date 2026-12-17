@@ -7,7 +7,7 @@ import { EntidadActivaService } from '../../../core/services/entidad-activa.serv
 import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
-  FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo,
+  FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -316,7 +316,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.cargandoFP = true;
     this.svc.fueraPlazo(rfc).subscribe({
       next: r => {
-        this.cargandoFP = false; this.fp = r.ventas ?? []; this.fpDesde = r.desde ?? null;
+        this.cargandoFP = false; this.fp = r.ventas ?? []; this.fpDesde = r.desde ?? null; this.fpLiberadas = r.liberadas ?? [];
         const vivas = new Set(this.fp.filter(v => !v.autorizada).map(v => v.id));
         this.selFP = new Set([...this.selFP].filter(id => vivas.has(id)));
       },
@@ -363,6 +363,127 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       },
       error: err => { this.autorizandoFP = false; this.toast.error(err?.error?.error || err?.error?.message || 'No se pudieron autorizar'); },
     });
+  }
+
+  // ── Liberar sin agregar (2026-12-17, pedido del usuario) ─────────────────────────────────
+  // Quien desbloquea decide: agregar (autorizar) o NO agregar. Si no, una ventana flotante con el número
+  // de autorización y un formato que debe llenar; al guardarlo se desbloquea.
+  fpLiberadas: VentaFueraPlazo[] = [];
+  libVentana: { numero: string; ventas: VentaFueraPlazo[]; guardada: boolean; siguenBloqueadas: number; en: string | null } | null = null;
+  libDestinos: { clave: string; texto: string }[] = [];
+  libForm: FormatoLiberacion = { destino: '', responsable: '', referencia: '', explicacion: '', confirmo: false };
+  liberandoFP = false;
+
+  get nombreUsuario(): string {
+    const u = this.auth.currentUser as { nombre?: string; email?: string } | null;
+    return u?.nombre || u?.email || '';
+  }
+
+  /** Abre la ventana del formato (solo ventas de una sucursal). */
+  abrirLiberar(): void {
+    const m = this.motivoNoAutorizar;
+    if (m) { this.toast.error(m); return; }
+    const ventas = this.fpPorAutorizar.filter(v => this.selFP.has(v.id));
+    if (new Set(ventas.map(v => v.centroCostoId)).size > 1) {
+      this.toast.error('Una autorización es de una sola sucursal: selecciona ventas de la misma sucursal');
+      return;
+    }
+    this.svc.siguienteLiberacion().subscribe({
+      next: r => {
+        this.libDestinos = Object.entries(r.destinos ?? {}).map(([clave, texto]) => ({ clave, texto }));
+        this.libForm = { destino: '', responsable: '', referencia: '', explicacion: '', confirmo: false };
+        this.libVentana = { numero: r.numero, ventas, guardada: false, siguenBloqueadas: 0, en: null };
+      },
+      error: err => this.toast.error(err?.error?.error || err?.error?.message || 'No se pudo abrir la autorización'),
+    });
+  }
+
+  cerrarLiberar(): void {
+    if (this.liberandoFP) return;
+    this.libVentana = null;
+  }
+
+  get libTotal(): number {
+    return Math.round((this.libVentana?.ventas ?? []).reduce((s, v) => s + v.importe, 0) * 100) / 100;
+  }
+
+  get libFalta(): string | null {
+    const f = this.libForm;
+    if (!f.destino) return 'Elige qué pasó con el efectivo';
+    if (f.responsable.trim().length < 3) return 'Escribe el nombre del responsable';
+    if (f.destino === 'deposito_otro_medio' && !f.referencia.trim()) return 'Escribe la referencia o folio del depósito';
+    if (f.explicacion.trim().length < 20) return 'Explica por qué no se agregan (al menos 20 letras)';
+    if (!f.confirmo) return 'Marca la confirmación';
+    return null;
+  }
+
+  guardarLiberacion(): void {
+    const rfc = this.rfc;
+    const v = this.libVentana;
+    if (!rfc || !v || v.guardada) return;
+    const falta = this.libFalta;
+    if (falta) { this.toast.error(falta); return; }
+    this.liberandoFP = true;
+    const f = { ...this.libForm, responsable: this.libForm.responsable.trim(), referencia: this.libForm.referencia.trim(), explicacion: this.libForm.explicacion.trim() };
+    this.svc.liberarFueraPlazo(rfc, v.ventas.map(x => x.id), this.motivoFP.trim(), f).subscribe({
+      next: r => {
+        this.liberandoFP = false;
+        this.libVentana = { ...v, numero: r.numero, ventas: r.liberadas, guardada: true, siguenBloqueadas: r.siguenBloqueadas, en: r.liberadas[0]?.liberacion?.en ?? new Date().toISOString() };
+        this.toast.success(`Autorización ${r.numero} guardada: ${r.siguenBloqueadas ? 'la sucursal sigue bloqueada por otras ventas' : 'sucursal desbloqueada'}`);
+        this.selFP = new Set();
+        this.motivoFP = '';
+        this.bloqueo = null;
+        this.cargarFueraPlazo();
+      },
+      error: err => { this.liberandoFP = false; this.toast.error(err?.error?.error || err?.error?.message || 'No se pudo guardar la autorización'); },
+    });
+  }
+
+  /** Liberadas agrupadas por autorización (tabla de la sección). */
+  get fpLiberacionesAgrupadas(): { numero: string; ventas: VentaFueraPlazo[]; total: number }[] {
+    const m = new Map<string, VentaFueraPlazo[]>();
+    for (const v of this.fpLiberadas) {
+      const k = v.liberacion?.numero ?? '—';
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(v);
+    }
+    return [...m.entries()].map(([numero, ventas]) => ({ numero, ventas, total: Math.round(ventas.reduce((s, x) => s + x.importe, 0) * 100) / 100 }));
+  }
+
+  verLiberacion(g: { numero: string; ventas: VentaFueraPlazo[] }): void {
+    this.libVentana = { numero: g.numero, ventas: g.ventas, guardada: true, siguenBloqueadas: 0, en: g.ventas[0]?.liberacion?.en ?? null };
+  }
+
+  /** Imprime la autorización (formato en una ventana aparte). */
+  imprimirLiberacion(): void {
+    const v = this.libVentana;
+    if (!v?.guardada) return;
+    const l = v.ventas[0]?.liberacion;
+    const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const $ = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+    const dia = (d: string) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—';
+    const filas = v.ventas.map(x => `<tr><td>${e(dia(x.dia))}</td><td>${e(x.remision || '—')}</td><td>${e(x.factura || '—')}</td><td>${e(x.cliente || '—')}</td><td>${e(x.fichaQuitaFolio ? 'Ficha ' + x.fichaQuitaFolio : '—')}</td><td class="n">${e($(x.importe))}</td></tr>`).join('');
+    const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Autorización ${e(v.numero)}</title><style>
+      body{font:13px/1.45 Arial,sans-serif;color:#111;margin:24px}h1{font-size:20px;margin:0}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}
+      .num{font-size:18px;font-weight:700;border:2px solid #111;padding:6px 12px}.g{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin-bottom:12px}.g b{display:block;font-size:11px;color:#555;text-transform:uppercase}
+      table{width:100%;border-collapse:collapse;margin:8px 0 14px}th,td{border:1px solid #999;padding:4px 6px;text-align:left}th{background:#eee;font-size:11px}.n{text-align:right}
+      .caja{border:1px solid #999;padding:8px 10px;margin-bottom:10px;white-space:pre-wrap}.firmas{display:flex;gap:40px;margin-top:60px}.firmas div{flex:1;border-top:1px solid #111;text-align:center;padding-top:4px}
+    </style></head><body>
+      <div class="top"><div><h1>Autorización de liberación de ventas fuera de plazo</h1><div>NUMO · Fichas de efectivo</div></div><div class="num">${e(v.numero)}</div></div>
+      <div class="g"><div><b>Sucursal</b>${e(v.ventas[0]?.sucursal || '—')}</div><div><b>Fecha</b>${e(v.en ? new Date(v.en).toLocaleString('es-MX') : '—')}</div>
+      <div><b>Autorizó</b>${e(l?.por || '—')}</div><div><b>Total liberado</b>${e($(v.ventas.reduce((s, x) => s + x.importe, 0)))}</div>
+      <div><b>Qué pasó con el efectivo</b>${e(l?.destinoTexto || '—')}</div><div><b>Responsable</b>${e(l?.responsable || '—')}</div>
+      <div><b>Referencia</b>${e(l?.referencia || '—')}</div><div><b>Ventas</b>${v.ventas.length}</div></div>
+      <table><thead><tr><th>Día</th><th>Remisión</th><th>Factura</th><th>Cliente</th><th>Se retiró en</th><th class="n">Importe</th></tr></thead><tbody>${filas}</tbody></table>
+      <b>Por qué venció el plazo</b><div class="caja">${e(v.ventas[0]?.autorizada?.motivo || '—')}</div>
+      <b>Por qué no se agregan</b><div class="caja">${e(l?.explicacion || '—')}</div>
+      <p>Estas ventas no se agregan a ninguna ficha de efectivo y la sucursal queda desbloqueada por ellas.</p>
+      <div class="firmas"><div>Autorizó: ${e(l?.por || '')}</div><div>Responsable: ${e(l?.responsable || '')}</div></div>
+    </body></html>`;
+    const w = window.open('', '_blank', 'width=900,height=1000');
+    if (!w) { this.toast.error('El navegador bloqueó la ventana de impresión; permite las ventanas emergentes'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
+    w.focus(); setTimeout(() => w.print(), 300);
   }
 
   /** Suma de las fuera de plazo autorizadas que entran obligatorias en la ficha generada. */
