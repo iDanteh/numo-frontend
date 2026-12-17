@@ -7,7 +7,7 @@ import { EntidadActivaService } from '../../../core/services/entidad-activa.serv
 import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
-  FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha,
+  FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -111,7 +111,7 @@ const CONCEPTOS_QUITABLES = new Set<string>(['efectivoFacturado', 'consignacionF
   encapsulation: ViewEncapsulation.None,
 })
 export class FichasEfectivoComponent implements OnInit, OnDestroy {
-  vistaActual: 'nueva' | 'historial' = 'nueva';
+  vistaActual: 'nueva' | 'historial' | 'fueraPlazo' = 'nueva';
 
   centros: CentroCosto[] = [];
   centroCostoId: number | null = null;
@@ -156,6 +156,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   readonly puedeAnexo: boolean;
   /** Botón "Ventas" (quitar / agregar ventas): permiso propio reportes:fichas-efectivo:ventas (2026-12-17). */
   readonly puedeVentas: boolean;
+  /** Sección "Fuera de plazo" (autorizar / desbloquear): permiso reportes:fichas-efectivo:fuera-plazo (2026-12-17). */
+  readonly puedeFueraPlazo: boolean;
+  /** Mensaje de la sucursal bloqueada por ventas fuera de plazo al generar. */
+  bloqueo: string | null = null;
 
   /** Fichas desde 2026-11-25: consignación facturada; la de sin factura ya no suma (va al anexo). */
   readonly renglones: RenglonFicha[] = [
@@ -212,6 +216,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.esAdmin = auth.hasPermission('*');
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
     this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
+    this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
   }
 
   ngOnInit(): void {
@@ -232,7 +237,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       next: bs => { this.bancos = bs; },
       error: () => this.toast.error('No se pudieron traer los bancos'),
     });
-    this.entidadActiva.entidadActiva$.pipe(takeUntil(this.destroy$)).subscribe(() => { this.nuevaFicha(); this.historial = null; });
+    this.entidadActiva.entidadActiva$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.nuevaFicha(); this.historial = null; this.fp = null;
+      if (this.puedeFueraPlazo) this.cargarFueraPlazo();
+    });
   }
 
   ngOnDestroy(): void {
@@ -272,13 +280,94 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     if (dias > MAX_DIAS) { this.toast.error(`El rango no puede pasar de ${MAX_DIAS} días (elegiste ${dias})`); return; }
     this.generando = true;
     this.ficha = null;
+    this.bloqueo = null;
     this.svc.generarFicha({ rfc, centroCostoId: this.centroCostoId, fechaInicio: this.fechaInicio, fechaFin: this.fechaFin }).subscribe({
       next: f => {
         this.generando = false;
         this.ficha = f;
       },
-      error: err => { this.generando = false; this.toast.error(err?.error?.message || 'No se pudo generar la ficha'); },
+      error: err => {
+        this.generando = false;
+        // Fuera de plazo (2026-12-17): sucursal bloqueada → aviso fijo en la pantalla, no solo un toast.
+        if (err?.error?.code === 'FICHA_BLOQUEADA_FUERA_PLAZO') { this.bloqueo = err.error.error || err.error.message; return; }
+        this.toast.error(err?.error?.error || err?.error?.message || 'No se pudo generar la ficha');
+      },
     });
+  }
+
+  // ── Fuera de plazo (2026-12-17, pedido del usuario) ─────────────────────────────────────
+  // Ventas retiradas que pasaron el periodo de Alertas de efectivo sin agregarse: bloquean su sucursal.
+  // Quien tiene el permiso las autoriza con el motivo del vencimiento; van obligatorias en la siguiente ficha.
+  fp: VentaFueraPlazo[] | null = null;
+  fpDesde: string | null = null;
+  cargandoFP = false;
+  selFP = new Set<string>();
+  motivoFP = '';
+  autorizandoFP = false;
+
+  verFueraPlazo(): void {
+    this.vistaActual = 'fueraPlazo';
+    this.cargarFueraPlazo();
+  }
+
+  cargarFueraPlazo(): void {
+    const rfc = this.rfc;
+    if (!rfc || !this.puedeFueraPlazo) return;
+    this.cargandoFP = true;
+    this.svc.fueraPlazo(rfc).subscribe({
+      next: r => {
+        this.cargandoFP = false; this.fp = r.ventas ?? []; this.fpDesde = r.desde ?? null;
+        const vivas = new Set(this.fp.filter(v => !v.autorizada).map(v => v.id));
+        this.selFP = new Set([...this.selFP].filter(id => vivas.has(id)));
+      },
+      error: err => { this.cargandoFP = false; this.fp = []; this.toast.error(err?.error?.error || err?.error?.message || 'No se pudieron traer las ventas fuera de plazo'); },
+    });
+  }
+
+  get fpPorAutorizar(): VentaFueraPlazo[] { return (this.fp ?? []).filter(v => !v.autorizada); }
+  get fpAutorizadas(): VentaFueraPlazo[] { return (this.fp ?? []).filter(v => !!v.autorizada); }
+  get sucursalesBloqueadas(): string[] { return [...new Set(this.fpPorAutorizar.map(v => v.sucursal || '—'))]; }
+  get sumaFP(): number {
+    return Math.round(this.fpPorAutorizar.filter(v => this.selFP.has(v.id)).reduce((s, v) => s + v.importe, 0) * 100) / 100;
+  }
+
+  alternarFP(v: VentaFueraPlazo): void {
+    if (v.autorizada) return;
+    if (this.selFP.has(v.id)) this.selFP.delete(v.id); else this.selFP.add(v.id);
+  }
+
+  todasFP(marcar: boolean): void {
+    this.selFP = marcar ? new Set(this.fpPorAutorizar.map(v => v.id)) : new Set();
+  }
+
+  get motivoNoAutorizar(): string | null {
+    if (!this.selFP.size) return 'Selecciona las ventas a autorizar';
+    if (this.motivoFP.trim().length < 10) return 'Escribe por qué venció el plazo (al menos 10 letras)';
+    return null;
+  }
+
+  autorizarFP(): void {
+    const rfc = this.rfc;
+    const m = this.motivoNoAutorizar;
+    if (!rfc || m) { if (m) this.toast.error(m); return; }
+    this.autorizandoFP = true;
+    this.svc.autorizarFueraPlazo(rfc, [...this.selFP], this.motivoFP.trim()).subscribe({
+      next: r => {
+        this.autorizandoFP = false;
+        const n = r.autorizadas?.length ?? 0;
+        this.toast.success(`${n === 1 ? '1 venta autorizada' : `${n} ventas autorizadas`}: se agregarán a la siguiente ficha de su sucursal`);
+        this.selFP = new Set();
+        this.motivoFP = '';
+        this.bloqueo = null;
+        this.cargarFueraPlazo();
+      },
+      error: err => { this.autorizandoFP = false; this.toast.error(err?.error?.error || err?.error?.message || 'No se pudieron autorizar'); },
+    });
+  }
+
+  /** Suma de las fuera de plazo autorizadas que entran obligatorias en la ficha generada. */
+  sumaObligatorias(f: FichaEfectivo): number {
+    return Math.round((f.fueraPlazoAutorizadas ?? []).reduce((s, v) => s + v.importe, 0) * 100) / 100;
   }
 
   // ── Botón "Ventas" (2026-12-17, pedido del usuario) ─────────────────────────────────────
@@ -311,7 +400,11 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.pendientes = null;
     this.cargandoPendientes = true;
     this.svc.ventasQuitadas(rfc, this.ficha.centroCostoId).subscribe({
-      next: r => { this.cargandoPendientes = false; this.pendientes = r.ventas ?? []; this.pendientesDesde = r.desde ?? null; },
+      next: r => {
+        this.cargandoPendientes = false; this.pendientes = r.ventas ?? []; this.pendientesDesde = r.desde ?? null;
+        // Fuera de plazo autorizadas: van marcadas y no se pueden desmarcar.
+        for (const v of this.pendientes) if (v.obligatoria) this.selAgregar.add(v.id);
+      },
       error: err => { this.cargandoPendientes = false; this.pendientes = []; this.toast.error(err?.error?.message || 'No se pudieron traer las ventas retiradas'); },
     });
   }
@@ -348,6 +441,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   alternarAgregar(v: VentaQuitadaFicha): void {
+    if (v.obligatoria) return;
     if (this.selAgregar.has(v.id)) this.selAgregar.delete(v.id); else this.selAgregar.add(v.id);
   }
 
@@ -369,7 +463,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   get motivoNoAjustar(): string | null {
     if (!this.selQuitar.size && !this.selAgregar.size) return 'Selecciona ventas para retirar o agregar';
     if (this.selQuitar.size && this.motivoQuitar.trim().length < 5) return 'Escribe por qué no entran las ventas que retiras';
-    if (this.selAgregar.size && this.motivoAgregar.trim().length < 5) return 'Escribe por qué se agregan las ventas';
+    const agregaNormales = (this.pendientes ?? []).some(v => !v.obligatoria && this.selAgregar.has(v.id));
+    if (agregaNormales && this.motivoAgregar.trim().length < 5) return 'Escribe por qué se agregan las ventas';
     return this.motivoNoGuardar;
   }
 
@@ -405,6 +500,12 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const motivo = this.motivoNoGuardar;
     const rfc = this.rfc;
     if (motivo || !rfc || !this.ficha) { if (motivo) this.toast.error(motivo); return; }
+    // Fuera de plazo autorizadas (2026-12-17): entran siempre en la ficha que se guarda.
+    const obligatorias = (this.ficha.fueraPlazoAutorizadas ?? []).map(v => v.id);
+    if (obligatorias.length) {
+      const base = ajustes ?? { quitar: [], motivo: '', agregar: [], motivoAgregar: '' };
+      ajustes = { ...base, agregar: [...new Set([...(base.agregar ?? []), ...obligatorias])] };
+    }
     this.guardando = true;
     this.svc.guardarFicha({
       rfc, centroCostoId: this.ficha.centroCostoId, fechaInicio: this.ficha.fechaInicio, fechaFin: this.ficha.fechaFin,
@@ -419,7 +520,11 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
         this.toast.success(`Ficha ${this.folioTexto(g.folio)} guardada`);
         setTimeout(() => this.imprimir(), 50);
       },
-      error: err => { this.guardando = false; this.toast.error(err?.error?.message || 'No se pudo guardar la ficha'); },
+      error: err => {
+        this.guardando = false;
+        if (err?.error?.code === 'FICHA_BLOQUEADA_FUERA_PLAZO') { this.bloqueo = err.error.error || err.error.message; this.ventanaVentas = false; this.ficha = null; return; }
+        this.toast.error(err?.error?.error || err?.error?.message || 'No se pudo guardar la ficha');
+      },
     });
   }
 

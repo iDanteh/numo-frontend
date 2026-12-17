@@ -263,18 +263,27 @@ export class ReportesPorFacturarService {
     return this.api.get<{ diasAgregar: number; desde: string | null; ventas: VentaQuitadaFicha[] }>(`${this.path}/fichas/ventas-quitadas`, { rfc, centroCostoId });
   }
 
+  /** Fuera de plazo (2026-12-17): ventas retiradas que vencieron el periodo y bloquean su sucursal. */
+  fueraPlazo(rfc: string): Observable<{ desde: string | null; ventas: VentaFueraPlazo[] }> {
+    return this.api.get<{ desde: string | null; ventas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo`, { rfc });
+  }
+  /** Autoriza (desbloquea) ventas fuera de plazo con el motivo; van obligatorias en la siguiente ficha. */
+  autorizarFueraPlazo(rfc: string, ids: string[], motivo: string): Observable<{ autorizadas: VentaFueraPlazo[] }> {
+    return this.api.post<{ autorizadas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo/autorizar`, { rfc, ids, motivo });
+  }
+
   /** Alertas de efectivo (2026-12-17): configuración que solo ve y cambia el administrador. */
   alertasEfectivo(): Observable<AlertasEfectivoConfig> {
     return this.api.get<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`);
   }
-  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar' | 'notificarCancelar' | 'formato'>): Observable<AlertasEfectivoConfig> {
+  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar' | 'notificarCancelar' | 'notificarBloqueo' | 'notificarDesbloqueo' | 'formato'>): Observable<AlertasEfectivoConfig> {
     return this.api.put<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`, body);
   }
   probarAlertasEfectivo(correos: string[], formato?: FormatoCorreoEfectivo): Observable<{ enviado: boolean; correos: string[] }> {
     return this.api.post<{ enviado: boolean; correos: string[] }>(`${this.path}/fichas/alertas-config/prueba`, { correos, formato });
   }
   /** Vista previa del correo con el formato que se está editando (no envía nada). */
-  vistaPreviaAlertasEfectivo(tipo: 'modificada' | 'cancelada', formato: FormatoCorreoEfectivo): Observable<{ subject: string; html: string }> {
+  vistaPreviaAlertasEfectivo(tipo: 'modificada' | 'cancelada' | 'bloqueo' | 'desbloqueo', formato: FormatoCorreoEfectivo): Observable<{ subject: string; html: string }> {
     return this.api.post<{ subject: string; html: string }>(`${this.path}/fichas/alertas-config/vista-previa`, { tipo, formato });
   }
 
@@ -434,6 +443,10 @@ export interface FormatoCorreoEfectivo {
   tituloModificada: string;
   asuntoCancelada: string;
   tituloCancelada: string;
+  asuntoBloqueo: string;
+  tituloBloqueo: string;
+  asuntoDesbloqueo: string;
+  tituloDesbloqueo: string;
   asuntoPrueba: string;
   pie: string;
 }
@@ -446,6 +459,9 @@ export interface AlertasEfectivoConfig {
   notificarAgregar: boolean;
   /** Avisar cuando se cancela una ficha (con las ventas que se regresan y el motivo). */
   notificarCancelar: boolean;
+  /** Fuera de plazo (2026-12-17): aviso de sucursal bloqueada / desbloqueada. */
+  notificarBloqueo?: boolean;
+  notificarDesbloqueo?: boolean;
   /** Formato del correo (encabezado, asuntos, títulos y pie; admite variables como {folio}). */
   formato?: FormatoCorreoEfectivo;
   formatoDefault?: FormatoCorreoEfectivo;
@@ -457,6 +473,8 @@ export interface AlertasEfectivoConfig {
 export interface FichaEfectivo {
   /** 2026-12-17: id del cálculo guardado 10 min en el servidor (solo ficha generada). */
   calculoId?:    string | null;
+  /** Fuera de plazo autorizadas (2026-12-17): se agregan obligatoriamente al guardar esta ficha. */
+  fueraPlazoAutorizadas?: VentaFueraPlazo[];
   generadoEn:    string;
   centroCostoId: number;
   sucursal:      string | null;
@@ -526,6 +544,16 @@ export interface VentaQuitadaFicha {
   remision: string | null; factura: string | null; cobro: string | null; cliente: string | null;
   fecha: string | null; importe: number; motivo: string; quitadaPor: string | null; quitadaEn: string;
   fichaQuitaFolio: string | null;
+  /** Fuera de plazo autorizada (2026-12-17): va obligatoria, no se puede desmarcar. */
+  obligatoria?: boolean;
+  fueraPlazo?: { por: string | null; en: string; motivo: string } | null;
+}
+
+export interface VentaFueraPlazo {
+  id: string; centroCostoId: number; sucursal: string | null; serie: string; dia: string; concepto: string;
+  remision: string | null; factura: string | null; cobro: string | null; cliente: string | null; importe: number;
+  motivo: string; quitadaPor: string | null; quitadaEn: string; fichaQuitaFolio: string | null; diasVencida: number;
+  autorizada: { por: string | null; en: string; motivo: string } | null;
 }
 
 export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'coincidencias'> {
