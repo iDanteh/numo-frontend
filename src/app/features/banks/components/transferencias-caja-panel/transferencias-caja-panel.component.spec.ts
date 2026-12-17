@@ -14,9 +14,9 @@ const BANDEJA_VACIA: FichaEfectivoTransferenciaBandeja = { pendientes: [] };
 function fakePendiente(id: string) {
   return {
     match: {
-      _id: id, fichaEfectivoId: `ficha-${id}`, bancoIndex: 0,
+      _id: id, fichaEfectivoId: `ficha-${id}`,
       folio: 11001, anio: 2026, sucursal: 'CEDIS', centroCostoId: 1,
-      banco: 'BBVA', numeroCuenta: '1234567890', importe: 1500, fechaFin: '2026-09-01',
+      bancos: [{ banco: 'BBVA', numeroCuenta: '1234567890' }], importe: 1500, fechaFin: '2026-09-01',
       estatusMatch: 'pendiente' as const,
       createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-01T00:00:00Z',
     },

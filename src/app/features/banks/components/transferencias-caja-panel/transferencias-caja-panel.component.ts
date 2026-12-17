@@ -4,7 +4,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { BankMovement } from '../../../../core/models/bank.model';
 import {
   FichaEfectivoTransferenciaBandeja, FichaEfectivoTransferenciaPendiente,
-  FichaEfectivoTransferenciaCandidatoMovimiento,
+  FichaEfectivoTransferenciaCandidatoMovimiento, FichaEfectivoTransferenciaBanco,
 } from '../../../../core/models/ficha-efectivo-transferencia.model';
 
 @Component({
@@ -164,6 +164,14 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
 
   sumaGrupo(grupo: FichaEfectivoTransferenciaCandidatoMovimiento[]): number {
     return grupo.reduce((acc, m) => acc + (m.deposito ?? 0), 0);
+  }
+
+  // CORRECCIÓN 2026-12-17 (bug real: el match ya no es por banco — ver
+  // ficha-efectivo-transferencia.model.ts). `bancos` es puramente informativo: el depósito
+  // real puede caer en cualquiera de las cuentas listadas, no se acota a una sola.
+  textoBancos(bancos: FichaEfectivoTransferenciaBanco[]): string {
+    if (!bancos?.length) return '—';
+    return bancos.map(b => b.banco || '—').join(' / ');
   }
 
   private _normalizarMonto(valor: number | string): string {
