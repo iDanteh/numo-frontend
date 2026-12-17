@@ -584,12 +584,52 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.buscarHistorial();
   }
 
+  /** Paginación de Fichas guardadas (2026-12-17). */
+  paginaHistorial = 1;
+  porPaginaHistorial = 20;
+  readonly opcionesPorPagina = [20, 50, 100];
+  totalHistorial = 0;
+  conteoEstados = { vigente: 0, cancelada: 0 };
+
+  get paginasHistorial(): number {
+    return Math.max(1, Math.ceil(this.totalHistorial / this.porPaginaHistorial));
+  }
+
+  irPagina(p: number): void {
+    const destino = Math.min(Math.max(p, 1), this.paginasHistorial);
+    if (destino === this.paginaHistorial) return;
+    this.cargarHistorial(destino);
+  }
+
+  cambiarPorPagina(n: number): void {
+    this.porPaginaHistorial = Number(n) || 20;
+    this.buscarHistorial();
+  }
+
+  /** Buscar / filtrar: siempre desde la página 1. */
   buscarHistorial(): void {
+    this.cargarHistorial(1);
+  }
+
+  /** Recarga la página actual (después de cancelar o actualizar una ficha). */
+  recargarHistorial(): void {
+    this.cargarHistorial(this.paginaHistorial);
+  }
+
+  private cargarHistorial(pagina: number): void {
     const rfc = this.rfc;
     if (!rfc) { this.toast.error('Selecciona una empresa'); return; }
     this.buscandoHistorial = true;
-    this.svc.fichasGuardadas({ rfc, centroCostoId: this.centroHistorial, q: this.qHistorial.trim(), estado: this.estadoHistorial }).subscribe({
-      next: r => { this.buscandoHistorial = false; this.historial = r; },
+    this.svc.fichasGuardadas({ rfc, centroCostoId: this.centroHistorial, q: this.qHistorial.trim(), estado: this.estadoHistorial, pagina, porPagina: this.porPaginaHistorial }).subscribe({
+      next: r => {
+        this.buscandoHistorial = false;
+        this.totalHistorial = r.total;
+        this.conteoEstados = r.conteo;
+        this.paginaHistorial = r.pagina;
+        // Si la página quedó vacía (p. ej. se canceló la última de la página con filtro Vigentes), ir a la anterior.
+        if (!r.items.length && r.pagina > 1 && r.total > 0) { this.cargarHistorial(this.paginasHistorial); return; }
+        this.historial = r.items;
+      },
       error: err => { this.buscandoHistorial = false; this.toast.error(err?.error?.message || 'No se pudo traer el historial'); },
     });
   }
@@ -603,8 +643,16 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     });
   }
 
-  conteoHistorial(estado: string): number {
-    return (this.historial ?? []).filter(h => h.estado === estado).length;
+  conteoHistorial(estado: 'vigente' | 'cancelada'): number {
+    return this.conteoEstados[estado];
+  }
+
+  /** "21–40 de 135" */
+  rangoHistorial(): string {
+    if (!this.totalHistorial) return '0';
+    const desde = (this.paginaHistorial - 1) * this.porPaginaHistorial + 1;
+    const hasta = Math.min(desde + (this.historial?.length ?? 0) - 1, this.totalHistorial);
+    return `${desde}–${hasta} de ${this.totalHistorial}`;
   }
 
   bancosTexto(bs: BancoFichaImporte[] | undefined): string {
@@ -636,7 +684,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
         this.cancelarTarget = null;
         this.toast.success(`Ficha ${this.folioTexto(g.folio)} cancelada`);
         if (this.ficha?.folio === g.folio) this.mostrarGuardada({ ...this.ficha.guardada!, estado: 'cancelada', canceladaEn: g.canceladaEn, motivoCancelacion: g.motivoCancelacion });
-        if (this.historial) this.buscarHistorial();
+        if (this.historial) this.recargarHistorial();
       },
       error: err => { this.cancelando = false; this.toast.error(err?.error?.message || 'No se pudo cancelar la ficha'); },
     });
@@ -672,7 +720,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
           this.vistaActual = vista;
           this.ficha!.advertencias = g.advertencias ?? null;
         }
-        if (this.historial) this.buscarHistorial();
+        if (this.historial) this.recargarHistorial();
       },
       error: err => { this.actualizandoFicha = false; this.toast.error(err?.error?.message || 'No se pudo actualizar la ficha'); },
     });
