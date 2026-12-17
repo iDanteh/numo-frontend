@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, HostListener, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { debounceTime, switchMap } from 'rxjs/operators';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -129,8 +129,25 @@ import { ToastService } from '../../core/services/toast.service';
               <input name="f_ap" [(ngModel)]="formato.asuntoPrueba" (ngModelChange)="cambioFormato()" maxlength="200"></label>
             <label class="ae-fmt__campo ae-fmt__campo--ancho"><span>Nota al pie</span>
               <textarea name="f_pie" rows="2" [(ngModel)]="formato.pie" (ngModelChange)="cambioFormato()" maxlength="500"></textarea></label>
-            <button type="button" class="ae-link" (click)="restablecerFormato()">↺ Restablecer el formato original</button>
+            <div class="ae-fmt__acciones">
+              <button type="button" class="ae-btn ae-btn--secundario" (click)="abrirPrevia()">
+                <span class="ae-btn__icono" aria-hidden="true">👁</span>Ver vista previa</button>
+              <button type="button" class="ae-link" (click)="restablecerFormato()">↺ Restablecer el formato original</button>
+            </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Vista previa en ventana flotante (2026-12-17, pedido del usuario). -->
+      <div class="ae-flot" *ngIf="previaAbierta" (click)="cerrarPrevia()">
+        <div class="ae-flot__ventana" role="dialog" aria-modal="true" aria-label="Vista previa del correo" (click)="$event.stopPropagation()">
+          <header class="ae-flot__cabeza">
+            <div>
+              <h3>Vista previa del correo</h3>
+              <small>Con datos de ejemplo y los textos que estás editando. No se envía nada.</small>
+            </div>
+            <button type="button" class="ae-flot__cerrar" (click)="cerrarPrevia()" aria-label="Cerrar">×</button>
+          </header>
           <div class="ae-prev">
             <div class="ae-prev__tabs">
               <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'modificada'" (click)="verPrevia('modificada')">Ficha modificada</button>
@@ -138,10 +155,12 @@ import { ToastService } from '../../core/services/toast.service';
             </div>
             <div class="ae-prev__asunto"><span>Asunto</span>{{ previaAsunto || '…' }}</div>
             <iframe class="ae-prev__marco" title="Vista previa del correo" [srcdoc]="previaHtml"></iframe>
-            <div class="ae-prev__nota">Vista previa con datos de ejemplo. No se envía nada.</div>
           </div>
+          <footer class="ae-flot__pie">
+            <button type="button" class="ae-btn ae-btn--primario" (click)="cerrarPrevia()">Cerrar</button>
+          </footer>
         </div>
-      </section>
+      </div>
 
       <footer class="ae-pie">
         <div class="ae-pie__info" *ngIf="config?.actualizadoEn">
@@ -206,8 +225,19 @@ import { ToastService } from '../../core/services/toast.service';
     .ae-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px 38px; }
     .ae-vars__titulo { color: #64748b; font-size: .8rem; margin-right: 2px; }
     .ae-var { font-size: .78rem; padding: 2px 8px; border-radius: 6px; background: #f1f5f9; color: #1e40af; border: 1px solid #e2e8f0; cursor: help; }
-    .ae-fmt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; margin-left: 38px; }
-    @media (max-width: 1100px) { .ae-fmt { grid-template-columns: 1fr; } }
+    .ae-fmt { margin-left: 38px; }
+    .ae-fmt__acciones { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+    .ae-flot { position: fixed; inset: 0; z-index: 1050; background: rgba(15, 23, 42, .55); display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .ae-flot__ventana { background: #fff; border-radius: 14px; width: min(780px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, .35); overflow: hidden; }
+    .ae-flot__cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #e2e8f0; }
+    .ae-flot__cabeza h3 { margin: 0; font-size: 1.05rem; color: #0f172a; }
+    .ae-flot__cabeza small { color: #64748b; font-size: .8rem; }
+    .ae-flot__cerrar { border: 0; background: #f1f5f9; color: #475569; width: 32px; height: 32px; border-radius: 8px; font-size: 1.2rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
+    .ae-flot__cerrar:hover { background: #e2e8f0; }
+    .ae-flot .ae-prev { border: 0; border-radius: 0; flex: 1 1 auto; min-height: 0; }
+    .ae-flot .ae-prev__marco { flex: 1 1 auto; height: 62vh; }
+    .ae-flot__pie { display: flex; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid #e2e8f0; }
     .ae-fmt__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-content: start; }
     .ae-fmt__campo { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: #475569; font-weight: 600; }
     .ae-fmt__campo--ancho { grid-column: 1 / -1; }
@@ -216,7 +246,7 @@ import { ToastService } from '../../core/services/toast.service';
     .ae-fmt__campo input:focus, .ae-fmt__campo textarea:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .15); }
     .ae-fmt__grupo { grid-column: 1 / -1; margin-top: 6px; padding-top: 10px; border-top: 1px dashed #e2e8f0; font-size: .82rem; font-weight: 700; color: #0f172a; }
     .ae-fmt__grupo small { font-weight: 400; color: #64748b; }
-    .ae-link { grid-column: 1 / -1; justify-self: start; border: 0; background: none; color: #1e40af; font-size: .82rem; cursor: pointer; padding: 4px 0; }
+    .ae-link { border: 0; background: none; color: #1e40af; font-size: .82rem; cursor: pointer; padding: 4px 0; }
     .ae-link:hover { text-decoration: underline; }
     .ae-prev { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #f8fafc; display: flex; flex-direction: column; }
     .ae-prev__tabs { display: flex; border-bottom: 1px solid #e2e8f0; background: #fff; }
@@ -259,13 +289,14 @@ export class AlertasEfectivoConfigComponent implements OnInit {
   private formatoDefault: FormatoCorreoEfectivo = {} as FormatoCorreoEfectivo;
   variables: string[] = [];
   tipoPrevia: 'modificada' | 'cancelada' = 'modificada';
+  previaAbierta = false;
   previaAsunto = '';
   previaHtml: SafeHtml = '';
   private previa$ = new Subject<void>();
 
   constructor(private svc: ReportesPorFacturarService, private toast: ToastService, private sanitizer: DomSanitizer) {
     this.previa$.pipe(
-      debounceTime(400),
+      debounceTime(150),
       switchMap(() => this.svc.vistaPreviaAlertasEfectivo(this.tipoPrevia, this.formato)),
     ).subscribe({
       next: r => { this.previaAsunto = r.subject; this.previaHtml = this.sanitizer.bypassSecurityTrustHtml(r.html); },
@@ -282,8 +313,19 @@ export class AlertasEfectivoConfigComponent implements OnInit {
 
   cambioFormato(tipo?: 'modificada' | 'cancelada'): void {
     if (tipo) this.tipoPrevia = tipo;
+  }
+
+  abrirPrevia(): void {
+    this.previaAsunto = '';
+    this.previaHtml = '';
+    this.previaAbierta = true;
     this.previa$.next();
   }
+
+  cerrarPrevia(): void { this.previaAbierta = false; }
+
+  @HostListener('document:keydown.escape')
+  alEscape(): void { if (this.previaAbierta) this.cerrarPrevia(); }
 
   verPrevia(tipo: 'modificada' | 'cancelada'): void {
     this.tipoPrevia = tipo;
@@ -292,7 +334,6 @@ export class AlertasEfectivoConfigComponent implements OnInit {
 
   restablecerFormato(): void {
     this.formato = { ...this.formatoDefault };
-    this.previa$.next();
   }
 
   ngOnInit(): void {
@@ -312,7 +353,6 @@ export class AlertasEfectivoConfigComponent implements OnInit {
     this.formatoDefault = { ...(c.formatoDefault ?? c.formato ?? {}) } as FormatoCorreoEfectivo;
     this.formato = { ...this.formatoDefault, ...(c.formato ?? {}) } as FormatoCorreoEfectivo;
     this.variables = c.variables ?? [];
-    this.previa$.next();
   }
 
   valido(c: string): boolean {
