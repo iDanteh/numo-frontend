@@ -294,6 +294,9 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   selAgregar = new Set<string>();
   motivoQuitar = '';
   filtroVentas = '';
+  /** 2026-12-17 (pedido del usuario): buscador y motivo obligatorio del lado "Agregar". */
+  filtroAgregar = '';
+  motivoAgregar = '';
 
   abrirVentas(): void {
     const rfc = this.rfc;
@@ -303,6 +306,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.selAgregar = new Set();
     this.motivoQuitar = '';
     this.filtroVentas = '';
+    this.filtroAgregar = '';
+    this.motivoAgregar = '';
     this.pendientes = null;
     this.cargandoPendientes = true;
     this.svc.ventasQuitadas(rfc, this.ficha.centroCostoId).subscribe({
@@ -328,6 +333,13 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const q = this.filtroVentas.trim().toUpperCase();
     return (f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string)
       && (!q || [d.remision, d.factura, d.cliente, d.cobro].some(x => String(x ?? '').toUpperCase().includes(q))));
+  }
+
+  /** Ventas quitadas pendientes (lado "Agregar"), con el buscador. */
+  pendientesFiltradas(): VentaQuitadaFicha[] {
+    const q = this.filtroAgregar.trim().toUpperCase();
+    return (this.pendientes ?? []).filter(v => !q || [v.remision, v.factura, v.cliente, v.cobro, v.motivo, v.fichaQuitaFolio, v.quitadaPor]
+      .some(x => String(x ?? '').toUpperCase().includes(q)));
   }
 
   alternarQuitar(d: DetalleFicha): void {
@@ -357,6 +369,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   get motivoNoAjustar(): string | null {
     if (!this.selQuitar.size && !this.selAgregar.size) return 'Selecciona ventas para quitar o agregar';
     if (this.selQuitar.size && this.motivoQuitar.trim().length < 5) return 'Escribe por qué no entran las ventas que quitas';
+    if (this.selAgregar.size && this.motivoAgregar.trim().length < 5) return 'Escribe por qué se agregan las ventas';
     return this.motivoNoGuardar;
   }
 
@@ -366,7 +379,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     if (!f || m) { if (m) this.toast.error(m); return; }
     const quitar = (f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string) && this.selQuitar.has(this.claveVenta(d)))
       .map(d => ({ serie: d.serie, dia: d.dia, concepto: d.concepto as string, remision: d.remision ?? null, cobro: d.cobro ?? null }));
-    this.guardarEImprimir({ quitar, motivo: this.motivoQuitar.trim(), agregar: [...this.selAgregar] });
+    this.guardarEImprimir({ quitar, motivo: this.motivoQuitar.trim(), agregar: [...this.selAgregar], motivoAgregar: this.motivoAgregar.trim() });
   }
 
   get motivoNoGuardar(): string | null {
@@ -388,7 +401,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   /** Guarda la ficha con folio (el servidor la recalcula y valida) y la imprime. */
-  guardarEImprimir(ajustes?: { quitar: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[]; motivo: string; agregar: string[] }): void {
+  guardarEImprimir(ajustes?: { quitar: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[]; motivo: string; agregar: string[]; motivoAgregar?: string }): void {
     const motivo = this.motivoNoGuardar;
     const rfc = this.rfc;
     if (motivo || !rfc || !this.ficha) { if (motivo) this.toast.error(motivo); return; }
