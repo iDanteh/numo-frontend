@@ -96,7 +96,7 @@
           </div>
           <div class="tc-meta">
             <span>Ficha {{ item.match.folio }}/{{ item.match.anio }} — {{ item.match.sucursal || '—' }}</span>
-            <span>{{ item.match.banco }} · {{ item.match.numeroCuenta }}</span>
+            <span>{{ textoBancos(item.match.bancos) }}</span>
             <span *ngIf="item.match.fechaFin">{{ item.match.fechaFin | date:'dd/MM/yyyy':'UTC' }}</span>
           </div>
 
