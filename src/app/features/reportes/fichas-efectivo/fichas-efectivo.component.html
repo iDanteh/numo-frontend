@@ -147,10 +147,76 @@
   <ng-container *ngIf="ficha as f">
     <div class="fe-acciones fe-no-imprimir" *ngIf="!soloLectura">
       <span class="text-xs fe-mal" *ngIf="motivoNoGuardar as m">⚠ {{ m }}</span>
+      <!-- 2026-12-17 (pedido del usuario): quitar ventas de la ficha (con motivo) o agregar las quitadas antes. -->
+      <button *ngIf="puedeAnexo && f.detalle" class="btn btn-secondary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="abrirVentas()"
+              title="Quitar ventas que no entran (con su motivo) o agregar ventas quitadas de otras fichas">🧾 Ventas</button>
       <button class="btn btn-primary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="guardarEImprimir()">
         {{ guardando ? 'Guardando…' : '💾 Guardar e imprimir' }}
       </button>
     </div>
+
+    <!-- Botón "Ventas" (2026-12-17): ventana dividida — izquierda Agregar (quitadas pendientes de la sucursal),
+         derecha Quitar (ventas facturadas que suman). Guardar e imprimir ajusta, guarda e imprime. -->
+    <app-modal *ngIf="ventanaVentas" [title]="'Ventas de la ficha — ' + (f.sucursal || '')" size="xl" (close)="cerrarVentas()">
+      <div class="fe-ventas">
+        <div class="fe-ventas__lado">
+          <div class="fe-ventas__titulo">➕ Agregar <span class="fe-ventas__sub">ventas quitadas de {{ f.sucursal || 'la sucursal' }} que no se han agregado a ninguna ficha</span></div>
+          <div *ngIf="cargandoPendientes" class="fe-ventas__vacio">Cargando…</div>
+          <div *ngIf="!cargandoPendientes && pendientes && !pendientes.length" class="fe-ventas__vacio">No hay ventas quitadas pendientes.</div>
+          <div class="fe-ventas__scroll" *ngIf="pendientes?.length">
+            <table class="fe-ventas__tabla">
+              <thead><tr><th></th><th>Cobrada</th><th>Remisión</th><th>Cliente</th><th>Factura</th><th class="num">Importe</th><th>Motivo</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let v of pendientes" [class.fe-ventas__sel]="selAgregar.has(v.id)" (click)="alternarAgregar(v)">
+                  <td><input type="checkbox" [checked]="selAgregar.has(v.id)" (click)="$event.stopPropagation(); alternarAgregar(v)"></td>
+                  <td class="font-mono">{{ v.dia | date:'dd/MM/yy':'UTC' }}</td>
+                  <td class="font-mono">{{ v.remision || '—' }}</td>
+                  <td>{{ v.cliente || '—' }}</td>
+                  <td class="font-mono">{{ v.factura || '—' }}</td>
+                  <td class="num">{{ v.importe | currency:'MXN':'symbol-narrow' }}</td>
+                  <td class="fe-ventas__motivo">{{ v.motivo }}<div class="fe-ventas__sub">ficha {{ v.fichaQuitaFolio }}{{ v.quitadaPor ? ' · ' + v.quitadaPor : '' }}</div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="fe-ventas__lado">
+          <div class="fe-ventas__titulo">➖ Quitar <span class="fe-ventas__sub">ventas facturadas que suman en esta ficha</span></div>
+          <input class="form-control-sm fe-ventas__buscar" [(ngModel)]="filtroVentas" placeholder="Buscar remisión, factura o cliente">
+          <div class="fe-ventas__scroll">
+            <table class="fe-ventas__tabla">
+              <thead><tr><th></th><th>Día</th><th>Concepto</th><th>Remisión</th><th>Cliente</th><th>Factura</th><th class="num">Suma</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let d of ventasQueSuman(f)" [class.fe-ventas__sel]="selQuitar.has(claveVenta(d))" (click)="alternarQuitar(d)">
+                  <td><input type="checkbox" [checked]="selQuitar.has(claveVenta(d))" (click)="$event.stopPropagation(); alternarQuitar(d)"></td>
+                  <td class="font-mono">{{ d.dia | date:'dd/MM/yy':'UTC' }}</td>
+                  <td>{{ etiquetaConcepto(d) }}</td>
+                  <td class="font-mono">{{ d.remision || '—' }}</td>
+                  <td>{{ d.cliente || '—' }}</td>
+                  <td class="font-mono">{{ d.factura || '—' }}<b *ngIf="d.esGlobal"> GLOBAL</b></td>
+                  <td class="num">{{ importeVenta(d) | currency:'MXN':'symbol-narrow' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <label class="form-label-sm">¿Por qué no entran las ventas que quitas?{{ selQuitar.size ? '' : ' (solo si quitas)' }}</label>
+      <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoQuitar" placeholder="Motivo (mínimo 5 caracteres)"></textarea>
+      <div class="fe-ventas__resumen">
+        Total actual {{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}
+        <span *ngIf="selQuitar.size"> · Quitas {{ selQuitar.size }}: −{{ sumaQuitar | currency:'MXN':'symbol-narrow' }}</span>
+        <span *ngIf="selAgregar.size"> · Agregas {{ selAgregar.size }}: +{{ sumaAgregar | currency:'MXN':'symbol-narrow' }}</span>
+        · <b>Nuevo total {{ nuevoTotal | currency:'MXN':'symbol-narrow' }}</b>
+      </div>
+      <div modal-footer>
+        <span class="text-xs fe-mal" *ngIf="motivoNoAjustar as m">⚠ {{ m }}</span>
+        <button class="btn btn-ghost" type="button" (click)="cerrarVentas()" [disabled]="guardando">Regresar</button>
+        <button class="btn btn-primary" type="button" (click)="guardarConVentas()" [disabled]="!!motivoNoAjustar || guardando">
+          {{ guardando ? 'Guardando…' : '💾 Guardar e imprimir' }}
+        </button>
+      </div>
+    </app-modal>
     <div *ngIf="!soloLectura && f.yaEnFicha?.length" class="fe-aviso fe-no-imprimir">
       ⚠ Estos días ya se entregaron en otra ficha:
       <span *ngFor="let y of f.yaEnFicha; let last = last">{{ y.caja.replace('|', ' del ') }} (ficha {{ folioTexto(y.folio) }}){{ last ? '' : ', ' }}</span>.
@@ -381,7 +447,7 @@
                   <td class="font-mono">{{ d.remision || '—' }}</td>
                   <td>{{ d.cliente || (d.usuario ? 'Cajero: ' + d.usuario : '—') }}</td>
                   <td class="font-mono">{{ d.factura || (d.remision ? 'sin factura' : '—') }}<b *ngIf="d.esGlobal"> GLOBAL</b><div *ngIf="d.facturaPosterior" class="fe-anexo__tipo" title="Ese día estaba sin factura; suma en la ficha del día de la global">facturada en {{ d.facturaPosterior }} GLOBAL el {{ d.facturaPosteriorDia | date:'dd/MM/yy':'UTC' }}</div><div *ngIf="d.facturadaDespues" class="fe-facturada-despues" title="Estaba sin factura al hacer la ficha; se facturó después">{{ d.facturaUuid || '(facturada después — UUID aún no está en NUMO)' }}</div></td>
-                  <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
+                  <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.motivo" class="fe-anexo__tipo" title="Botón Ventas">{{ d.concepto === 'ventaAgregada' ? 'cobrada el ' + (d.cobradoEl | date:'dd/MM/yy':'UTC') + ' · quitada por: ' : 'quitada: ' }}{{ d.motivo }}</div><div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
                   <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                   <td class="num">{{ d.facturado != null ? (d.facturado | currency:'MXN':'symbol-narrow') : '—' }}</td>
                 </tr>
@@ -493,6 +559,20 @@
   .fe-ficha__recibido { display: flex; gap: 2rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
   .fe-ficha__sub { font-weight: 600; margin-bottom: .35rem; }
   .fe-ficha__pie { font-size: .7rem; color: #475569; margin-bottom: 2.5rem; }
+  .fe-ventas { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; flex-shrink: 0; }
+  .fe-ventas__lado { display: flex; flex-direction: column; min-width: 0; border: 1px solid #e2e8f0; border-radius: .4rem; padding: .5rem; }
+  .fe-ventas__titulo { font-weight: 600; margin-bottom: .35rem; }
+  .fe-ventas__sub { font-weight: normal; font-size: .72rem; color: #64748b; }
+  .fe-ventas__buscar { margin-bottom: .35rem; }
+  .fe-ventas__scroll { max-height: 55vh; overflow: auto; flex-shrink: 0; }
+  .fe-ventas__tabla { width: 100%; font-size: .75rem; border-collapse: collapse; }
+  .fe-ventas__tabla th { position: sticky; top: 0; background: #f1f5f9; text-align: left; padding: .25rem .35rem; }
+  .fe-ventas__tabla td { padding: .2rem .35rem; border-top: 1px solid #f1f5f9; cursor: pointer; }
+  .fe-ventas__tabla .num { text-align: right; white-space: nowrap; }
+  .fe-ventas__sel td { background: #fef9c3; }
+  .fe-ventas__motivo { max-width: 14rem; }
+  .fe-ventas__vacio { font-size: .8rem; color: #64748b; padding: .5rem 0; }
+  .fe-ventas__resumen { margin-top: .4rem; font-size: .82rem; }
   .fe-ficha__firmas { display: flex; justify-content: space-around; gap: 2rem; }
   .fe-firma { text-align: center; min-width: 14rem; }
   .fe-firma__linea { border-bottom: 1px solid #000; height: 2.5rem; margin-bottom: .25rem; }
