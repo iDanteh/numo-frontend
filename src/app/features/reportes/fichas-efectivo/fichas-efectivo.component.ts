@@ -595,6 +595,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     });
   }
 
+  conteoHistorial(estado: string): number {
+    return (this.historial ?? []).filter(h => h.estado === estado).length;
+  }
+
   bancosTexto(bs: BancoFichaImporte[] | undefined): string {
     // Fichas viejas: el banco elegido (con importe). Desde 2026-11-17 llevan todos → "Todos".
     const elegidos = (bs ?? []).filter(b => b.importe != null);

@@ -101,43 +101,61 @@
       </div>
       <button class="btn btn-primary btn-sm" [disabled]="buscandoHistorial" (click)="buscarHistorial()">{{ buscandoHistorial ? 'Buscando…' : '🔎 Buscar' }}</button>
     </div>
-    <div class="fe-tabla" *ngIf="historial">
-      <table class="cfdi-table fe-historial">
+    <!-- Fichas guardadas: tabla rediseñada (2026-12-17, pedido del usuario: columnas descuadradas). -->
+    <div class="fe-hist__resumen" *ngIf="historial?.length">
+      {{ historial!.length }} {{ historial!.length === 1 ? 'ficha' : 'fichas' }} · vigentes {{ conteoHistorial('vigente') }} · canceladas {{ conteoHistorial('cancelada') }}
+    </div>
+    <div class="fe-hist__marco" *ngIf="historial">
+      <table class="fe-hist">
+        <colgroup>
+          <col style="width:92px"><col style="width:14%"><col style="width:19%"><col style="width:16%">
+          <col style="width:118px"><col style="width:19%"><col style="width:200px">
+        </colgroup>
         <thead>
           <tr>
-            <th>Folio</th><th>Sucursal</th><th>Periodo</th><th>Banco</th><th class="num">Total</th><th>Estado</th><th>Guardó</th><th></th>
+            <th>Folio</th><th>Sucursal</th><th>Periodo</th><th class="num">Total</th><th>Estado</th><th>Guardó</th><th class="fe-hist__acc">Acciones</th>
           </tr>
         </thead>
         <tbody>
           <ng-container *ngFor="let h of historial">
-            <tr [class.fe-cancelada]="h.estado === 'cancelada'">
-              <td class="text-xs font-mono font-semibold">{{ folioTexto(h.folio) }}</td>
-              <td class="text-xs">{{ h.sucursal || '—' }}</td>
-              <td class="text-xs font-mono">{{ periodoTexto(h) }}</td>
-              <td class="text-xs">{{ bancosTexto(h.bancos) }}</td>
-              <td class="text-xs num">{{ h.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>
-              <td class="text-xs">
-                {{ h.estado === 'vigente' ? 'Vigente' : 'Cancelada' }}
-                <div *ngIf="h.motivoCancelacion" class="text-muted">{{ h.motivoCancelacion }}</div>
+            <tr class="fe-hist__fila" [class.fe-hist__fila--cancelada]="h.estado === 'cancelada'">
+              <td><span class="fe-hist__folio">{{ folioTexto(h.folio) }}</span></td>
+              <td class="fe-hist__suc">{{ h.sucursal || '—' }}</td>
+              <td class="fe-hist__periodo">{{ periodoTexto(h) }}<div class="fe-hist__sub" *ngIf="bancosTexto(h.bancos) !== 'Todos'">{{ bancosTexto(h.bancos) }}</div></td>
+              <td class="num">
+                <span class="fe-hist__total">{{ h.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}</span>
+                <div class="fe-hist__ajustes" *ngIf="h.totales.ventaQuitada || h.totales.ventaAgregada">
+                  <span *ngIf="h.totales.ventaQuitada" class="fe-hist__chip fe-hist__chip--ret" title="Ventas retiradas">−{{ h.totales.ventaQuitada | currency:'MXN':'symbol-narrow' }}</span>
+                  <span *ngIf="h.totales.ventaAgregada" class="fe-hist__chip fe-hist__chip--agr" title="Ventas agregadas">+{{ h.totales.ventaAgregada | currency:'MXN':'symbol-narrow' }}</span>
+                </div>
               </td>
-              <td class="text-xs">{{ h.creadoPor.nombre || '—' }}<div class="text-muted">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div>
-                <div *ngIf="h.actualizadaEn" class="text-muted" [title]="'Actualizada por ' + (h.actualizadaPor?.nombre || '—')">↻ {{ h.actualizadaPor?.nombre || '—' }} {{ h.actualizadaEn | date:'dd/MM/yy HH:mm' }}</div></td>
-              <td class="text-xs fe-acciones-hist"><div>
-                <button class="btn btn-secondary btn-sm" (click)="abrir(h)">Ver</button>
-                <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm" (click)="actualizar(h)" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻ Actualizar</button>
-                <button *ngIf="esAdmin && h.estado === 'vigente'" class="btn btn-secondary btn-sm fe-btn-peligro" (click)="cancelar(h)">Cancelar</button>
-              </div></td>
+              <td>
+                <span class="fe-hist__estado" [class.fe-hist__estado--cancelada]="h.estado === 'cancelada'">{{ h.estado === 'vigente' ? 'Vigente' : 'Cancelada' }}</span>
+                <div *ngIf="h.motivoCancelacion" class="fe-hist__sub fe-hist__motivo" [title]="h.motivoCancelacion">{{ h.motivoCancelacion }}</div>
+              </td>
+              <td>
+                <div class="fe-hist__nombre" [title]="h.creadoPor.nombre || ''">{{ h.creadoPor.nombre || '—' }}</div>
+                <div class="fe-hist__sub">{{ h.createdAt | date:'dd/MM/yy HH:mm' }}</div>
+                <div *ngIf="h.actualizadaEn" class="fe-hist__sub" [title]="'Actualizada por ' + (h.actualizadaPor?.nombre || '—')">↻ {{ h.actualizadaPor?.nombre || '—' }} · {{ h.actualizadaEn | date:'dd/MM/yy HH:mm' }}</div>
+              </td>
+              <td class="fe-hist__acc">
+                <div class="fe-hist__botones">
+                  <button class="fe-hist__btn" (click)="abrir(h)" title="Ver la ficha">👁 Ver</button>
+                  <button *ngIf="esAdmin && h.estado === 'vigente'" class="fe-hist__btn" (click)="actualizar(h)" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻</button>
+                  <button *ngIf="esAdmin && h.estado === 'vigente'" class="fe-hist__btn fe-hist__btn--peligro" (click)="cancelar(h)" title="Cancelar la ficha">✕ Cancelar</button>
+                </div>
+              </td>
             </tr>
-            <tr *ngIf="h.coincidencias?.length" class="fe-coincide">
+            <tr *ngIf="h.coincidencias?.length" class="fe-hist__coincide">
               <td></td>
-              <td colspan="7" class="text-xs">
+              <td colspan="6">
                 <div *ngFor="let d of h.coincidencias">
-                  {{ d.dia | date:'dd/MM/yy':'UTC' }} · {{ etiquetaConcepto(d) }} · remisión {{ d.remision || '—' }} · factura {{ d.factura || 'sin factura' }}{{ d.esGlobal ? ' (GLOBAL)' : '' }} · {{ d.importe | currency:'MXN':'symbol-narrow' }}
+                  🔎 {{ d.dia | date:'dd/MM/yy':'UTC' }} · {{ etiquetaConcepto(d) }} · remisión {{ d.remision || '—' }} · factura {{ d.factura || 'sin factura' }}{{ d.esGlobal ? ' (GLOBAL)' : '' }} · {{ d.importe | currency:'MXN':'symbol-narrow' }}
                 </div>
               </td>
             </tr>
           </ng-container>
-          <tr *ngIf="!historial.length"><td colspan="8" class="text-xs text-muted">No hay fichas guardadas{{ qHistorial.trim() ? ' con esa búsqueda' : '' }}.</td></tr>
+          <tr *ngIf="!historial.length"><td colspan="7" class="fe-hist__vacio">No hay fichas guardadas{{ qHistorial.trim() ? ' con esa búsqueda' : '' }}.</td></tr>
         </tbody>
       </table>
     </div>
@@ -589,6 +607,41 @@
   .fe-cancelada td { color: #94a3b8; text-decoration: line-through; }
   .fe-cancelada td:nth-child(6), .fe-cancelada td:last-child { text-decoration: none; }
   .fe-coincide td { background: #f8fafc; }
+  /* Fichas guardadas (2026-12-17): tabla propia, columnas fijas y alineadas. */
+  .fe-hist__resumen { font-size: .8rem; color: #64748b; margin: .75rem 0 .4rem; }
+  .fe-hist__marco { max-height: 560px; overflow: auto; border: 1px solid #e2e8f0; border-radius: .6rem; background: #fff; }
+  .fe-hist { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .82rem; }
+  .fe-hist th { position: sticky; top: 0; z-index: 1; background: #f8fafc; color: #475569; font-size: .7rem; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase; text-align: left; padding: .6rem .75rem; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+  .fe-hist td { padding: .6rem .75rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; color: #0f172a; overflow: hidden; }
+  .fe-hist .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .fe-hist__fila:hover td { background: #f8fafc; }
+  .fe-hist__folio { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; font-size: .8rem;
+    padding: .15rem .45rem; border-radius: .35rem; background: #eef2ff; color: #3730a3; }
+  .fe-hist__suc { font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  .fe-hist__periodo { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .76rem; color: #334155; }
+  .fe-hist__total { font-weight: 700; font-size: .88rem; }
+  .fe-hist__ajustes { display: flex; gap: .25rem; justify-content: flex-end; flex-wrap: wrap; margin-top: .2rem; }
+  .fe-hist__chip { font-size: .68rem; padding: .05rem .35rem; border-radius: 999px; font-weight: 600; }
+  .fe-hist__chip--ret { background: #fffbeb; color: #b45309; }
+  .fe-hist__chip--agr { background: #ecfdf5; color: #047857; }
+  .fe-hist__estado { display: inline-block; font-size: .72rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; background: #dcfce7; color: #166534; }
+  .fe-hist__estado--cancelada { background: #fee2e2; color: #991b1b; }
+  .fe-hist__sub { font-size: .72rem; color: #64748b; margin-top: .15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fe-hist__motivo { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .fe-hist__nombre { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fe-hist__acc, .fe-hist th.fe-hist__acc { text-align: right; }
+  .fe-hist__botones { display: flex; gap: .3rem; justify-content: flex-end; flex-wrap: nowrap; }
+  .fe-hist__btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: .4rem; padding: .25rem .55rem; font-size: .75rem;
+    font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+  .fe-hist__btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+  .fe-hist__btn--peligro { color: #b91c1c; border-color: #fecaca; }
+  .fe-hist__btn--peligro:hover { background: #fef2f2; border-color: #f87171; }
+  .fe-hist__fila--cancelada td { background: #fcfcfd; }
+  .fe-hist__fila--cancelada .fe-hist__folio, .fe-hist__fila--cancelada .fe-hist__total { text-decoration: line-through; opacity: .6; }
+  .fe-hist__fila--cancelada .fe-hist__suc, .fe-hist__fila--cancelada .fe-hist__periodo { color: #94a3b8; }
+  .fe-hist__coincide td { background: #f8fafc; font-size: .75rem; color: #334155; padding-top: .3rem; }
+  .fe-hist__vacio { text-align: center; color: #64748b; padding: 1.5rem !important; }
   .fe-guardada { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: .5rem; padding: .6rem .9rem; margin-bottom: 1rem; font-size: .85rem; }
   .fe-guardada--cancelada { background: #fef2f2; border-color: #fecaca; }
   .fe-guardada__btns { display: flex; gap: .5rem; }
