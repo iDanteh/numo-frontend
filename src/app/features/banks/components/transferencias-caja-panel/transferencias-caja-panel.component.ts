@@ -226,7 +226,10 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
     this.confirmandoId = item.match._id;
     this.confirmError  = null;
 
-    this.bankService.confirmarFichaEfectivoTransferenciaMatch(item.match._id, grupo[0]._id).subscribe({
+    // AJUSTE 2026-12-17 (pedido explícito del usuario, caso real: una ficha depositada en 2
+    // exhibiciones) — manda TODOS los movimientos del grupo elegido, no solo el primero.
+    const movementIds = grupo.map(mov => mov._id);
+    this.bankService.confirmarFichaEfectivoTransferenciaMatch(item.match._id, movementIds).subscribe({
       next: (res) => {
         this.confirmandoId = null;
         // Quita este match de "pendientes" — ya no aplica sin recargar toda la
@@ -239,7 +242,10 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
         }
         this._expandidas.delete(item.match._id);
         this._seleccionAmbiguo.delete(item.match._id);
-        if (res.movimiento) this.postConfirmPrompt = { movimiento: res.movimiento };
+        // Con un split de 2+, se ofrece cargar la ficha solo sobre el PRIMER movimiento
+        // (mismo criterio que el panel original de Transferencias entre cajas).
+        const movimiento = res.movimientos?.[0];
+        if (movimiento) this.postConfirmPrompt = { movimiento };
       },
       error: (err) => {
         this.confirmandoId = null;

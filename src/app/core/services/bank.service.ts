@@ -584,10 +584,13 @@ export class BankService {
     return this.api.get<FichaEfectivoTransferenciaBandeja>('/erp/fichas-efectivo-transferencias/bandeja');
   }
 
+  // AJUSTE 2026-12-17 (pedido explícito del usuario, caso real: una ficha depositada en 2
+  // exhibiciones porque no entraba en una sola boleta) — acepta 1 a MAX_COMBINACION
+  // movementIds (ver ficha-efectivo-transferencia-match.service.js), ya no 1 solo.
   confirmarFichaEfectivoTransferenciaMatch(
-    matchId: string, movementId: string,
-  ): Observable<{ movimiento: BankMovement }> {
-    return this.api.post(`/erp/fichas-efectivo-transferencias/${matchId}/confirmar`, { movementId });
+    matchId: string, movementIds: string[],
+  ): Observable<{ movimientos: BankMovement[] }> {
+    return this.api.post(`/erp/fichas-efectivo-transferencias/${matchId}/confirmar`, { movementIds });
   }
 
   descartarFichaEfectivoTransferenciaManual(matchId: string): Observable<{ ok: boolean }> {

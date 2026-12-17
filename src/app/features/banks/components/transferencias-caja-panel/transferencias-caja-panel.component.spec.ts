@@ -99,11 +99,11 @@ describe('TransferenciasCajaPanelComponent — bandeja de Fichas de efectivo (Te
     const item1 = fakePendiente('t-1');
     const item2 = fakePendiente('t-2');
     component.bandeja = { pendientes: [item1, item2] };
-    bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimiento: undefined as any }));
+    bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimientos: [] as any[] }));
 
     component.confirmar(item1, item1.candidatos[0]);
 
-    expect(bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch).toHaveBeenCalledWith('t-1', 'mov-1');
+    expect(bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch).toHaveBeenCalledWith('t-1', ['mov-1']);
     expect(component.confirmandoId).toBeNull();
     expect(component.bandeja!.pendientes).toEqual([item2]);
   });
@@ -124,7 +124,7 @@ describe('TransferenciasCajaPanelComponent — bandeja de Fichas de efectivo (Te
   it('no permite confirmar 2 veces en simultáneo (ya hay una confirmación en curso)', () => {
     const item1 = fakePendiente('t-1');
     component.confirmandoId = 't-1';
-    bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimiento: undefined as any }));
+    bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimientos: [] as any[] }));
 
     component.confirmar(item1, item1.candidatos[0]);
 
@@ -387,7 +387,7 @@ describe('TransferenciasCajaPanelComponent — bandeja de Fichas de efectivo (Te
     component.bandeja = { pendientes: [item1] };
     const movimientoActualizado = { _id: 'mov-1', banco: 'BBVA', status: 'identificado' } as any;
     bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(
-      of({ movimiento: movimientoActualizado }),
+      of({ movimientos: [movimientoActualizado] }),
     );
 
     component.confirmar(item1, item1.candidatos[0]);
@@ -398,7 +398,7 @@ describe('TransferenciasCajaPanelComponent — bandeja de Fichas de efectivo (Te
   it('confirmar con éxito pero sin movimiento en la respuesta: no muestra el prompt', () => {
     const item1 = fakePendiente('t-1');
     component.bandeja = { pendientes: [item1] };
-    bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimiento: undefined as any }));
+    bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimientos: [] as any[] }));
 
     component.confirmar(item1, item1.candidatos[0]);
 
@@ -464,12 +464,12 @@ describe('TransferenciasCajaPanelComponent — bandeja de Fichas de efectivo (Te
       const grupoA = [{ _id: 'mov-a', banco: 'BBVA', fecha: '2026-09-01T00:00:00Z', concepto: null, deposito: 1200, categoria: 'Depósito en efectivo', numeroAutorizacion: null }];
       const grupoB = [{ _id: 'mov-b', banco: 'Azteca', fecha: '2026-09-02T00:00:00Z', concepto: null, deposito: 1200, categoria: 'Depósito en efectivo', numeroAutorizacion: '778899' }];
       const item = { ...fakePendiente('t-1'), candidatos: [grupoA, grupoB] };
-      bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimiento: undefined as any }));
+      bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimientos: [] as any[] }));
 
       component.seleccionar('t-1', 1);
       component.confirmarSeleccionActiva(item);
 
-      expect(bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch).toHaveBeenCalledWith('t-1', 'mov-b');
+      expect(bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch).toHaveBeenCalledWith('t-1', ['mov-b']);
     });
 
     it('confirmar() con éxito limpia el estado de expandido/selección de ese match', () => {
@@ -477,7 +477,7 @@ describe('TransferenciasCajaPanelComponent — bandeja de Fichas de efectivo (Te
       component.bandeja = { pendientes: [item] };
       component.toggleExpandido('t-1');
       component.seleccionar('t-1', 0);
-      bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimiento: undefined as any }));
+      bankServiceSpy.confirmarFichaEfectivoTransferenciaMatch.and.returnValue(of({ movimientos: [] as any[] }));
 
       component.confirmar(item, item.candidatos[0]);
 

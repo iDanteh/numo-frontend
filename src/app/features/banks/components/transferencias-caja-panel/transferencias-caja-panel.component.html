@@ -136,6 +136,12 @@
                   <span class="tc-mov-aut" *ngIf="mov.numeroAutorizacion">Aut. {{ mov.numeroAutorizacion }}</span>
                   <span class="tc-mov-monto">{{ mov.deposito | currency:'MXN' }}</span>
                 </div>
+                <!-- Depósito partido en 2+ exhibiciones (pedido explícito del usuario,
+                     2026-12-17): muestra el total sumado para que quede claro que
+                     ESTOS movimientos, juntos, explican el importe de la ficha. -->
+                <div class="tc-grupo-total" *ngIf="grupo.length > 1">
+                  Total: {{ sumaGrupo(grupo) | currency:'MXN' }}
+                </div>
               </div>
               <button class="btn-confirmar"
                       *ngIf="auth.hasPermission('banks:transferencias-caja')"
@@ -173,6 +179,12 @@
                     <span class="tc-mov-fecha">{{ mov.fecha | date:'dd/MM/yyyy':'UTC' }}</span>
                     <span class="tc-mov-aut" *ngIf="mov.numeroAutorizacion">Aut. {{ mov.numeroAutorizacion }}</span>
                     <span class="tc-mov-monto">{{ mov.deposito | currency:'MXN' }}</span>
+                  </span>
+                  <!-- Depósito partido en 2+ exhibiciones (pedido explícito del usuario,
+                       2026-12-17): total sumado de ESTA opción, para distinguirla de las
+                       demás opciones ambiguas. -->
+                  <span class="tc-grupo-total" *ngIf="grupo.length > 1">
+                    Total: {{ sumaGrupo(grupo) | currency:'MXN' }}
                   </span>
                 </label>
               </div>
