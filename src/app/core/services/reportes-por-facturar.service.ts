@@ -523,7 +523,7 @@ export interface FichaGuardadaResumen {
   fechaInicio:   string;
   fechaFin:      string;
   bancos:        BancoFichaImporte[];
-  totales:       { totalEntregar: number };
+  totales:       { totalEntregar: number; ventaQuitada?: number; ventaAgregada?: number };
   /** null desde 2026-11-17 (ya no se captura la denominación). */
   totalContado:  number | null;
   estado:        'vigente' | 'cancelada';
