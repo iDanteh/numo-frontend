@@ -82,8 +82,8 @@ const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
   pagoViaticos:        'Pago de viáticos',
   retiroEfectivo:      'Retiro de efectivo',
   faltante:            'Faltante',
-  ventaAgregada:       'Venta agregada (quitada de otra ficha)',
-  ventaQuitada:        'Venta quitada de la ficha',
+  ventaAgregada:       'Venta agregada (retirada de otra ficha)',
+  ventaQuitada:        'Venta retirada de la ficha',
 };
 
 /** Renglones que suman y se pueden quitar con el botón "Ventas" (2026-12-17). */
@@ -166,7 +166,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     { clave: 'miscelaneaEfectivo',    etiqueta: 'Venta miscelánea en efectivo' },
     { clave: 'cobroOtraSucursal',     etiqueta: 'Cobros de otras sucursales' },
     // 2026-12-17 (botón "Ventas"): ventas quitadas de otra ficha que se agregan a ésta.
-    { clave: 'ventaAgregada',         etiqueta: 'Ventas agregadas (quitadas de otra ficha)' },
+    { clave: 'ventaAgregada',         etiqueta: 'Ventas agregadas (retiradas de otra ficha)' },
     { clave: 'devoluciones',          etiqueta: 'Menos: devoluciones en efectivo', resta: true },
     // 2026-11-26 (decisión del usuario): gastos y viáticos pagados de la caja restan.
     { clave: 'pagoGastos',            etiqueta: 'Menos: pago de gastos', resta: true },
@@ -312,7 +312,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.cargandoPendientes = true;
     this.svc.ventasQuitadas(rfc, this.ficha.centroCostoId).subscribe({
       next: r => { this.cargandoPendientes = false; this.pendientes = r.ventas ?? []; this.pendientesDesde = r.desde ?? null; },
-      error: err => { this.cargandoPendientes = false; this.pendientes = []; this.toast.error(err?.error?.message || 'No se pudieron traer las ventas quitadas'); },
+      error: err => { this.cargandoPendientes = false; this.pendientes = []; this.toast.error(err?.error?.message || 'No se pudieron traer las ventas retiradas'); },
     });
   }
 
@@ -367,8 +367,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   get motivoNoAjustar(): string | null {
-    if (!this.selQuitar.size && !this.selAgregar.size) return 'Selecciona ventas para quitar o agregar';
-    if (this.selQuitar.size && this.motivoQuitar.trim().length < 5) return 'Escribe por qué no entran las ventas que quitas';
+    if (!this.selQuitar.size && !this.selAgregar.size) return 'Selecciona ventas para retirar o agregar';
+    if (this.selQuitar.size && this.motivoQuitar.trim().length < 5) return 'Escribe por qué no entran las ventas que retiras';
     if (this.selAgregar.size && this.motivoAgregar.trim().length < 5) return 'Escribe por qué se agregan las ventas';
     return this.motivoNoGuardar;
   }
@@ -611,7 +611,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     }
     const otros: [keyof MontosFicha, string][] = [
       ['devoluciones', 'Devoluciones en efectivo'],
-      ['ventaQuitada', 'Ventas quitadas de la ficha (ver motivo en el anexo)'],
+      ['ventaQuitada', 'Ventas retiradas de la ficha (ver motivo en el anexo)'],
     ];
     for (const [k, etiqueta] of otros) {
       const importe = Number(t[k] ?? 0);
@@ -762,7 +762,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
         { clave: 'regresoFondo',     etiqueta: 'Regreso del fondo de caja — transferencias entre cajas, informativo' },
       );
     }
-    orden.push({ clave: 'ventaQuitada', etiqueta: 'Ventas quitadas de la ficha — no suman (motivo en cada renglón)' });
+    orden.push({ clave: 'ventaQuitada', etiqueta: 'Ventas retiradas de la ficha — no suman (motivo en cada renglón)' });
     const grupos: GrupoAnexo[] = [];
     for (const r of orden) {
       const filas = detalle.filter(d => d.concepto === r.clave && (!r.filtro || r.filtro(d)));

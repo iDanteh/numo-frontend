@@ -17,7 +17,7 @@ import { ToastService } from '../../core/services/toast.service';
         <h2 class="ae-head__titulo">Alertas de efectivo</h2>
         <p class="ae-head__texto">
           Controla el botón <b>Ventas</b> de las fichas de efectivo: hasta qué fecha se pueden recuperar las ventas
-          quitadas y quién recibe un correo cada vez que alguien quita o agrega ventas o cancela una ficha.
+          retiradas y quién recibe un correo cada vez que alguien retira o agrega ventas o cancela una ficha.
         </p>
       </div>
     </header>
@@ -31,7 +31,7 @@ import { ToastService } from '../../core/services/toast.service';
           <span class="ae-paso">1</span>
           <div>
             <h3>Periodo para agregar ventas</h3>
-            <p>Las ventas que se quitan de una ficha quedan pendientes para agregarse en otra. Aquí defines qué tan antiguas pueden ser.</p>
+            <p>Las ventas que se retiran de una ficha quedan pendientes para agregarse en otra. Aquí defines qué tan antiguas pueden ser.</p>
           </div>
         </div>
         <div class="ae-dias">
@@ -44,9 +44,9 @@ import { ToastService } from '../../core/services/toast.service';
           </div>
         </div>
         <p class="ae-ayuda" *ngIf="dias > 0">
-          En la ventana <b>Ventas › Agregar</b> solo aparecen las ventas quitadas de los últimos <b>{{ dias }} días</b>. Las más antiguas ya no se pueden agregar.
+          En la ventana <b>Ventas › Agregar</b> solo aparecen las ventas retiradas de los últimos <b>{{ dias }} días</b>. Las más antiguas ya no se pueden agregar.
         </p>
-        <p class="ae-ayuda" *ngIf="!(dias > 0)">Aparecen todas las ventas quitadas pendientes, sin importar su antigüedad.</p>
+        <p class="ae-ayuda" *ngIf="!(dias > 0)">Aparecen todas las ventas retiradas pendientes, sin importar su antigüedad.</p>
       </section>
 
       <section class="ae-card">
@@ -79,12 +79,12 @@ import { ToastService } from '../../core/services/toast.service';
         <label class="ae-aviso">
           <input type="checkbox" name="q" [(ngModel)]="notificarQuitar">
           <span class="ae-aviso__marca ae-aviso__marca--quitar"></span>
-          <span><b>Ventas quitadas</b><small>Alguien quita ventas de una ficha porque su efectivo no llegó a la caja.</small></span>
+          <span><b>Ventas retiradas</b><small>Alguien retira ventas de una ficha porque su efectivo no llegó a la caja.</small></span>
         </label>
         <label class="ae-aviso">
           <input type="checkbox" name="a" [(ngModel)]="notificarAgregar">
           <span class="ae-aviso__marca ae-aviso__marca--agregar"></span>
-          <span><b>Ventas agregadas</b><small>Alguien agrega a una ficha ventas que se habían quitado de otra.</small></span>
+          <span><b>Ventas agregadas</b><small>Alguien agrega a una ficha ventas que se habían retirado de otra.</small></span>
         </label>
         <label class="ae-aviso">
           <input type="checkbox" name="c" [(ngModel)]="notificarCancelar">
@@ -98,10 +98,12 @@ import { ToastService } from '../../core/services/toast.service';
           Última modificación por <b>{{ config?.actualizadoPor || '—' }}</b> el {{ config?.actualizadoEn | date:"dd/MM/yy 'a las' HH:mm" }}
         </div>
         <div class="ae-pie__botones">
-          <button type="button" class="cfg-btn cfg-btn--secondary" [disabled]="probando || !correosLista.length" (click)="probar()">
+          <button type="button" class="ae-btn ae-btn--secundario" [disabled]="probando || !correosLista.length" (click)="probar()">
+            <span class="ae-btn__icono" aria-hidden="true">✉</span>
             {{ probando ? 'Enviando…' : 'Enviar correo de prueba' }}
           </button>
-          <button type="submit" class="cfg-btn cfg-btn--primary" [disabled]="guardando">{{ guardando ? 'Guardando…' : 'Guardar cambios' }}</button>
+          <button type="submit" class="ae-btn ae-btn--primario" [disabled]="guardando">
+            <span class="ae-btn__icono" aria-hidden="true">✓</span>{{ guardando ? 'Guardando…' : 'Guardar cambios' }}</button>
         </div>
       </footer>
     </form>
@@ -152,7 +154,19 @@ import { ToastService } from '../../core/services/toast.service';
     .ae-aviso small { display: block; color: #64748b; font-size: .8rem; margin-top: 2px; line-height: 1.4; }
     .ae-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
     .ae-pie__info { color: #64748b; font-size: .8rem; }
-    .ae-pie__botones { display: flex; gap: 8px; margin-left: auto; }
+    .ae-pie__botones { display: flex; gap: 10px; margin-left: auto; }
+    /* Botones propios: los estilos cfg-btn de la Central no llegan a este componente (encapsulación). */
+    .ae-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 9px; font-size: .9rem;
+      font-weight: 600; font-family: inherit; line-height: 1; cursor: pointer; border: 1px solid transparent;
+      transition: background .15s, border-color .15s, box-shadow .15s, transform .05s; }
+    .ae-btn:active:not(:disabled) { transform: translateY(1px); }
+    .ae-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(59, 130, 246, .3); }
+    .ae-btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+    .ae-btn__icono { font-size: 1rem; line-height: 1; }
+    .ae-btn--primario { color: #fff; background: linear-gradient(135deg, #1e40af, #2563eb); box-shadow: 0 2px 6px rgba(30, 64, 175, .3); }
+    .ae-btn--primario:hover:not(:disabled) { background: linear-gradient(135deg, #1e3a8a, #1d4ed8); box-shadow: 0 4px 10px rgba(30, 64, 175, .35); }
+    .ae-btn--secundario { color: #1e40af; background: #fff; border-color: #bfdbfe; }
+    .ae-btn--secundario:hover:not(:disabled) { background: #eff6ff; border-color: #93c5fd; }
   `],
 })
 export class AlertasEfectivoConfigComponent implements OnInit {
