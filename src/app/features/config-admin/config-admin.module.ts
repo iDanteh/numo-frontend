@@ -4,6 +4,8 @@ import { FormsModule }   from '@angular/forms';
 import { RouterModule }  from '@angular/router';
 
 import { ConfigAdminComponent } from './config-admin.component';
+// 2026-12-17 — Alertas de efectivo (solo administrador).
+import { AlertasEfectivoConfigComponent } from './alertas-efectivo-config.component';
 // 2026-10-16 — "Central de configuración" centraliza acá los 3 bloques de
 // negocio de Lealtad (% por nivel, catálogo de motivos, flags de sucursal),
 // gateados específicamente por loyalty:config (NO por el config:manage
@@ -12,7 +14,7 @@ import { ConfigAdminComponent } from './config-admin.component';
 import { LealtadConfigModule } from '../lealtad/configuracion/lealtad-config.module';
 
 @NgModule({
-  declarations: [ConfigAdminComponent],
+  declarations: [ConfigAdminComponent, AlertasEfectivoConfigComponent],
   imports: [
     CommonModule,
     FormsModule,

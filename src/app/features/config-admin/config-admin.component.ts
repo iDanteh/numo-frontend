@@ -99,6 +99,8 @@ export class ConfigAdminComponent implements OnInit, OnDestroy {
   // Gateada por loyalty:config, NO por config:manage (decisión explícita del
   // usuario de mantener esa separación de permisos, confirmada dos veces).
   viewingLealtad = false;
+  /** 2026-12-17 — entrada "Alertas de efectivo" (solo administrador, como Lealtad: no es ConfigSection). */
+  viewingAlertas = false;
 
   // Valores desenmascarados temporalmente vía "Revelar" — puramente en memoria de
   // este componente, se pierden al navegar fuera (nunca se persisten ni se cachean
@@ -186,6 +188,7 @@ export class ConfigAdminComponent implements OnInit, OnDestroy {
 
   seleccionar(section: ConfigSection): void {
     this.viewingLealtad = false;
+    this.viewingAlertas = false;
     this.selectedSection = section;
     this.impactCollapsed = true;
   }
@@ -196,7 +199,18 @@ export class ConfigAdminComponent implements OnInit, OnDestroy {
     return this.auth.hasPermission('loyalty:config');
   }
 
+  showAlertas(): boolean {
+    return this.auth.hasPermission('*');
+  }
+
+  seleccionarAlertas(): void {
+    this.viewingAlertas = true;
+    this.viewingLealtad = false;
+    this.selectedSection = null;
+  }
+
   seleccionarLealtad(): void {
+    this.viewingAlertas = false;
     this.viewingLealtad = true;
     this.selectedSection = null;
   }
