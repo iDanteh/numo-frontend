@@ -160,7 +160,7 @@
     <app-modal *ngIf="ventanaVentas" [title]="'Ventas de la ficha — ' + (f.sucursal || '')" size="xl" (close)="cerrarVentas()">
       <div class="fe-ventas">
         <div class="fe-ventas__lado">
-          <div class="fe-ventas__titulo">➕ Agregar <span class="fe-ventas__sub">ventas quitadas de {{ f.sucursal || 'la sucursal' }} que no se han agregado a ninguna ficha</span></div>
+          <div class="fe-ventas__titulo">➕ Agregar <span class="fe-ventas__sub">ventas quitadas de {{ f.sucursal || 'la sucursal' }} que no se han agregado a ninguna ficha<ng-container *ngIf="pendientesDesde"> (del {{ pendientesDesde | date:'dd/MM/yy':'UTC' }} en adelante)</ng-container></span></div>
           <div *ngIf="cargandoPendientes" class="fe-ventas__vacio">Cargando…</div>
           <div *ngIf="!cargandoPendientes && pendientes && !pendientes.length" class="fe-ventas__vacio">No hay ventas quitadas pendientes.</div>
           <div class="fe-ventas__scroll" *ngIf="pendientes?.length">
