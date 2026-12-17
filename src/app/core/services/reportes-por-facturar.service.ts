@@ -287,9 +287,9 @@ export class ReportesPorFacturarService {
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
-  fichasGuardadas(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null }): Observable<FichaGuardadaResumen[]> {
-    const { centroCostoId, q, rfc, estado } = params;
-    return this.api.get<FichaGuardadaResumen[]>(`${this.path}/fichas/guardadas`, { rfc, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}), ...(estado ? { estado } : {}) });
+  fichasGuardadas(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null; pagina: number; porPagina: number }): Observable<PaginaFichasGuardadas> {
+    const { centroCostoId, q, rfc, estado, pagina, porPagina } = params;
+    return this.api.get<PaginaFichasGuardadas>(`${this.path}/fichas/guardadas`, { rfc, pagina, porPagina, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}), ...(estado ? { estado } : {}) });
   }
 
   fichaGuardada(rfc: string, id: string): Observable<FichaGuardada> {
@@ -514,6 +514,15 @@ export interface DenominacionFicha {
 export interface BancoFichaImporte extends BancoFicha { importe: number | null }
 
 export interface UsuarioFicha { id: string | null; nombre: string | null }
+
+/** Página de Fichas guardadas (2026-12-17). */
+export interface PaginaFichasGuardadas {
+  items: FichaGuardadaResumen[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+  conteo: { vigente: number; cancelada: number };
+}
 
 export interface FichaGuardadaResumen {
   id:            string;
