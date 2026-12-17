@@ -200,17 +200,20 @@
             <td>TOTAL DE EFECTIVO A DEPOSITAR</td>
             <td class="num">{{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
+          <!-- 2026-12-17 (pedido del usuario): ya no se resta nada; justo después del TOTAL, en letras grises,
+               la nota informativa de lo que se restaba (gastos, viáticos, devoluciones, faltante) y las
+               dotaciones de caja (también se imprime). -->
+          <ng-container *ngIf="f.salidasInformativas">
+            <tr class="fe-leyenda" *ngFor="let x of leyendaDe(f)">
+              <td>{{ x.etiqueta }}</td>
+              <td class="num">{{ x.importe | currency:'MXN':'symbol-narrow' }}</td>
+            </tr>
+            <tr class="fe-leyenda fe-leyenda__nota">
+              <td colspan="2">{{ leyendaDe(f).length ? 'Informativo: no se resta del total a depositar.' : 'Informativo: sin gastos, viáticos ni dotaciones de caja.' }}</td>
+            </tr>
+          </ng-container>
         </tbody>
       </table>
-      <!-- 2026-12-17 (pedido del usuario): ya no se resta nada; gastos, viáticos, devoluciones, faltante y
-           dotaciones de caja van como leyenda informativa (también se imprime). -->
-      <div class="fe-leyenda" *ngIf="leyendaDe(f) as ley">
-        <ng-container *ngIf="ley.length; else sinLeyenda">
-          <div *ngFor="let x of ley">{{ x.etiqueta }}: <b>{{ x.importe | currency:'MXN':'symbol-narrow' }}</b></div>
-          <div class="fe-leyenda__nota">Solo informativo: no se resta del total a depositar.</div>
-        </ng-container>
-        <ng-template #sinLeyenda><div *ngIf="f.salidasInformativas" class="fe-leyenda__nota">Sin gastos, viáticos ni dotaciones de caja.</div></ng-template>
-      </div>
 
       <!-- 2026-11-27 (pedido del usuario): resumen "Recibí efectivo", solo con la casilla. -->
       <table *ngIf="verEfectivoCobrado" class="fe-ficha__tabla fe-ficha__tabla--efectivo fe-recibi">
@@ -495,8 +498,8 @@
   .fe-ficha__recibido { display: flex; gap: 2rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
   .fe-ficha__sub { font-weight: 600; margin-bottom: .35rem; }
   .fe-ficha__pie { font-size: .7rem; color: #475569; margin-bottom: 2.5rem; }
-  .fe-leyenda { margin: .35rem 0 .6rem; font-size: .78rem; color: #334155; }
-  .fe-leyenda__nota { font-size: .7rem; color: #64748b; font-style: italic; }
+  .fe-ficha__tabla tr.fe-leyenda td { color: #94a3b8; font-size: .75rem; font-weight: normal; border: none; padding-top: .1rem; padding-bottom: .1rem; }
+  .fe-ficha__tabla tr.fe-leyenda__nota td { font-style: italic; font-size: .7rem; }
   .fe-ficha__firmas { display: flex; justify-content: space-around; gap: 2rem; }
   .fe-firma { text-align: center; min-width: 14rem; }
   .fe-firma__linea { border-bottom: 1px solid #000; height: 2.5rem; margin-bottom: .25rem; }
