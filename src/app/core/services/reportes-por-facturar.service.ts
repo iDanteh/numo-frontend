@@ -249,6 +249,8 @@ export class ReportesPorFacturarService {
     /** 2026-12-17 (botón "Ventas"): renglones a quitar con su motivo y ventas quitadas a agregar. */
     quitar?: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[];
     motivo?: string; agregar?: string[];
+    /** 2026-12-17: cálculo de la ficha generada (vale 10 min en el servidor): guardar sin volver a Kore. */
+    calculoId?: string | null;
   }): Observable<FichaGuardada> {
     return this.api.post<FichaGuardada>(`${this.path}/fichas/guardar`, body);
   }
@@ -407,6 +409,8 @@ export interface DetalleFicha {
 }
 
 export interface FichaEfectivo {
+  /** 2026-12-17: id del cálculo guardado 10 min en el servidor (solo ficha generada). */
+  calculoId?:    string | null;
   generadoEn:    string;
   centroCostoId: number;
   sucursal:      string | null;
