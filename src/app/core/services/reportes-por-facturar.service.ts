@@ -264,8 +264,16 @@ export class ReportesPorFacturarService {
   }
 
   /** Fuera de plazo (2026-12-17): ventas retiradas que vencieron el periodo y bloquean su sucursal. */
-  fueraPlazo(rfc: string): Observable<{ desde: string | null; ventas: VentaFueraPlazo[] }> {
-    return this.api.get<{ desde: string | null; ventas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo`, { rfc });
+  fueraPlazo(rfc: string): Observable<{ desde: string | null; ventas: VentaFueraPlazo[]; liberadas?: VentaFueraPlazo[] }> {
+    return this.api.get<{ desde: string | null; ventas: VentaFueraPlazo[]; liberadas?: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo`, { rfc });
+  }
+  /** Liberar sin agregar (2026-12-17): número que tendrá la siguiente autorización y opciones del formato. */
+  siguienteLiberacion(): Observable<{ numero: string; destinos: Record<string, string> }> {
+    return this.api.get<{ numero: string; destinos: Record<string, string> }>(`${this.path}/fichas/fuera-plazo/liberar/siguiente`);
+  }
+  /** Libera SIN agregar con la autorización llenada; desbloquea la sucursal. */
+  liberarFueraPlazo(rfc: string, ids: string[], motivo: string, formato: FormatoLiberacion): Observable<{ numero: string; liberadas: VentaFueraPlazo[]; siguenBloqueadas: number }> {
+    return this.api.post<{ numero: string; liberadas: VentaFueraPlazo[]; siguenBloqueadas: number }>(`${this.path}/fichas/fuera-plazo/liberar`, { rfc, ids, motivo, formato });
   }
   /** Autoriza (desbloquea) ventas fuera de plazo con el motivo; van obligatorias en la siguiente ficha. */
   autorizarFueraPlazo(rfc: string, ids: string[], motivo: string): Observable<{ autorizadas: VentaFueraPlazo[] }> {
@@ -563,6 +571,19 @@ export interface VentaFueraPlazo {
   remision: string | null; factura: string | null; cobro: string | null; cliente: string | null; importe: number;
   motivo: string; quitadaPor: string | null; quitadaEn: string; fichaQuitaFolio: string | null; diasVencida: number;
   autorizada: { por: string | null; en: string; motivo: string } | null;
+  /** Liberada sin agregar (2026-12-17): autorización numerada. */
+  liberacion?: {
+    numero: string; en: string; por: string | null; destino: string; destinoTexto: string;
+    responsable: string; referencia: string | null; explicacion: string;
+  } | null;
+}
+
+export interface FormatoLiberacion {
+  destino: string;
+  responsable: string;
+  referencia: string;
+  explicacion: string;
+  confirmo: boolean;
 }
 
 export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'coincidencias'> {
