@@ -154,6 +154,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   sinSucursales = false;
   /** Anexo de ventas: solo administrador o permiso reportes:fichas-efectivo:anexo (el backend tampoco lo manda). */
   readonly puedeAnexo: boolean;
+  /** Botón "Ventas" (quitar / agregar ventas): permiso propio reportes:fichas-efectivo:ventas (2026-12-17). */
+  readonly puedeVentas: boolean;
 
   /** Fichas desde 2026-11-25: consignación facturada; la de sin factura ya no suma (va al anexo). */
   readonly renglones: RenglonFicha[] = [
@@ -209,6 +211,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   ) {
     this.esAdmin = auth.hasPermission('*');
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
+    this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
   }
 
   ngOnInit(): void {
@@ -575,20 +578,29 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
    */
   leyendaDe(f: FichaVista): { etiqueta: string; importe: number }[] {
     if (!f.salidasInformativas) return [];
+    // 2026-12-17 (pedido del usuario): un solo total de gastos (gastos del día + viáticos + faltante de la
+    // caja) y las dotaciones como uno solo — solo reposiciones de gastos y viáticos, el fondo de caja no —
+    // restadas de ese total.
+    const t = f.totales ?? ({} as MontosFicha);
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const gastos = r2(Number(t.pagoGastos ?? 0) + Number(t.pagoViaticos ?? 0) + Number(t.faltante ?? 0));
+    const dotaciones = r2(Number(t.dotacionGastos ?? 0) + Number(t.dotacionViaticos ?? 0));
     const unDia = f.fechaInicio === f.fechaFin;
-    const items: [keyof MontosFicha, string][] = [
-      ['pagoGastos',       unDia ? 'Los gastos del día fueron' : 'Los gastos del periodo fueron'],
-      ['pagoViaticos',     'Viáticos pagados de la caja'],
-      ['devoluciones',     'Devoluciones en efectivo'],
-      ['faltante',         'Faltante en el cierre de caja'],
-      ['dotacionGastos',   'Dotación por reposición de gastos'],
-      ['dotacionViaticos', 'Dotación por viáticos'],
-      ['dotacionFondo',    'Dotación de fondo de caja (al abrir caja)'],
-      ['regresoFondo',     'Regreso del fondo de caja (retiro por dotación)'],
-      ['ventaQuitada',     'Ventas quitadas de la ficha (ver motivo en el anexo)'],
+    const items: { etiqueta: string; importe: number }[] = [];
+    if (gastos || dotaciones) items.push({ etiqueta: `Total de gastos ${unDia ? 'del día' : 'del periodo'} (gastos, viáticos y faltante de la caja)`, importe: gastos });
+    if (dotaciones) {
+      items.push({ etiqueta: 'Dotaciones (reposición de gastos y viáticos)', importe: dotaciones });
+      items.push({ etiqueta: 'Gastos menos dotaciones', importe: r2(gastos - dotaciones) });
+    }
+    const otros: [keyof MontosFicha, string][] = [
+      ['devoluciones', 'Devoluciones en efectivo'],
+      ['ventaQuitada', 'Ventas quitadas de la ficha (ver motivo en el anexo)'],
     ];
-    return items.map(([k, etiqueta]) => ({ etiqueta, importe: Number(f.totales?.[k] ?? 0) }))
-      .filter(x => Math.abs(x.importe) >= 0.005);
+    for (const [k, etiqueta] of otros) {
+      const importe = Number(t[k] ?? 0);
+      if (Math.abs(importe) >= 0.005) items.push({ etiqueta, importe });
+    }
+    return items;
   }
 
   /** Informativos (no suman); el retiro de efectivo solo en fichas donde ya no resta (2026-11-26). */
