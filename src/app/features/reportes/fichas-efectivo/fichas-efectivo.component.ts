@@ -7,7 +7,7 @@ import { EntidadActivaService } from '../../../core/services/entidad-activa.serv
 import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
-  FichaGuardada, FichaGuardadaResumen, BancoFichaImporte,
+  FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -82,7 +82,12 @@ const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
   pagoViaticos:        'Pago de viáticos',
   retiroEfectivo:      'Retiro de efectivo',
   faltante:            'Faltante',
+  ventaAgregada:       'Venta agregada (quitada de otra ficha)',
+  ventaQuitada:        'Venta quitada de la ficha',
 };
+
+/** Renglones que suman y se pueden quitar con el botón "Ventas" (2026-12-17). */
+const CONCEPTOS_QUITABLES = new Set<string>(['efectivoFacturado', 'consignacionFacturada', 'cobranzaEfectivo', 'abonosEfectivo', 'miscelaneaEfectivo', 'cobroOtraSucursal']);
 
 /**
  * 2026-11-17 (pedido del usuario): ya NO se elige banco ni se captura la
@@ -158,6 +163,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     { clave: 'abonosEfectivo',        etiqueta: 'Abonos en efectivo' },
     { clave: 'miscelaneaEfectivo',    etiqueta: 'Venta miscelánea en efectivo' },
     { clave: 'cobroOtraSucursal',     etiqueta: 'Cobros de otras sucursales' },
+    // 2026-12-17 (botón "Ventas"): ventas quitadas de otra ficha que se agregan a ésta.
+    { clave: 'ventaAgregada',         etiqueta: 'Ventas agregadas (quitadas de otra ficha)' },
     { clave: 'devoluciones',          etiqueta: 'Menos: devoluciones en efectivo', resta: true },
     // 2026-11-26 (decisión del usuario): gastos y viáticos pagados de la caja restan.
     { clave: 'pagoGastos',            etiqueta: 'Menos: pago de gastos', resta: true },
@@ -271,6 +278,92 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── Botón "Ventas" (2026-12-17, pedido del usuario) ─────────────────────────────────────
+  // Ventana dividida: a la izquierda "Agregar" (ventas quitadas de la sucursal, pendientes) y a la
+  // derecha "Quitar" (ventas facturadas que suman en la ficha). Con el motivo de las que se quitan,
+  // "Guardar e imprimir" ajusta la ficha, la guarda con folio y la imprime.
+  ventanaVentas = false;
+  pendientes: VentaQuitadaFicha[] | null = null;
+  cargandoPendientes = false;
+  selQuitar = new Set<string>();
+  selAgregar = new Set<string>();
+  motivoQuitar = '';
+  filtroVentas = '';
+
+  abrirVentas(): void {
+    const rfc = this.rfc;
+    if (!this.ficha || !rfc) return;
+    this.ventanaVentas = true;
+    this.selQuitar = new Set();
+    this.selAgregar = new Set();
+    this.motivoQuitar = '';
+    this.filtroVentas = '';
+    this.pendientes = null;
+    this.cargandoPendientes = true;
+    this.svc.ventasQuitadas(rfc, this.ficha.centroCostoId).subscribe({
+      next: v => { this.cargandoPendientes = false; this.pendientes = v; },
+      error: err => { this.cargandoPendientes = false; this.pendientes = []; this.toast.error(err?.error?.message || 'No se pudieron traer las ventas quitadas'); },
+    });
+  }
+
+  cerrarVentas(): void {
+    if (!this.guardando) this.ventanaVentas = false;
+  }
+
+  claveVenta(d: DetalleFicha): string {
+    return [d.serie, d.dia, d.concepto, d.remision ?? '', d.cobro ?? ''].join('|');
+  }
+
+  importeVenta(d: DetalleFicha): number {
+    return d.facturado ?? d.importe ?? 0;
+  }
+
+  /** Renglones que suman (lado "Quitar"), con el filtro de texto. */
+  ventasQueSuman(f: FichaVista): DetalleFicha[] {
+    const q = this.filtroVentas.trim().toUpperCase();
+    return (f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string)
+      && (!q || [d.remision, d.factura, d.cliente, d.cobro].some(x => String(x ?? '').toUpperCase().includes(q))));
+  }
+
+  alternarQuitar(d: DetalleFicha): void {
+    const k = this.claveVenta(d);
+    if (this.selQuitar.has(k)) this.selQuitar.delete(k); else this.selQuitar.add(k);
+  }
+
+  alternarAgregar(v: VentaQuitadaFicha): void {
+    if (this.selAgregar.has(v.id)) this.selAgregar.delete(v.id); else this.selAgregar.add(v.id);
+  }
+
+  get sumaQuitar(): number {
+    const f = this.ficha;
+    if (!f) return 0;
+    return Math.round((f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string) && this.selQuitar.has(this.claveVenta(d)))
+      .reduce((s, d) => s + this.importeVenta(d), 0) * 100) / 100;
+  }
+
+  get sumaAgregar(): number {
+    return Math.round((this.pendientes ?? []).filter(v => this.selAgregar.has(v.id)).reduce((s, v) => s + v.importe, 0) * 100) / 100;
+  }
+
+  get nuevoTotal(): number {
+    return Math.round(((this.ficha?.totales.totalEntregar ?? 0) - this.sumaQuitar + this.sumaAgregar) * 100) / 100;
+  }
+
+  get motivoNoAjustar(): string | null {
+    if (!this.selQuitar.size && !this.selAgregar.size) return 'Selecciona ventas para quitar o agregar';
+    if (this.selQuitar.size && this.motivoQuitar.trim().length < 5) return 'Escribe por qué no entran las ventas que quitas';
+    return this.motivoNoGuardar;
+  }
+
+  guardarConVentas(): void {
+    const f = this.ficha;
+    const m = this.motivoNoAjustar;
+    if (!f || m) { if (m) this.toast.error(m); return; }
+    const quitar = (f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string) && this.selQuitar.has(this.claveVenta(d)))
+      .map(d => ({ serie: d.serie, dia: d.dia, concepto: d.concepto as string, remision: d.remision ?? null, cobro: d.cobro ?? null }));
+    this.guardarEImprimir({ quitar, motivo: this.motivoQuitar.trim(), agregar: [...this.selAgregar] });
+  }
+
   get motivoNoGuardar(): string | null {
     const f = this.ficha;
     if (!f) return 'Genera la ficha';
@@ -290,16 +383,18 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   /** Guarda la ficha con folio (el servidor la recalcula y valida) y la imprime. */
-  guardarEImprimir(): void {
+  guardarEImprimir(ajustes?: { quitar: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[]; motivo: string; agregar: string[] }): void {
     const motivo = this.motivoNoGuardar;
     const rfc = this.rfc;
     if (motivo || !rfc || !this.ficha) { if (motivo) this.toast.error(motivo); return; }
     this.guardando = true;
     this.svc.guardarFicha({
       rfc, centroCostoId: this.ficha.centroCostoId, fechaInicio: this.ficha.fechaInicio, fechaFin: this.ficha.fechaFin,
+      ...(ajustes ?? {}),
     }).subscribe({
       next: g => {
         this.guardando = false;
+        this.ventanaVentas = false;
         this.mostrarGuardada(g);
         this.toast.success(`Ficha ${this.folioTexto(g.folio)} guardada`);
         setTimeout(() => this.imprimir(), 50);
@@ -458,6 +553,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     // 2026-11-26 (decisión del usuario): el retiro de efectivo ya no resta; va en los informativos.
     // 2026-12-17 (pedido del usuario: "no restes nada"): fichas nuevas sin ningún "Menos:".
     return base.filter(r => !(f.salidasInformativas && r.resta)
+      // Solo si la ficha trae ventas agregadas (botón "Ventas", 2026-12-17).
+      && !(r.clave === 'ventaAgregada' && !f.totales?.ventaAgregada)
       && !(f.retiroEfectivoInformativo && r.clave === 'retiroEfectivo')
       // Fichas anteriores al 2026-11-26 no traen gastos / viáticos.
       && !((r.clave === 'pagoGastos' || r.clave === 'pagoViaticos') && f.totales?.[r.clave] == null));
@@ -488,6 +585,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       ['dotacionViaticos', 'Dotación por viáticos'],
       ['dotacionFondo',    'Dotación de fondo de caja (al abrir caja)'],
       ['regresoFondo',     'Regreso del fondo de caja (retiro por dotación)'],
+      ['ventaQuitada',     'Ventas quitadas de la ficha (ver motivo en el anexo)'],
     ];
     return items.map(([k, etiqueta]) => ({ etiqueta, importe: Number(f.totales?.[k] ?? 0) }))
       .filter(x => Math.abs(x.importe) >= 0.005);
@@ -635,6 +733,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
         { clave: 'regresoFondo',     etiqueta: 'Regreso del fondo de caja — transferencias entre cajas, informativo' },
       );
     }
+    orden.push({ clave: 'ventaQuitada', etiqueta: 'Ventas quitadas de la ficha — no suman (motivo en cada renglón)' });
     const grupos: GrupoAnexo[] = [];
     for (const r of orden) {
       const filas = detalle.filter(d => d.concepto === r.clave && (!r.filtro || r.filtro(d)));
