@@ -2,8 +2,9 @@ import { SimpleChange } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { of, throwError, Subject } from 'rxjs';
 import { ErpModalComponent } from './erp-modal.component';
-import { BankService, BankMovement, ErpLink, ErpCxcAbonoPreview, ErpCxcAbonoMovimiento, ErpCxC } from '../../../../core/services/bank.service';
+import { BankService, BankMovement, ErpLink, ErpCxcAbonoPreview, ErpCxcAbonoMovimiento, ErpCxC, FichaEfectivoCandidata } from '../../../../core/services/bank.service';
 import { AuthService } from '../../../../core/services/auth.service';
+import { EntidadActivaService } from '../../../../core/services/entidad-activa.service';
 
 // Instanciación directa (sin TestBed) — estos tests cubren solo lógica pura de
 // modoSoloFicha/fichaObligatoriaCompleta/closeErpModal (2026-09-14), no requieren
@@ -13,6 +14,7 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
   let bankServiceSpy: jasmine.SpyObj<BankService>;
   let authServiceSpy: jasmine.SpyObj<AuthService>;
   let sanitizerSpy: jasmine.SpyObj<DomSanitizer>;
+  let entidadActivaSpy: EntidadActivaService;
 
   function buildMovement(overrides: Partial<BankMovement> = {}): BankMovement {
     return {
@@ -58,11 +60,15 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
       'listErpCuentas', 'setErpIds', 'setFicha', 'deleteFicha',
       'adjuntarImagenFicha', 'quitarImagenFicha', 'getFichaImagenBlob', 'buscarCfdis',
       'obtenerNetpayReportePorMovimiento', 'previewCxcAbonos',
+      'buscarFichasEfectivoCandidatas', 'setFichaEfectivoIds', 'removeFichaEfectivoId',
     ]);
     authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission', 'hasRole']);
     authServiceSpy.hasPermission.and.returnValue(true);
     authServiceSpy.hasRole.and.returnValue(false);
     sanitizerSpy = jasmine.createSpyObj<DomSanitizer>('DomSanitizer', ['bypassSecurityTrustResourceUrl']);
+    // arquitectura-erp-modal-fichas-efectivo (2026-12-17): snapshot es un getter real, no un
+    // método — no hay nada que espiar con jasmine.createSpyObj, basta un objeto liviano.
+    entidadActivaSpy = { snapshot: { rfc: 'TEST-RFC000000', nombre: 'Entidad de prueba' } } as EntidadActivaService;
     // Default: cualquier movimiento normal (fuera de modo solo ficha) que llame
     // initModal() dispara loadErpCuentas() de verdad — necesita un Observable real.
     bankServiceSpy.listErpCuentas.and.returnValue(of({ data: [], pagination: { page: 1, totalPaginas: 1, total: 0 } }));
@@ -73,8 +79,12 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     bankServiceSpy.previewCxcAbonos.and.returnValue(of({
       estado: 'sin_coincidencia', sugerencia: null, movimientos: [], abonosSeleccionadosKore: [],
     }));
+    // Default neutro (mismo criterio que arriba): initModal() dispara buscarFichasEfectivo()
+    // sola (simplificación del usuario, 2026-12-17) — sin esto, cualquier test de este
+    // describe que llame initModal() rompería al suscribirse a un Observable `undefined`.
+    bankServiceSpy.buscarFichasEfectivoCandidatas.and.returnValue(of([]));
 
-    component = new ErpModalComponent(bankServiceSpy, authServiceSpy, sanitizerSpy);
+    component = new ErpModalComponent(bankServiceSpy, authServiceSpy, sanitizerSpy, entidadActivaSpy);
   });
 
   describe('modoSoloFicha', () => {
@@ -1467,6 +1477,244 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
         expect(link.saldoErpAportado).toBeNull();
         expect(link.aporteFuente).toBe('seleccion-manual');
       });
+    });
+  });
+});
+
+// arquitectura-erp-modal-fichas-efectivo (2026-12-17): suite propia, instanciación directa
+// igual que el describe de arriba (el componente no tiene efectos secundarios en el
+// constructor) — cubre búsqueda/vincular/desvincular de Fichas de efectivo y que el flujo
+// normal de CxC no se rompa cuando no hay ninguna ficha de efectivo pendiente.
+describe('ErpModalComponent — Fichas de efectivo (arquitectura-erp-modal-fichas-efectivo)', () => {
+  let component: ErpModalComponent;
+  let bankServiceSpy: jasmine.SpyObj<BankService>;
+  let authServiceSpy: jasmine.SpyObj<AuthService>;
+  let sanitizerSpy: jasmine.SpyObj<DomSanitizer>;
+  let entidadActivaSpy: EntidadActivaService;
+
+  function buildMovement(overrides: Partial<BankMovement> = {}): BankMovement {
+    return {
+      _id: 'mov-1',
+      banco: 'BBVA',
+      fecha: '2026-09-01T00:00:00Z',
+      concepto: 'Depósito en efectivo',
+      deposito: 1000,
+      retiro: null,
+      saldo: null,
+      saldoCalculado: null,
+      numeroAutorizacion: null,
+      referenciaNumerica: null,
+      status: 'no_identificado',
+      categoria: null,
+      folio: null,
+      uuidXML: null,
+      erpIds: [],
+      erpLinks: [],
+      fichaEfectivoIds: [],
+      fichaEfectivoLinks: [],
+      saldoErp: null,
+      identificadoPor: [],
+      ficha: null,
+      fichaBy: null,
+      fichaNombre: null,
+      fichaAt: null,
+      fichaDriveFileId: null,
+      fichaDriveWebViewLink: null,
+      fichaDriveMimeType: null,
+      createdAt: '2026-09-01T00:00:00Z',
+      ...overrides,
+    } as BankMovement;
+  }
+
+  function buildCandidata(overrides: Partial<FichaEfectivoCandidata> = {}): FichaEfectivoCandidata {
+    return {
+      id: 'ficha-1', folio: 42, anio: 2026, sucursal: 'Sucursal Centro', centroCostoId: 1,
+      importe: 500, fechaInicio: '2026-12-01T00:00:00Z', fechaFin: '2026-12-01T23:59:00Z',
+      createdAt: '2026-12-01T00:00:00Z',
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    bankServiceSpy = jasmine.createSpyObj<BankService>('BankService', [
+      'listErpCuentas', 'setErpIds', 'setFicha', 'deleteFicha',
+      'adjuntarImagenFicha', 'quitarImagenFicha', 'getFichaImagenBlob', 'buscarCfdis',
+      'obtenerNetpayReportePorMovimiento', 'previewCxcAbonos',
+      'buscarFichasEfectivoCandidatas', 'setFichaEfectivoIds', 'removeFichaEfectivoId',
+    ]);
+    authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission', 'hasRole']);
+    authServiceSpy.hasPermission.and.returnValue(true);
+    authServiceSpy.hasRole.and.returnValue(false);
+    sanitizerSpy = jasmine.createSpyObj<DomSanitizer>('DomSanitizer', ['bypassSecurityTrustResourceUrl']);
+    entidadActivaSpy = { snapshot: { rfc: 'TEST-RFC000000', nombre: 'Entidad de prueba' } } as EntidadActivaService;
+    bankServiceSpy.listErpCuentas.and.returnValue(of({ data: [], pagination: { page: 1, totalPaginas: 1, total: 0 } }));
+    bankServiceSpy.previewCxcAbonos.and.returnValue(of({
+      estado: 'sin_coincidencia', sugerencia: null, movimientos: [], abonosSeleccionadosKore: [],
+    }));
+    // Default neutro (igual criterio que listErpCuentas arriba): initModal() ahora dispara
+    // buscarFichasEfectivo() sola (simplificación del usuario, 2026-12-17: sin filtros, la
+    // lista de vigentes se carga al abrir el modal) — sin este default, cualquier test de
+    // este describe que llame initModal() rompería al suscribirse a `undefined`.
+    bankServiceSpy.buscarFichasEfectivoCandidatas.and.returnValue(of([]));
+
+    component = new ErpModalComponent(bankServiceSpy, authServiceSpy, sanitizerSpy, entidadActivaSpy);
+  });
+
+  describe('buscarFichasEfectivo() — auto-fetch sin filtros desde initModal()', () => {
+    it('initModal() la dispara sola: usa el rfc de EntidadActivaService y vuelca el resultado', () => {
+      const candidata = buildCandidata();
+      bankServiceSpy.buscarFichasEfectivoCandidatas.and.returnValue(of([candidata]));
+      component.movement = buildMovement();
+
+      component.initModal();
+
+      expect(bankServiceSpy.buscarFichasEfectivoCandidatas).toHaveBeenCalledWith(
+        jasmine.objectContaining({ rfc: 'TEST-RFC000000' }),
+      );
+      expect(component.fichaEfectivoCandidatas).toEqual([candidata]);
+      expect(component.fichaEfectivoHasSearched).toBeTrue();
+      expect(component.fichaEfectivoLoading).toBeFalse();
+    });
+
+    it('sin empresa activa, no llama al backend y setea un error', () => {
+      entidadActivaSpy = { snapshot: null } as EntidadActivaService;
+      component = new ErpModalComponent(bankServiceSpy, authServiceSpy, sanitizerSpy, entidadActivaSpy);
+      component.movement = buildMovement();
+
+      component.initModal();
+
+      expect(bankServiceSpy.buscarFichasEfectivoCandidatas).not.toHaveBeenCalled();
+      expect(component.fichaEfectivoError).toContain('empresa');
+    });
+
+    it('error del backend se refleja en fichaEfectivoError', () => {
+      bankServiceSpy.buscarFichasEfectivoCandidatas.and.returnValue(
+        throwError(() => ({ error: { error: 'Ficha de efectivo no encontrada' } })),
+      );
+      component.movement = buildMovement();
+
+      component.initModal();
+
+      expect(component.fichaEfectivoError).toBe('Ficha de efectivo no encontrada');
+      expect(component.fichaEfectivoLoading).toBeFalse();
+    });
+
+    it('botón "Actualizar" (buscarFichasEfectivo público) refresca la misma lista sin filtros', () => {
+      component.movement = buildMovement();
+      component.initModal();
+      const candidataNueva = buildCandidata({ id: 'ficha-2', folio: 99 });
+      bankServiceSpy.buscarFichasEfectivoCandidatas.and.returnValue(of([candidataNueva]));
+
+      component.buscarFichasEfectivo();
+
+      expect(bankServiceSpy.buscarFichasEfectivoCandidatas).toHaveBeenCalledWith({ rfc: 'TEST-RFC000000' });
+      expect(component.fichaEfectivoCandidatas).toEqual([candidataNueva]);
+    });
+  });
+
+  describe('toggleFichaEfectivo() / unlinkFichaEfectivo() — edición en memoria, sin persistir', () => {
+    it('vincula una candidata: la agrega a fichaEfectivoIds y queda disponible para el chip', () => {
+      const candidata = buildCandidata();
+      component.movement = buildMovement();
+      component.initModal();
+
+      component.toggleFichaEfectivo(candidata);
+
+      expect(component.movement!.fichaEfectivoIds).toEqual(['ficha-1']);
+      expect(component.isFichaEfectivoLinked('ficha-1')).toBeTrue();
+      expect(component.fichaEfectivoLinkLabel('ficha-1')).toContain('42/2026');
+      expect(component.fichaEfectivoLinkImporte('ficha-1')).toBe(500);
+      expect(component.hasUnsavedFichaEfectivo).toBeTrue();
+      expect(bankServiceSpy.setFichaEfectivoIds).not.toHaveBeenCalled();
+    });
+
+    it('toggle de una ya vinculada la desvincula (toggle simétrico)', () => {
+      const candidata = buildCandidata();
+      component.movement = buildMovement();
+      component.initModal();
+      component.toggleFichaEfectivo(candidata);
+
+      component.toggleFichaEfectivo(candidata);
+
+      expect(component.movement!.fichaEfectivoIds).toEqual([]);
+      expect(component.hasUnsavedFichaEfectivo).toBeFalse();
+    });
+
+    it('unlinkFichaEfectivo() quita una ficha ya persistida de una sesión anterior', () => {
+      component.movement = buildMovement({
+        fichaEfectivoIds: ['ficha-1'],
+        fichaEfectivoLinks: [{ fichaEfectivoId: 'ficha-1', folio: 42, anio: 2026, sucursal: 'Centro', centroCostoId: 1, importe: 500 }],
+      });
+      component.initModal();
+
+      component.unlinkFichaEfectivo('ficha-1', new MouseEvent('click'));
+
+      expect(component.movement!.fichaEfectivoIds).toEqual([]);
+      expect(component.hasUnsavedFichaEfectivo).toBeTrue();
+    });
+
+    it('hasUnsavedFichaEfectivo es false al abrir el modal con fichas ya vinculadas sin tocar nada', () => {
+      component.movement = buildMovement({ fichaEfectivoIds: ['ficha-1'] });
+      component.initModal();
+
+      expect(component.hasUnsavedFichaEfectivo).toBeFalse();
+    });
+  });
+
+  describe('confirmErp() — integración con fichas de efectivo', () => {
+    it('sin cambios de ficha pendientes, NO llama a setFichaEfectivoIds (comportamiento idéntico al de siempre)', () => {
+      bankServiceSpy.setErpIds.and.returnValue(of({
+        _id: 'mov-1', erpIds: [], erpLinks: [], historialVinculacion: [], saldoErp: null,
+        uuidXML: null, status: 'no_identificado', identificadoPor: [],
+      }));
+      component.movement = buildMovement();
+      component.initModal();
+
+      component.confirmErp();
+
+      expect(bankServiceSpy.setErpIds).toHaveBeenCalled();
+      expect(bankServiceSpy.setFichaEfectivoIds).not.toHaveBeenCalled();
+    });
+
+    it('con una ficha recién vinculada, guarda CxC primero y encadena el PUT de fichas de efectivo', () => {
+      bankServiceSpy.setErpIds.and.returnValue(of({
+        _id: 'mov-1', erpIds: [], erpLinks: [], historialVinculacion: [], saldoErp: null,
+        uuidXML: null, status: 'no_identificado', identificadoPor: [],
+      }));
+      bankServiceSpy.setFichaEfectivoIds.and.returnValue(of({
+        _id: 'mov-1', fichaEfectivoIds: ['ficha-1'],
+        fichaEfectivoLinks: [{ fichaEfectivoId: 'ficha-1', folio: 42, anio: 2026, sucursal: 'Centro', centroCostoId: 1, importe: 500 }],
+        historialVinculacion: [], saldoErp: 500, uuidXML: null, status: 'identificado', identificadoPor: [],
+        fichaEfectivoEstado: { estado: 'vinculado', vinculadoEn: '2026-12-17T00:00:00Z' },
+      }));
+      component.movement = buildMovement();
+      component.initModal();
+      component.toggleFichaEfectivo(buildCandidata());
+
+      component.confirmErp();
+
+      expect(bankServiceSpy.setFichaEfectivoIds).toHaveBeenCalledWith('mov-1', ['ficha-1']);
+      expect(component.movement!.saldoErp).toBe(500);
+      expect(component.movement!.status).toBe('identificado');
+      expect(component.hasUnsavedFichaEfectivo).toBeFalse();
+    });
+
+    it('si el PUT de fichas de efectivo falla, muestra error y no revienta', () => {
+      bankServiceSpy.setErpIds.and.returnValue(of({
+        _id: 'mov-1', erpIds: [], erpLinks: [], historialVinculacion: [], saldoErp: null,
+        uuidXML: null, status: 'no_identificado', identificadoPor: [],
+      }));
+      bankServiceSpy.setFichaEfectivoIds.and.returnValue(
+        throwError(() => ({ error: { error: 'Ficha de efectivo no encontrada o no vigente' } })),
+      );
+      component.movement = buildMovement();
+      component.initModal();
+      component.toggleFichaEfectivo(buildCandidata());
+
+      component.confirmErp();
+
+      expect(component.confirmErpError).toBe('Ficha de efectivo no encontrada o no vigente');
+      expect(component.erpSaving).toBeFalse();
     });
   });
 });
