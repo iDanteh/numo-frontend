@@ -249,6 +249,8 @@ export class ReportesPorFacturarService {
     /** 2026-12-17 (botón "Ventas"): renglones a quitar con su motivo y ventas quitadas a agregar. */
     quitar?: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[];
     motivo?: string; agregar?: string[];
+    /** Por qué se agregan las ventas (obligatorio si se agregan, 2026-12-17). */
+    motivoAgregar?: string;
     /** 2026-12-17: cálculo de la ficha generada (vale 10 min en el servidor): guardar sin volver a Kore. */
     calculoId?: string | null;
   }): Observable<FichaGuardada> {
@@ -265,7 +267,7 @@ export class ReportesPorFacturarService {
   alertasEfectivo(): Observable<AlertasEfectivoConfig> {
     return this.api.get<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`);
   }
-  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar'>): Observable<AlertasEfectivoConfig> {
+  guardarAlertasEfectivo(body: Pick<AlertasEfectivoConfig, 'diasAgregar' | 'correos' | 'notificarQuitar' | 'notificarAgregar' | 'notificarCancelar'>): Observable<AlertasEfectivoConfig> {
     return this.api.put<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`, body);
   }
   probarAlertasEfectivo(correos: string[]): Observable<{ enviado: boolean; correos: string[] }> {
@@ -414,6 +416,8 @@ export interface DetalleFicha {
   recibi?:      string | null;
   /** 2026-12-17 (botón "Ventas"): por qué se quitó / de qué venta quitada viene. */
   motivo?:           string | null;
+  /** Venta agregada: por qué se agregó (2026-12-17). */
+  motivoAgregar?:    string | null;
   conceptoOriginal?: string | null;
   ventaQuitadaId?:   string | null;
   fecha:        string;
@@ -426,6 +430,8 @@ export interface AlertasEfectivoConfig {
   correos: string[];
   notificarQuitar: boolean;
   notificarAgregar: boolean;
+  /** Avisar cuando se cancela una ficha (con las ventas que se regresan y el motivo). */
+  notificarCancelar: boolean;
   actualizadoPor?: string | null;
   actualizadoEn?: string | null;
 }
