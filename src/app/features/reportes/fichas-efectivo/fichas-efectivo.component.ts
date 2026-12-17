@@ -393,6 +393,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.guardando = true;
     this.svc.guardarFicha({
       rfc, centroCostoId: this.ficha.centroCostoId, fechaInicio: this.ficha.fechaInicio, fechaFin: this.ficha.fechaFin,
+      // 2026-12-17: con el cálculo de hace menos de 10 min el servidor guarda sin volver a Kore.
+      calculoId: this.ficha.calculoId ?? null,
       ...(ajustes ?? {}),
     }).subscribe({
       next: g => {
