@@ -14,6 +14,75 @@
   <div class="fe-tabs fe-no-imprimir">
     <button class="fe-tab" [class.fe-tab--on]="vistaActual === 'nueva'" (click)="vistaActual = 'nueva'">🧾 {{ soloLectura ? 'Ficha ' + folioTexto(ficha?.folio) : 'Nueva ficha' }}</button>
     <button class="fe-tab" [class.fe-tab--on]="vistaActual === 'historial'" (click)="verHistorial()">🗂 Fichas guardadas</button>
+    <!-- Fuera de plazo (2026-12-17): solo con el permiso reportes:fichas-efectivo:fuera-plazo. -->
+    <button *ngIf="puedeFueraPlazo" class="fe-tab" [class.fe-tab--on]="vistaActual === 'fueraPlazo'" (click)="verFueraPlazo()">
+      ⏰ Fuera de plazo<span class="fe-tab__badge" *ngIf="fpPorAutorizar.length">{{ fpPorAutorizar.length }}</span>
+    </button>
+  </div>
+
+  <!-- ═════════════ FUERA DE PLAZO ═════════════ -->
+  <div class="table-card fe-form fe-no-imprimir" *ngIf="vistaActual === 'fueraPlazo'">
+    <div class="fe-fp__intro">
+      Ventas retiradas de una ficha que no se agregaron a otra dentro del plazo de Alertas de efectivo<ng-container *ngIf="fpDesde"> (del {{ fpDesde | date:'dd/MM/yy':'UTC' }} en adelante)</ng-container>.
+      Mientras una sucursal tenga ventas aquí sin autorizar, <b>no puede generar fichas</b>. Al autorizarlas con el motivo, la sucursal se desbloquea
+      y esas ventas <b>se agregan obligatoriamente a la siguiente ficha</b> que se guarde.
+    </div>
+    <div *ngIf="sucursalesBloqueadas.length" class="fe-fp__bloq">🔒 Bloqueadas: <b>{{ sucursalesBloqueadas.join(', ') }}</b></div>
+    <div *ngIf="cargandoFP" class="text-xs text-muted">Cargando…</div>
+    <div *ngIf="!cargandoFP && fp && !fp.length" class="fe-fp__vacio">✅ No hay ventas fuera de plazo. Ninguna sucursal está bloqueada.</div>
+
+    <ng-container *ngIf="fpPorAutorizar.length">
+      <div class="fe-fp__titulo">Por autorizar <span class="text-xs text-muted">({{ fpPorAutorizar.length }})</span>
+        <button class="btn btn-ghost btn-sm" type="button" (click)="todasFP(selFP.size < fpPorAutorizar.length)">{{ selFP.size < fpPorAutorizar.length ? 'Marcar todas' : 'Desmarcar todas' }}</button>
+      </div>
+      <div class="fe-tabla">
+        <table class="cfdi-table fe-ventas__tabla">
+          <thead><tr><th></th><th>Sucursal</th><th>Día de la venta</th><th>Vencida</th><th>Remisión</th><th>Cliente</th><th>Se retiró en</th><th>Motivo al retirarla</th><th class="num">Importe</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let v of fpPorAutorizar" [class.fe-ventas__sel]="selFP.has(v.id)" (click)="alternarFP(v)">
+              <td><input type="checkbox" [checked]="selFP.has(v.id)" (click)="$event.stopPropagation(); alternarFP(v)"></td>
+              <td>{{ v.sucursal || '—' }}</td>
+              <td class="font-mono">{{ v.dia | date:'dd/MM/yy':'UTC' }}</td>
+              <td class="fe-mal">{{ v.diasVencida === 1 ? '1 día' : v.diasVencida + ' días' }}</td>
+              <td class="font-mono">{{ v.remision || '—' }}</td>
+              <td>{{ v.cliente || '—' }}</td>
+              <td class="font-mono">{{ v.fichaQuitaFolio ? 'Ficha ' + v.fichaQuitaFolio : '—' }}<div class="fe-ventas__sub">{{ v.quitadaPor }}</div></td>
+              <td class="fe-ventas__motivo">{{ v.motivo }}</td>
+              <td class="num">{{ v.importe | currency:'MXN':'symbol-narrow' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <label class="form-label-sm">¿Por qué venció el plazo?</label>
+      <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoFP" placeholder="Motivo (mínimo 10 caracteres). Se envía por correo con el desbloqueo."></textarea>
+      <div class="fe-acciones">
+        <span class="text-xs fe-mal" *ngIf="motivoNoAutorizar as m">⚠ {{ m }}</span>
+        <span class="text-xs" *ngIf="selFP.size">{{ selFP.size }} {{ selFP.size === 1 ? 'venta' : 'ventas' }} · {{ sumaFP | currency:'MXN':'symbol-narrow' }}</span>
+        <button class="btn btn-primary btn-sm" type="button" [disabled]="!!motivoNoAutorizar || autorizandoFP" (click)="autorizarFP()">
+          {{ autorizandoFP ? 'Autorizando…' : '🔓 Autorizar y desbloquear' }}
+        </button>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="fpAutorizadas.length">
+      <div class="fe-fp__titulo">Autorizadas, pendientes de agregar <span class="text-xs text-muted">(entran solas en la siguiente ficha de su sucursal)</span></div>
+      <div class="fe-tabla">
+        <table class="cfdi-table fe-ventas__tabla">
+          <thead><tr><th>Sucursal</th><th>Día de la venta</th><th>Remisión</th><th>Cliente</th><th>Autorizó</th><th>Por qué venció el plazo</th><th class="num">Importe</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let v of fpAutorizadas">
+              <td>{{ v.sucursal || '—' }}</td>
+              <td class="font-mono">{{ v.dia | date:'dd/MM/yy':'UTC' }}</td>
+              <td class="font-mono">{{ v.remision || '—' }}</td>
+              <td>{{ v.cliente || '—' }}</td>
+              <td>{{ v.autorizada?.por }}<div class="fe-ventas__sub">{{ v.autorizada?.en | date:'dd/MM/yy HH:mm' }}</div></td>
+              <td class="fe-ventas__motivo">{{ v.autorizada?.motivo }}</td>
+              <td class="num">{{ v.importe | currency:'MXN':'symbol-narrow' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
   </div>
 
   <!-- ═════════════ HISTORIAL ═════════════ -->
@@ -142,9 +211,24 @@
     <div class="text-xs text-muted fe-nota" *ngIf="generando">⏳ Consultando en Kore la caja de cada día…</div>
   </div>
 
+  <!-- Fuera de plazo (2026-12-17): sucursal bloqueada. -->
+  <div *ngIf="bloqueo" class="fe-bloqueo fe-no-imprimir">
+    <div class="fe-bloqueo__icono">🔒</div>
+    <div>
+      <div class="fe-bloqueo__titulo">No se puede generar la ficha</div>
+      <div>{{ bloqueo }}</div>
+      <button *ngIf="puedeFueraPlazo" class="btn btn-primary btn-sm fe-bloqueo__btn" type="button" (click)="verFueraPlazo()">⏰ Ir a Fuera de plazo</button>
+    </div>
+  </div>
+
 
   <!-- Ficha -->
   <ng-container *ngIf="ficha as f">
+    <div class="fe-obligatorias fe-no-imprimir" *ngIf="!soloLectura && f.fueraPlazoAutorizadas?.length">
+      ⏰ Esta ficha lleva <b>{{ f.fueraPlazoAutorizadas!.length }} {{ f.fueraPlazoAutorizadas!.length === 1 ? 'venta fuera de plazo autorizada' : 'ventas fuera de plazo autorizadas' }}</b>
+      ({{ sumaObligatorias(f) | currency:'MXN':'symbol-narrow' }}): se agregan al guardar y suman en el total.
+      <span class="fe-ventas__sub">{{ f.fueraPlazoAutorizadas![0].remision }}{{ f.fueraPlazoAutorizadas!.length > 1 ? ' y otras' : '' }} · autorizó {{ f.fueraPlazoAutorizadas![0].autorizada?.por }}</span>
+    </div>
     <div class="fe-acciones fe-no-imprimir" *ngIf="!soloLectura">
       <span class="text-xs fe-mal" *ngIf="motivoNoGuardar as m">⚠ {{ m }}</span>
       <!-- 2026-12-17 (pedido del usuario): quitar ventas de la ficha (con motivo) o agregar las quitadas antes. -->
@@ -168,14 +252,16 @@
             <table class="fe-ventas__tabla">
               <thead><tr><th></th><th>Cobrada</th><th>Remisión</th><th>Cliente</th><th>Factura</th><th class="num">Importe</th><th>Motivo</th></tr></thead>
               <tbody>
-                <tr *ngFor="let v of pendientesFiltradas()" [class.fe-ventas__sel]="selAgregar.has(v.id)" (click)="alternarAgregar(v)">
-                  <td><input type="checkbox" [checked]="selAgregar.has(v.id)" (click)="$event.stopPropagation(); alternarAgregar(v)"></td>
+                <tr *ngFor="let v of pendientesFiltradas()" [class.fe-ventas__sel]="selAgregar.has(v.id)" (click)="alternarAgregar(v)"
+                    [title]="v.obligatoria ? 'Fuera de plazo autorizada: entra obligatoriamente en esta ficha' : ''">
+                  <td><input type="checkbox" [checked]="selAgregar.has(v.id)" [disabled]="v.obligatoria" (click)="$event.stopPropagation(); alternarAgregar(v)"></td>
                   <td class="font-mono">{{ v.dia | date:'dd/MM/yy':'UTC' }}</td>
                   <td class="font-mono">{{ v.remision || '—' }}</td>
                   <td>{{ v.cliente || '—' }}</td>
                   <td class="font-mono">{{ v.factura || '—' }}</td>
                   <td class="num">{{ v.importe | currency:'MXN':'symbol-narrow' }}</td>
-                  <td class="fe-ventas__motivo">{{ v.motivo }}<div class="fe-ventas__sub">ficha {{ v.fichaQuitaFolio }}{{ v.quitadaPor ? ' · ' + v.quitadaPor : '' }}</div></td>
+                  <td class="fe-ventas__motivo">{{ v.motivo }}<div class="fe-ventas__sub">ficha {{ v.fichaQuitaFolio }}{{ v.quitadaPor ? ' · ' + v.quitadaPor : '' }}</div>
+                    <div *ngIf="v.fueraPlazo" class="fe-ventas__fp">⏰ Fuera de plazo, autorizó {{ v.fueraPlazo.por }}: {{ v.fueraPlazo.motivo }}</div></td>
                 </tr>
               </tbody>
             </table>
@@ -579,6 +665,18 @@
   .fe-ventas__tabla td { padding: .2rem .35rem; border-top: 1px solid #f1f5f9; cursor: pointer; }
   .fe-ventas__tabla .num { text-align: right; white-space: nowrap; }
   .fe-ventas__sel td { background: #fef9c3; }
+  /* Fuera de plazo (2026-12-17) */
+  .fe-tab__badge { display: inline-block; margin-left: .4rem; min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; text-align: center; }
+  .fe-fp__intro { font-size: .85rem; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .65rem .85rem; margin-bottom: .75rem; }
+  .fe-fp__bloq { font-size: .85rem; color: #7f1d1d; background: #fef2f2; border: 1px solid #fecaca; border-radius: .5rem; padding: .5rem .85rem; margin-bottom: .75rem; }
+  .fe-fp__vacio { font-size: .9rem; color: #047857; padding: .75rem 0; }
+  .fe-fp__titulo { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: .92rem; margin: .9rem 0 .4rem; }
+  .fe-bloqueo { display: flex; gap: .85rem; align-items: flex-start; margin: .75rem 0; padding: .9rem 1.1rem; border-radius: .6rem; background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; font-size: .88rem; }
+  .fe-bloqueo__icono { font-size: 1.6rem; line-height: 1; }
+  .fe-bloqueo__titulo { font-weight: 700; font-size: .98rem; margin-bottom: .2rem; }
+  .fe-bloqueo__btn { margin-top: .6rem; }
+  .fe-obligatorias { margin: 0 0 .5rem; padding: .55rem .85rem; border-radius: .5rem; background: #f0fdfa; border: 1px solid #99f6e4; color: #134e4a; font-size: .85rem; }
+  .fe-ventas__fp { margin-top: .2rem; font-size: .72rem; color: #0f766e; font-weight: 600; }
   .fe-ventas__motivo { max-width: 14rem; }
   .fe-ventas__vacio { font-size: .8rem; color: #64748b; padding: .5rem 0; }
   .fe-ventas__resumen { margin-top: .4rem; font-size: .82rem; }

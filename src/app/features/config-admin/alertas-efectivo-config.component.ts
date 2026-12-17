@@ -10,6 +10,8 @@ import { ToastService } from '../../core/services/toast.service';
  * ve el administrador. Días de las ventas quitadas que salen en "Agregar" del botón Ventas de la ficha,
  * correos (Brevo) y avisos de ventas quitadas, agregadas y fichas canceladas, con el usuario que lo hizo.
  */
+type TipoPrevia = 'modificada' | 'cancelada' | 'bloqueo' | 'desbloqueo';
+
 @Component({
   selector: 'app-alertas-efectivo-config',
   standalone: false,
@@ -20,7 +22,7 @@ import { ToastService } from '../../core/services/toast.service';
         <h2 class="ae-head__titulo">Alertas de efectivo</h2>
         <p class="ae-head__texto">
           Controla el botón <b>Ventas</b> de las fichas de efectivo: hasta qué fecha se pueden recuperar las ventas
-          retiradas y quién recibe un correo cada vez que alguien retira o agrega ventas o cancela una ficha.
+          retiradas y quién recibe un correo cada vez que alguien retira o agrega ventas, cancela una ficha o una sucursal se bloquea o desbloquea por ventas fuera de plazo.
         </p>
       </div>
     </header>
@@ -47,7 +49,7 @@ import { ToastService } from '../../core/services/toast.service';
           </div>
         </div>
         <p class="ae-ayuda" *ngIf="dias > 0">
-          En la ventana <b>Ventas › Agregar</b> solo aparecen las ventas retiradas de los últimos <b>{{ dias }} días</b>. Las más antiguas ya no se pueden agregar.
+          En la ventana <b>Ventas › Agregar</b> solo aparecen las ventas retiradas de los últimos <b>{{ dias }} días</b>. Si una venta retirada pasa este plazo sin agregarse, <b>su sucursal ya no puede generar fichas</b> hasta que alguien con el permiso <b>Fuera de plazo</b> la autorice.
         </p>
         <p class="ae-ayuda" *ngIf="!(dias > 0)">Aparecen todas las ventas retiradas pendientes, sin importar su antigüedad.</p>
       </section>
@@ -94,6 +96,16 @@ import { ToastService } from '../../core/services/toast.service';
           <span class="ae-aviso__marca ae-aviso__marca--cancelar"></span>
           <span><b>Ficha cancelada</b><small>Un administrador cancela una ficha: el correo explica por qué y qué ventas se regresan.</small></span>
         </label>
+        <label class="ae-aviso">
+          <input type="checkbox" name="b" [(ngModel)]="notificarBloqueo">
+          <span class="ae-aviso__marca ae-aviso__marca--bloqueo"></span>
+          <span><b>Fichas bloqueadas</b><small>Una sucursal tiene ventas retiradas que pasaron el periodo sin agregarse: ya no puede generar fichas.</small></span>
+        </label>
+        <label class="ae-aviso">
+          <input type="checkbox" name="d" [(ngModel)]="notificarDesbloqueo">
+          <span class="ae-aviso__marca ae-aviso__marca--desbloqueo"></span>
+          <span><b>Fichas desbloqueadas</b><small>Alguien con el permiso Fuera de plazo autoriza esas ventas y explica por qué venció el plazo.</small></span>
+        </label>
       </section>
 
       <section class="ae-card">
@@ -124,6 +136,16 @@ import { ToastService } from '../../core/services/toast.service';
               <input name="f_ac" [(ngModel)]="formato.asuntoCancelada" (ngModelChange)="cambioFormato('cancelada')" maxlength="200"></label>
             <label class="ae-fmt__campo"><span>Título</span>
               <input name="f_tc" [(ngModel)]="formato.tituloCancelada" (ngModelChange)="cambioFormato('cancelada')" maxlength="200"></label>
+            <div class="ae-fmt__grupo">Fichas bloqueadas <small>(ventas fuera de plazo)</small></div>
+            <label class="ae-fmt__campo"><span>Asunto</span>
+              <input name="f_ab" [(ngModel)]="formato.asuntoBloqueo" (ngModelChange)="cambioFormato('bloqueo')" maxlength="200"></label>
+            <label class="ae-fmt__campo"><span>Título</span>
+              <input name="f_tb" [(ngModel)]="formato.tituloBloqueo" (ngModelChange)="cambioFormato('bloqueo')" maxlength="200"></label>
+            <div class="ae-fmt__grupo">Fichas desbloqueadas</div>
+            <label class="ae-fmt__campo"><span>Asunto</span>
+              <input name="f_ad" [(ngModel)]="formato.asuntoDesbloqueo" (ngModelChange)="cambioFormato('desbloqueo')" maxlength="200"></label>
+            <label class="ae-fmt__campo"><span>Título</span>
+              <input name="f_td" [(ngModel)]="formato.tituloDesbloqueo" (ngModelChange)="cambioFormato('desbloqueo')" maxlength="200"></label>
             <div class="ae-fmt__grupo">General</div>
             <label class="ae-fmt__campo ae-fmt__campo--ancho"><span>Asunto del correo de prueba</span>
               <input name="f_ap" [(ngModel)]="formato.asuntoPrueba" (ngModelChange)="cambioFormato()" maxlength="200"></label>
@@ -152,6 +174,8 @@ import { ToastService } from '../../core/services/toast.service';
             <div class="ae-prev__tabs">
               <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'modificada'" (click)="verPrevia('modificada')">Ficha modificada</button>
               <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'cancelada'" (click)="verPrevia('cancelada')">Ficha cancelada</button>
+              <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'bloqueo'" (click)="verPrevia('bloqueo')">Bloqueo</button>
+              <button type="button" [class.ae-prev__tab--activo]="tipoPrevia === 'desbloqueo'" (click)="verPrevia('desbloqueo')">Desbloqueo</button>
             </div>
             <div class="ae-prev__asunto"><span>Asunto</span>{{ previaAsunto || '…' }}</div>
             <iframe class="ae-prev__marco" title="Vista previa del correo" [srcdoc]="previaHtml"></iframe>
@@ -220,6 +244,8 @@ import { ToastService } from '../../core/services/toast.service';
     .ae-aviso__marca--quitar { background: #f59e0b; }
     .ae-aviso__marca--agregar { background: #10b981; }
     .ae-aviso__marca--cancelar { background: #ef4444; }
+    .ae-aviso__marca--bloqueo { background: #7f1d1d; }
+    .ae-aviso__marca--desbloqueo { background: #0d9488; }
     .ae-aviso b { display: block; color: #0f172a; font-size: .9rem; }
     .ae-aviso small { display: block; color: #64748b; font-size: .8rem; margin-top: 2px; line-height: 1.4; }
     .ae-vars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px 38px; }
@@ -285,10 +311,12 @@ export class AlertasEfectivoConfigComponent implements OnInit {
   notificarQuitar = true;
   notificarAgregar = true;
   notificarCancelar = true;
+  notificarBloqueo = true;
+  notificarDesbloqueo = true;
   formato: FormatoCorreoEfectivo = {} as FormatoCorreoEfectivo;
   private formatoDefault: FormatoCorreoEfectivo = {} as FormatoCorreoEfectivo;
   variables: string[] = [];
-  tipoPrevia: 'modificada' | 'cancelada' = 'modificada';
+  tipoPrevia: TipoPrevia = 'modificada';
   previaAbierta = false;
   previaAsunto = '';
   previaHtml: SafeHtml = '';
@@ -311,7 +339,7 @@ export class AlertasEfectivoConfigComponent implements OnInit {
   };
   descripcionVariable(v: string): string { return AlertasEfectivoConfigComponent.DESCRIPCION[v] ?? v; }
 
-  cambioFormato(tipo?: 'modificada' | 'cancelada'): void {
+  cambioFormato(tipo?: TipoPrevia): void {
     if (tipo) this.tipoPrevia = tipo;
   }
 
@@ -327,7 +355,7 @@ export class AlertasEfectivoConfigComponent implements OnInit {
   @HostListener('document:keydown.escape')
   alEscape(): void { if (this.previaAbierta) this.cerrarPrevia(); }
 
-  verPrevia(tipo: 'modificada' | 'cancelada'): void {
+  verPrevia(tipo: TipoPrevia): void {
     this.tipoPrevia = tipo;
     this.previa$.next();
   }
@@ -350,6 +378,8 @@ export class AlertasEfectivoConfigComponent implements OnInit {
     this.notificarQuitar = !!c.notificarQuitar;
     this.notificarAgregar = !!c.notificarAgregar;
     this.notificarCancelar = c.notificarCancelar !== false;
+    this.notificarBloqueo = c.notificarBloqueo !== false;
+    this.notificarDesbloqueo = c.notificarDesbloqueo !== false;
     this.formatoDefault = { ...(c.formatoDefault ?? c.formato ?? {}) } as FormatoCorreoEfectivo;
     this.formato = { ...this.formatoDefault, ...(c.formato ?? {}) } as FormatoCorreoEfectivo;
     this.variables = c.variables ?? [];
@@ -405,6 +435,7 @@ export class AlertasEfectivoConfigComponent implements OnInit {
     this.svc.guardarAlertasEfectivo({
       diasAgregar: Math.max(0, Math.trunc(Number(this.dias) || 0)), correos,
       notificarQuitar: this.notificarQuitar, notificarAgregar: this.notificarAgregar, notificarCancelar: this.notificarCancelar,
+      notificarBloqueo: this.notificarBloqueo, notificarDesbloqueo: this.notificarDesbloqueo,
       formato: this.formato,
     }).subscribe({
       next: c => { this.guardando = false; this.aplicar(c); this.toast.success('Cambios guardados'); },
