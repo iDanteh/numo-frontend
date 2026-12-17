@@ -111,7 +111,7 @@
     </div>
     <!-- Fichas guardadas: tabla rediseñada (2026-12-17, pedido del usuario: columnas descuadradas). -->
     <div class="fe-hist__resumen" *ngIf="historial?.length">
-      {{ historial!.length }} {{ historial!.length === 1 ? 'ficha' : 'fichas' }} · vigentes {{ conteoHistorial('vigente') }} · canceladas {{ conteoHistorial('cancelada') }}
+      {{ totalHistorial }} {{ totalHistorial === 1 ? 'ficha' : 'fichas' }}{{ estadoHistorial === 'vigente' ? ' vigentes' : estadoHistorial === 'cancelada' ? ' canceladas' : '' }} · en total: vigentes {{ conteoHistorial('vigente') }} · canceladas {{ conteoHistorial('cancelada') }}
     </div>
     <div class="fe-hist__marco" *ngIf="historial">
       <table class="fe-hist">
@@ -166,6 +166,22 @@
           <tr *ngIf="!historial.length"><td colspan="7" class="fe-hist__vacio">No hay fichas {{ estadoHistorial === 'vigente' ? 'vigentes' : estadoHistorial === 'cancelada' ? 'canceladas' : 'guardadas' }}{{ qHistorial.trim() ? ' con esa búsqueda' : '' }}.</td></tr>
         </tbody>
       </table>
+    </div>
+    <!-- Paginación (2026-12-17) -->
+    <div class="fe-pag" *ngIf="historial && totalHistorial > 0">
+      <span class="fe-pag__rango">{{ rangoHistorial() }}</span>
+      <div class="fe-pag__nav">
+        <button type="button" class="fe-pag__btn" [disabled]="buscandoHistorial || paginaHistorial <= 1" (click)="irPagina(1)" title="Primera página">«</button>
+        <button type="button" class="fe-pag__btn" [disabled]="buscandoHistorial || paginaHistorial <= 1" (click)="irPagina(paginaHistorial - 1)">‹ Anterior</button>
+        <span class="fe-pag__num">Página {{ paginaHistorial }} de {{ paginasHistorial }}</span>
+        <button type="button" class="fe-pag__btn" [disabled]="buscandoHistorial || paginaHistorial >= paginasHistorial" (click)="irPagina(paginaHistorial + 1)">Siguiente ›</button>
+        <button type="button" class="fe-pag__btn" [disabled]="buscandoHistorial || paginaHistorial >= paginasHistorial" (click)="irPagina(paginasHistorial)" title="Última página">»</button>
+      </div>
+      <label class="fe-pag__pp">Por página
+        <select [ngModel]="porPaginaHistorial" (ngModelChange)="cambiarPorPagina($event)">
+          <option *ngFor="let n of opcionesPorPagina" [ngValue]="n">{{ n }}</option>
+        </select>
+      </label>
     </div>
   </div>
 
@@ -623,6 +639,14 @@
   .fe-hist__filtro .fe-hist__filtro--on { background: #4f46e5; color: #fff; font-weight: 600; }
   .fe-hist__filtro .fe-hist__filtro--on:hover { background: #4338ca; }
   .fe-hist__resumen { font-size: .8rem; color: #64748b; margin: .75rem 0 .4rem; }
+  .fe-pag { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .6rem; font-size: .8rem; color: #475569; }
+  .fe-pag__nav { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+  .fe-pag__btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: .4rem; padding: .3rem .7rem; font-size: .8rem; cursor: pointer; white-space: nowrap; }
+  .fe-pag__btn:hover:not(:disabled) { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
+  .fe-pag__btn:disabled { opacity: .45; cursor: default; }
+  .fe-pag__num { padding: 0 .4rem; font-weight: 600; color: #0f172a; white-space: nowrap; }
+  .fe-pag__pp { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
+  .fe-pag__pp select { border: 1px solid #cbd5e1; border-radius: .4rem; padding: .2rem .4rem; font-size: .8rem; background: #fff; }
   .fe-hist__marco { max-height: 560px; overflow: auto; border: 1px solid #e2e8f0; border-radius: .6rem; background: #fff; }
   .fe-hist { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .82rem; }
   .fe-hist th { position: sticky; top: 0; z-index: 1; background: #f8fafc; color: #475569; font-size: .7rem; font-weight: 700; letter-spacing: .05em;
