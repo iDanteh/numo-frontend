@@ -148,7 +148,7 @@
     <div class="fe-acciones fe-no-imprimir" *ngIf="!soloLectura">
       <span class="text-xs fe-mal" *ngIf="motivoNoGuardar as m">⚠ {{ m }}</span>
       <!-- 2026-12-17 (pedido del usuario): quitar ventas de la ficha (con motivo) o agregar las quitadas antes. -->
-      <button *ngIf="puedeAnexo && f.detalle" class="btn btn-secondary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="abrirVentas()"
+      <button *ngIf="puedeVentas && f.detalle" class="btn btn-secondary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="abrirVentas()"
               title="Quitar ventas que no entran (con su motivo) o agregar ventas quitadas de otras fichas">🧾 Ventas</button>
       <button class="btn btn-primary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="guardarEImprimir()">
         {{ guardando ? 'Guardando…' : '💾 Guardar e imprimir' }}
