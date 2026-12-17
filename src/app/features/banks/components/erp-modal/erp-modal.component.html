@@ -52,21 +52,6 @@
         </div>
       </div>
       <div class="erp-head-actions">
-        <!-- Guardar (confirmErp) reubicado al header (2026-12-17, pedido explícito del
-             usuario): antes vivía en modal-foot junto a Cancelar/Aplicar Cobro — queda acá
-             para estar siempre visible sin depender de scrollear hasta el pie. Misma
-             condición de visibilidad/disabled que antes, solo cambió dónde se pinta. -->
-        <button class="btn-save erp-head-save-btn"
-                *ngIf="!modoSoloFicha && canGuardar"
-                (click)="confirmErp()"
-                [disabled]="erpSaving"
-                title="Guardar vinculación de CxC sin aplicar cobro">
-          <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M17 3H5a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V7l-4-4z"/>
-            <path d="M13 3v5H7V3"/><path d="M7 13h6"/>
-          </svg>
-          {{ erpSaving ? 'Guardando…' : 'Guardar' }}
-        </button>
         <button class="modal-close" (click)="closeErpModal()">✕</button>
       </div>
     </div>
@@ -835,6 +820,21 @@
            sentido en modo solo ficha (2026-09-14), un movimiento de Transferencia entre
            cajas no tiene ninguna CxC real que guardar ni cobrar. -->
       <button class="btn-ghost" *ngIf="!modoSoloFicha && (canGuardar || canAplicarCobro)" (click)="closeErpModal()" [disabled]="erpSaving">Cancelar</button>
+
+      <!-- Guardar (confirmErp): vuelve al pie, al mismo nivel que Cancelar/Aplicar Cobro
+           (2026-12-17, pedido explícito del usuario — deshace la reubicación al header del
+           mismo día). Misma condición de visibilidad/disabled que siempre tuvo. -->
+      <button class="btn-save"
+              *ngIf="!modoSoloFicha && canGuardar"
+              (click)="confirmErp()"
+              [disabled]="erpSaving"
+              title="Guardar vinculación de CxC sin aplicar cobro">
+        <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M17 3H5a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V7l-4-4z"/>
+          <path d="M13 3v5H7V3"/><path d="M7 13h6"/>
+        </svg>
+        {{ erpSaving ? 'Guardando…' : 'Guardar' }}
+      </button>
 
       <!-- Pie propio del modo solo ficha (2026-09-14, pedido explícito del usuario tras
            probarlo: sin esto, la X/backdrop bloqueados dejaban al usuario sin ninguna
