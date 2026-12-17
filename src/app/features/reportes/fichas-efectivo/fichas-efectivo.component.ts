@@ -314,6 +314,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       fechaInicio: g.fechaInicio, fechaFin: g.fechaFin, cortes: g.cortes, totales: g.totales, detalle: g.detalle,
       yaEnFicha: [], incompleta: false, advertencias: null, anexoActualizadoEn: g.anexoActualizadoEn ?? null,
       folio: g.folio, estado: g.estado, guardada: g, retiroEfectivoInformativo: !!g.retiroEfectivoInformativo,
+      salidasInformativas: !!g.salidasInformativas,
     };
     this.vistaActual = 'nueva';
   }
@@ -455,7 +456,9 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   renglonesDe(f: FichaVista): RenglonFicha[] {
     const base = this.esFichaNueva(f) ? this.renglones : this.renglonesAnteriores;
     // 2026-11-26 (decisión del usuario): el retiro de efectivo ya no resta; va en los informativos.
-    return base.filter(r => !(f.retiroEfectivoInformativo && r.clave === 'retiroEfectivo')
+    // 2026-12-17 (pedido del usuario: "no restes nada"): fichas nuevas sin ningún "Menos:".
+    return base.filter(r => !(f.salidasInformativas && r.resta)
+      && !(f.retiroEfectivoInformativo && r.clave === 'retiroEfectivo')
       // Fichas anteriores al 2026-11-26 no traen gastos / viáticos.
       && !((r.clave === 'pagoGastos' || r.clave === 'pagoViaticos') && f.totales?.[r.clave] == null));
   }
@@ -467,6 +470,27 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
    */
   renglonesFicha(f: FichaVista): RenglonFicha[] {
     return this.renglonesDe(f).filter(r => !r.resta);
+  }
+
+  /**
+   * Leyenda de la ficha (2026-12-17, pedido del usuario: "no restes nada y solo pon una leyenda que diga
+   * los gastos del día fueron…", más las dotaciones de caja). Solo informativo: no cambia el total.
+   */
+  leyendaDe(f: FichaVista): { etiqueta: string; importe: number }[] {
+    if (!f.salidasInformativas) return [];
+    const unDia = f.fechaInicio === f.fechaFin;
+    const items: [keyof MontosFicha, string][] = [
+      ['pagoGastos',       unDia ? 'Los gastos del día fueron' : 'Los gastos del periodo fueron'],
+      ['pagoViaticos',     'Viáticos pagados de la caja'],
+      ['devoluciones',     'Devoluciones en efectivo'],
+      ['faltante',         'Faltante en el cierre de caja'],
+      ['dotacionGastos',   'Dotación por reposición de gastos'],
+      ['dotacionViaticos', 'Dotación por viáticos'],
+      ['dotacionFondo',    'Dotación de fondo de caja (al abrir caja)'],
+      ['regresoFondo',     'Regreso del fondo de caja (retiro por dotación)'],
+    ];
+    return items.map(([k, etiqueta]) => ({ etiqueta, importe: Number(f.totales?.[k] ?? 0) }))
+      .filter(x => Math.abs(x.importe) >= 0.005);
   }
 
   /** Informativos (no suman); el retiro de efectivo solo en fichas donde ya no resta (2026-11-26). */
@@ -598,6 +622,19 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       orden.push({ clave: 'retiroEfectivo', etiqueta: 'Retiros de efectivo — informativo, no se restan del total a entregar' });
     }
     orden.push({ clave: 'devolucionSinFactura', etiqueta: 'Saldo a favor por devolución o cancelación sin factura — informativo, no se resta del total a entregar' });
+    if (f.salidasInformativas) {
+      // 2026-12-17: lo que antes restaba y las dotaciones de caja, en el anexo como informativo.
+      orden.push(
+        { clave: 'pagoGastos',       etiqueta: 'Pago de gastos — informativo, no se resta del total a entregar' },
+        { clave: 'pagoViaticos',     etiqueta: 'Pago de viáticos — informativo, no se resta del total a entregar' },
+        { clave: 'devoluciones',     etiqueta: 'Devoluciones en efectivo — informativo, no se restan del total a entregar' },
+        { clave: 'faltante',         etiqueta: 'Faltante en el cierre de caja — informativo, no se resta del total a entregar' },
+        { clave: 'dotacionGastos',   etiqueta: 'Dotación por reposición de gastos — transferencias entre cajas, informativo' },
+        { clave: 'dotacionViaticos', etiqueta: 'Dotación por viáticos — transferencias entre cajas, informativo' },
+        { clave: 'dotacionFondo',    etiqueta: 'Dotación de fondo de caja — transferencias entre cajas, informativo' },
+        { clave: 'regresoFondo',     etiqueta: 'Regreso del fondo de caja — transferencias entre cajas, informativo' },
+      );
+    }
     const grupos: GrupoAnexo[] = [];
     for (const r of orden) {
       const filas = detalle.filter(d => d.concepto === r.clave && (!r.filtro || r.filtro(d)));

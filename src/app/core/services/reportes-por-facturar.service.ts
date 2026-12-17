@@ -328,6 +328,11 @@ export interface MontosFicha {
   mostradorKoreEfectivo?: number;
   /** 2026-11-30: efectivo del día con factura individual (hoja CONTADO FACTURADO del Excel). */
   contadoFacturadoEfectivo?: number;
+  /** 2026-12-17: dotaciones de caja (transferencias entre cajas de Kore), solo informativas. */
+  dotacionFondo?: number;
+  regresoFondo?: number;
+  dotacionGastos?: number;
+  dotacionViaticos?: number;
   totalEntregar:       number;
 }
 
@@ -403,6 +408,8 @@ export interface FichaEfectivo {
   anexoActualizadoEn?: string | null;
   /** Desde 2026-11-26 el retiro de efectivo (RETEF) es informativo: no resta del total. */
   retiroEfectivoInformativo?: boolean;
+  /** 2026-12-17: devoluciones, gastos, viáticos y faltante ya no restan (van en la leyenda). */
+  salidasInformativas?: boolean;
 }
 
 /** Resultado de Anexo › Actualizar. */
@@ -458,6 +465,8 @@ export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'c
   anexoActualizadoEn?: string | null;
   canceladaPor?:  UsuarioFicha | null;
   retiroEfectivoInformativo?: boolean;
+  /** 2026-12-17: devoluciones, gastos, viáticos y faltante ya no restan (van en la leyenda). */
+  salidasInformativas?: boolean;
   actualizaciones?: { en: string; por: UsuarioFicha; totalAntes: number | null; totalDespues: number | null }[];
 }
 
