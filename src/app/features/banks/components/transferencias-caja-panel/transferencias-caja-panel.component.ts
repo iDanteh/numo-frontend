@@ -3,8 +3,9 @@ import { BankService } from '../../../../core/services/bank.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { BankMovement } from '../../../../core/models/bank.model';
 import {
-  CajaTransferenciaBandeja, CajaTransferenciaPendiente, CajaTransferenciaCandidatoMovimiento,
-} from '../../../../core/models/caja-transferencia.model';
+  FichaEfectivoTransferenciaBandeja, FichaEfectivoTransferenciaPendiente,
+  FichaEfectivoTransferenciaCandidatoMovimiento,
+} from '../../../../core/models/ficha-efectivo-transferencia.model';
 
 @Component({
   standalone: false,
@@ -20,7 +21,7 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
   // pregunta y, si el usuario acepta, reenvía el movimiento recién confirmado.
   @Output() abrirFicha = new EventEmitter<BankMovement>();
 
-  bandeja: CajaTransferenciaBandeja | null = null;
+  bandeja: FichaEfectivoTransferenciaBandeja | null = null;
   loading = false;
   error: string | null = null;
 
@@ -33,12 +34,9 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
   // como ambiguos (2+) — el criterio es "tiene algo que revisar", no una cantidad exacta.
   candidatoFiltro: 'todos' | 'con' | 'sin' = 'todos';
 
-  // Filtro por rango de fecha de recepción (pedido explícito del usuario 2026-09-10):
-  // antes solo se podía filtrar por importe, y con la bandeja acumulando transferencias
-  // viejas sin candidato accionable (depósito ya identificado por otra vía, ver
-  // FECHA_CORTE_LOGICA_HISTORICA en caja-transferencia-match.service.js) se volvía
-  // molesto encontrar las recientes. ISO yyyy-mm-dd, mismo formato que el resto de los
-  // usos de app-date-range-popover.
+  // Filtro por rango de fecha (ancla en fechaFin de la ficha, antes era fechaRecepcion
+  // de Kore — mismo criterio heredado de Transferencias entre cajas). ISO yyyy-mm-dd,
+  // mismo formato que el resto de los usos de app-date-range-popover.
   filtroFechaDesde = '';
   filtroFechaHasta = '';
 
@@ -60,88 +58,85 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
   private _expandidas   = new Set<string>();
   private _seleccionAmbiguo = new Map<string, number>();
 
-  estaExpandido(transferenciaId: string): boolean {
-    return this._expandidas.has(transferenciaId);
+  estaExpandido(matchId: string): boolean {
+    return this._expandidas.has(matchId);
   }
 
-  toggleExpandido(transferenciaId: string): void {
-    if (this._expandidas.has(transferenciaId)) this._expandidas.delete(transferenciaId);
-    else this._expandidas.add(transferenciaId);
+  toggleExpandido(matchId: string): void {
+    if (this._expandidas.has(matchId)) this._expandidas.delete(matchId);
+    else this._expandidas.add(matchId);
   }
 
-  seleccionActiva(transferenciaId: string): number | null {
-    return this._seleccionAmbiguo.get(transferenciaId) ?? null;
+  seleccionActiva(matchId: string): number | null {
+    return this._seleccionAmbiguo.get(matchId) ?? null;
   }
 
-  seleccionar(transferenciaId: string, index: number): void {
-    this._seleccionAmbiguo.set(transferenciaId, index);
+  seleccionar(matchId: string, index: number): void {
+    this._seleccionAmbiguo.set(matchId, index);
   }
 
-  confirmarSeleccionActiva(item: CajaTransferenciaPendiente): void {
-    const idx = this.seleccionActiva(item.transferencia._id);
+  confirmarSeleccionActiva(item: FichaEfectivoTransferenciaPendiente): void {
+    const idx = this.seleccionActiva(item.match._id);
     if (idx === null) return;
     this.confirmar(item, item.candidatos[idx]);
   }
 
-  // Descarte MANUAL (pedido explícito del usuario 2026-09-10): para transferencias "Sin
-  // candidatos" que el contador sabe que ya fueron identificadas por otra vía (fuera de
-  // este panel). NUNCA vincula nada contra Kore/CxC — solo saca la transferencia de la
-  // bandeja. Mismo criterio que _expandidas/_seleccionAmbiguo (confirmación en 2 pasos,
-  // sin usar window.confirm() nativo — esta app siempre usa su propio patrón inline).
+  // Descarte MANUAL: para fichas "Sin candidatos" que el contador sabe que ya fueron
+  // identificadas por otra vía (fuera de este panel). NUNCA vincula nada contra CxC —
+  // solo saca el match de la bandeja. Mismo criterio que _expandidas/_seleccionAmbiguo
+  // (confirmación en 2 pasos, sin usar window.confirm() nativo).
   private _pidiendoConfirmacionDescarte = new Set<string>();
   descartandoId: string | null = null;
   descartarError: string | null = null;
 
-  pideConfirmacionDescarte(transferenciaId: string): boolean {
-    return this._pidiendoConfirmacionDescarte.has(transferenciaId);
+  pideConfirmacionDescarte(matchId: string): boolean {
+    return this._pidiendoConfirmacionDescarte.has(matchId);
   }
 
-  togglePedirConfirmacionDescarte(transferenciaId: string): void {
-    if (this._pidiendoConfirmacionDescarte.has(transferenciaId)) this._pidiendoConfirmacionDescarte.delete(transferenciaId);
-    else this._pidiendoConfirmacionDescarte.add(transferenciaId);
+  togglePedirConfirmacionDescarte(matchId: string): void {
+    if (this._pidiendoConfirmacionDescarte.has(matchId)) this._pidiendoConfirmacionDescarte.delete(matchId);
+    else this._pidiendoConfirmacionDescarte.add(matchId);
   }
 
-  descartarManual(item: CajaTransferenciaPendiente): void {
+  descartarManual(item: FichaEfectivoTransferenciaPendiente): void {
     if (this.descartandoId) return;
-    this.descartandoId  = item.transferencia._id;
+    this.descartandoId  = item.match._id;
     this.descartarError = null;
 
-    this.bankService.descartarTransferenciaCajaManual(item.transferencia._id).subscribe({
+    this.bankService.descartarFichaEfectivoTransferenciaManual(item.match._id).subscribe({
       next: () => {
         this.descartandoId = null;
         if (this.bandeja) {
           this.bandeja = {
             ...this.bandeja,
-            pendientes: this.bandeja.pendientes.filter(p => p.transferencia._id !== item.transferencia._id),
+            pendientes: this.bandeja.pendientes.filter(p => p.match._id !== item.match._id),
           };
         }
-        this._pidiendoConfirmacionDescarte.delete(item.transferencia._id);
+        this._pidiendoConfirmacionDescarte.delete(item.match._id);
       },
       error: (err) => {
         this.descartandoId  = null;
-        this.descartarError = err?.error?.error || 'Error al descartar la transferencia manualmente';
+        this.descartarError = err?.error?.error || 'Error al descartar el match manualmente';
       },
     });
   }
 
-  // Sincronización manual (banks:admin) — pedido explícito del usuario 2026-09-01: elegir
-  // fechaDesde/fechaHasta a mano en vez de esperar al cron diario.
-  syncFechaDesde = '';
-  syncFechaHasta = '';
+  // Sincronización manual: botón de refresco explícito — el GET de la bandeja ya
+  // sincroniza solo (todo Mongo local, sin latencia de red externa a diferencia de
+  // Kore), así que esto solo fuerza una vuelta extra antes de recargar.
   syncing        = false;
   syncError:   string | null = null;
-  syncResultado: { sincronizadas: number; descartadas: number } | null = null;
+  syncResultado: { nuevos: number } | null = null;
 
   constructor(
     private bankService: BankService,
     public  auth:        AuthService,
   ) {}
 
-  // Bug real (reportado por el usuario): con el guard "!this.bandeja" original, reabrir el
-  // panel en la MISMA sesión (sin recargar la página) mostraba la bandeja vieja, cacheada
-  // desde la primera apertura — un movimiento recién importado (o una transferencia recién
-  // sincronizada) no aparecía como candidato hasta refrescar el navegador. Mismo criterio que
-  // report-panel/rules-panel: recargar SIEMPRE que el panel se vuelve a mostrar.
+  // Bug real (reportado por el usuario, heredado de Transferencias entre cajas): con el
+  // guard "!this.bandeja" original, reabrir el panel en la MISMA sesión (sin recargar la
+  // página) mostraba la bandeja vieja, cacheada desde la primera apertura. Mismo criterio
+  // que report-panel/rules-panel: recargar SIEMPRE que el panel se vuelve a mostrar.
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && this.visible) this._cargar();
   }
@@ -149,10 +144,10 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
   private _cargar(): void {
     this.loading = true;
     this.error   = null;
-    this.bankService.getTransferenciasCajaBandeja().subscribe({
+    this.bankService.getFichasEfectivoTransferenciasBandeja().subscribe({
       next: (bandeja) => { this.bandeja = bandeja; this.loading = false; },
       error: (err) => {
-        this.error   = err?.error?.error || 'Error al cargar las transferencias entre cajas';
+        this.error   = err?.error?.error || 'Error al cargar las fichas de efectivo sin vincular';
         this.loading = false;
       },
     });
@@ -167,7 +162,7 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
     this.closed.emit();
   }
 
-  sumaGrupo(grupo: CajaTransferenciaCandidatoMovimiento[]): number {
+  sumaGrupo(grupo: FichaEfectivoTransferenciaCandidatoMovimiento[]): number {
     return grupo.reduce((acc, m) => acc + (m.deposito ?? 0), 0);
   }
 
@@ -194,29 +189,23 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
     return trimmed.replace(/[^\d]/g, '');
   }
 
-  // fechaRecepcion viaja como ISO datetime; se compara por su fecha en UTC (mismo
-  // criterio que el pipe `date:'dd/MM/yyyy':'UTC'` que ya la muestra en la tarjeta,
-  // para que el filtro nunca discrepe con lo que el usuario ve en pantalla).
-  private _fechaUTC(fechaISO: string): string {
-    return fechaISO.slice(0, 10);
-  }
-
-  get pendientesFiltrados(): CajaTransferenciaPendiente[] {
+  // fechaFin viaja como yyyy-mm-dd plano (igual que FichaEfectivo.fechaFin) — se compara
+  // directo, sin slice, a diferencia de fechaRecepcion de Kore que era un ISO datetime.
+  get pendientesFiltrados(): FichaEfectivoTransferenciaPendiente[] {
     let pendientes = this.bandeja?.pendientes ?? [];
 
     const filtro = this._normalizarFiltro(this.montoFiltro);
-    if (filtro) pendientes = pendientes.filter(p => this._normalizarMonto(p.transferencia.monto).includes(filtro));
+    if (filtro) pendientes = pendientes.filter(p => this._normalizarMonto(p.match.importe).includes(filtro));
 
     if (this.candidatoFiltro === 'con') pendientes = pendientes.filter(p => p.candidatos.length > 0);
     else if (this.candidatoFiltro === 'sin') pendientes = pendientes.filter(p => p.candidatos.length === 0);
 
     if (this.filtroFechaDesde || this.filtroFechaHasta) {
       pendientes = pendientes.filter(p => {
-        const fecha = p.transferencia.fechaRecepcion;
-        if (!fecha) return false;
-        const fechaUTC = this._fechaUTC(fecha);
-        if (this.filtroFechaDesde && fechaUTC < this.filtroFechaDesde) return false;
-        if (this.filtroFechaHasta && fechaUTC > this.filtroFechaHasta) return false;
+        const fechaFin = p.match.fechaFin;
+        if (!fechaFin) return false;
+        if (this.filtroFechaDesde && fechaFin < this.filtroFechaDesde) return false;
+        if (this.filtroFechaHasta && fechaFin > this.filtroFechaHasta) return false;
         return true;
       });
     }
@@ -224,28 +213,25 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
     return pendientes;
   }
 
-  confirmar(item: CajaTransferenciaPendiente, grupo: CajaTransferenciaCandidatoMovimiento[]): void {
+  confirmar(item: FichaEfectivoTransferenciaPendiente, grupo: FichaEfectivoTransferenciaCandidatoMovimiento[]): void {
     if (this.confirmandoId) return;
-    this.confirmandoId = item.transferencia._id;
+    this.confirmandoId = item.match._id;
     this.confirmError  = null;
 
-    this.bankService.confirmarTransferenciaCajaMatch(
-      item.transferencia._id, grupo.map(m => m._id),
-    ).subscribe({
+    this.bankService.confirmarFichaEfectivoTransferenciaMatch(item.match._id, grupo[0]._id).subscribe({
       next: (res) => {
         this.confirmandoId = null;
-        // Quita esta transferencia de "pendientes" — ya no aplica sin recargar toda la
-        // bandeja (los candidatos de las demás no cambiaron).
+        // Quita este match de "pendientes" — ya no aplica sin recargar toda la
+        // bandeja (los candidatos de los demás no cambiaron).
         if (this.bandeja) {
           this.bandeja = {
             ...this.bandeja,
-            pendientes: this.bandeja.pendientes.filter(p => p.transferencia._id !== item.transferencia._id),
+            pendientes: this.bandeja.pendientes.filter(p => p.match._id !== item.match._id),
           };
         }
-        this._expandidas.delete(item.transferencia._id);
-        this._seleccionAmbiguo.delete(item.transferencia._id);
-        const movimiento = res.movimientos?.[0];
-        if (movimiento) this.postConfirmPrompt = { movimiento };
+        this._expandidas.delete(item.match._id);
+        this._seleccionAmbiguo.delete(item.match._id);
+        if (res.movimiento) this.postConfirmPrompt = { movimiento: res.movimiento };
       },
       error: (err) => {
         this.confirmandoId = null;
@@ -264,12 +250,12 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
   }
 
   sincronizarManual(): void {
-    if (this.syncing || !this.syncFechaDesde || !this.syncFechaHasta) return;
+    if (this.syncing) return;
     this.syncing        = true;
     this.syncError      = null;
     this.syncResultado  = null;
 
-    this.bankService.sincronizarTransferenciasCajaManual(this.syncFechaDesde, this.syncFechaHasta).subscribe({
+    this.bankService.sincronizarFichasEfectivoTransferenciasManual().subscribe({
       next: (resultado) => {
         this.syncing       = false;
         this.syncResultado = resultado;
@@ -277,7 +263,7 @@ export class TransferenciasCajaPanelComponent implements OnChanges {
       },
       error: (err) => {
         this.syncing   = false;
-        this.syncError = err?.error?.error || 'Error al sincronizar el rango elegido';
+        this.syncError = err?.error?.error || 'Error al sincronizar';
       },
     });
   }

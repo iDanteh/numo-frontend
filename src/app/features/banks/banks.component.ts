@@ -1427,11 +1427,14 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     return dif !== null && dif < -1.0;
   }
 
-  // Identificado vía transferencia entre cajas (erpId sintético CAJA-<koreId>,
-  // ver caja-transferencia-confirm.service.js) sin ficha de respaldo aún —
-  // el badge de aviso en la fila usa esto junto con !m.ficha.
+  // Identificado vía un erpId sintético de "modo solo ficha" (CAJA-<koreId> de
+  // Transferencias entre cajas, ver caja-transferencia-confirm.service.js, o su
+  // reemplazo FICHA-<fichaEfectivoId>-<bancoIndex> contra Fichas de efectivo
+  // guardadas, ver ficha-efectivo-transferencia-confirm.service.js, 2026-12-17)
+  // sin ficha de respaldo aún — el badge de aviso en la fila usa esto junto con !m.ficha.
+  private static readonly ORIGENES_TRANSFERENCIA = new Set(['transferencia-caja', 'ficha-efectivo-transferencia']);
   esTransferenciaCaja(m: BankMovement): boolean {
-    return (m.erpLinks || []).some(l => l.origen === 'transferencia-caja');
+    return (m.erpLinks || []).some(l => !!l.origen && BanksComponent.ORIGENES_TRANSFERENCIA.has(l.origen));
   }
 
   // ── Status inline ───────────────────────────────────────────────────────────
@@ -1706,14 +1709,17 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  // Un erpId sintético de transferencia entre cajas (CAJA-<koreId>, ver
-  // caja-transferencia-confirm.service.js) no es un folio real de Kore — mostrarlo tal
-  // cual en el historial confundiría a quien lo lee (mismo espíritu que
-  // esTransferenciaCaja()/erp-modal.component.ts#esErpIdTransferenciaCaja, pero acá solo
-  // llega el string del erpId, sin el erpLink completo, así que se detecta por prefijo).
+  // Un erpId sintético de "modo solo ficha" (CAJA-<koreId> de Transferencias entre cajas,
+  // o FICHA-<fichaEfectivoId>-<bancoIndex> de su reemplazo contra Fichas de efectivo,
+  // 2026-12-17) no es un folio real de Kore — mostrarlo tal cual en el historial
+  // confundiría a quien lo lee (mismo espíritu que esTransferenciaCaja()/
+  // erp-modal.component.ts#esErpIdTransferenciaCaja, pero acá solo llega el string del
+  // erpId, sin el erpLink completo, así que se detecta por prefijo).
   private erpIdHistorialLabel(erpId: string | null | undefined): string {
     if (!erpId) return '—';
-    return erpId.startsWith('CAJA-') ? 'Transferencia entre cajas' : erpId;
+    if (erpId.startsWith('CAJA-')) return 'Transferencia entre cajas';
+    if (erpId.startsWith('FICHA-')) return 'Ficha de efectivo (transferencia)';
+    return erpId;
   }
 
   historialEntries(mov: BankMovement): { erpId: string; nombre: string; fecha: string }[] {

@@ -6,7 +6,9 @@ import { ApiService } from './api.service';
 
 export * from '../models/bank.model';
 export * from '../models/caja-transferencia.model';
+export * from '../models/ficha-efectivo-transferencia.model';
 import { CajaTransferenciaBandeja, CajaTransferencia } from '../models/caja-transferencia.model';
+import { FichaEfectivoTransferenciaBandeja } from '../models/ficha-efectivo-transferencia.model';
 import {
   NetpayConsultaResultado, NetpayBandejaResultado, NetpayEvaluarPayload, NetpayEvaluarResultado,
   NetpayResolverPayload, NetpayResolverResultado, NetpayRechazarPayload, NetpayRechazarResultado,
@@ -571,6 +573,29 @@ export class BankService {
       fechaDesde: `${fechaDesde}T00:00:00Z`,
       fechaHasta: `${fechaHasta}T23:59:59Z`,
     });
+  }
+
+  // Fichas de efectivo ↔ Depósito en efectivo (2026-12-17): reemplaza "Transferencias
+  // entre cajas" como fuente del panel — matchea contra los bancos de cada Ficha de
+  // efectivo GUARDADA en vez de contra transferencias internas de Kore. El GET de la
+  // bandeja ya sincroniza solo (sin latencia de red externa, todo Mongo local), no hace
+  // falta pedir un rango de fechas como con Kore.
+  getFichasEfectivoTransferenciasBandeja(): Observable<FichaEfectivoTransferenciaBandeja> {
+    return this.api.get<FichaEfectivoTransferenciaBandeja>('/erp/fichas-efectivo-transferencias/bandeja');
+  }
+
+  confirmarFichaEfectivoTransferenciaMatch(
+    matchId: string, movementId: string,
+  ): Observable<{ movimiento: BankMovement }> {
+    return this.api.post(`/erp/fichas-efectivo-transferencias/${matchId}/confirmar`, { movementId });
+  }
+
+  descartarFichaEfectivoTransferenciaManual(matchId: string): Observable<{ ok: boolean }> {
+    return this.api.post(`/erp/fichas-efectivo-transferencias/${matchId}/descartar-manual`, {});
+  }
+
+  sincronizarFichasEfectivoTransferenciasManual(): Observable<{ nuevos: number }> {
+    return this.api.post('/erp/fichas-efectivo-transferencias/sincronizar-manual', {});
   }
 
   // Netpay (Fase 1) — consulta en vivo, sin persistencia. responseCode/almacenes/
