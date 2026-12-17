@@ -698,7 +698,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   /** Filtro Vigentes / Canceladas de Fichas guardadas (2026-12-17); null = todas. */
-  estadoHistorial: 'vigente' | 'cancelada' | null = null;
+  // Por defecto Vigentes (2026-12-17, pedido del usuario).
+  estadoHistorial: 'vigente' | 'cancelada' | null = 'vigente';
 
   filtrarEstado(e: 'vigente' | 'cancelada' | null): void {
     this.estadoHistorial = e;
