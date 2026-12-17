@@ -288,9 +288,9 @@ export class ReportesPorFacturarService {
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
-  fichasGuardadas(params: { rfc: string; centroCostoId?: number | null; q?: string }): Observable<FichaGuardadaResumen[]> {
-    const { centroCostoId, q, rfc } = params;
-    return this.api.get<FichaGuardadaResumen[]>(`${this.path}/fichas/guardadas`, { rfc, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}) });
+  fichasGuardadas(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null }): Observable<FichaGuardadaResumen[]> {
+    const { centroCostoId, q, rfc, estado } = params;
+    return this.api.get<FichaGuardadaResumen[]>(`${this.path}/fichas/guardadas`, { rfc, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}), ...(estado ? { estado } : {}) });
   }
 
   fichaGuardada(rfc: string, id: string): Observable<FichaGuardada> {

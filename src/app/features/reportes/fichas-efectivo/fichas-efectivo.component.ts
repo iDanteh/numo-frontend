@@ -576,11 +576,19 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     if (!this.historial) this.buscarHistorial();
   }
 
+  /** Filtro Vigentes / Canceladas de Fichas guardadas (2026-12-17); null = todas. */
+  estadoHistorial: 'vigente' | 'cancelada' | null = null;
+
+  filtrarEstado(e: 'vigente' | 'cancelada' | null): void {
+    this.estadoHistorial = e;
+    this.buscarHistorial();
+  }
+
   buscarHistorial(): void {
     const rfc = this.rfc;
     if (!rfc) { this.toast.error('Selecciona una empresa'); return; }
     this.buscandoHistorial = true;
-    this.svc.fichasGuardadas({ rfc, centroCostoId: this.centroHistorial, q: this.qHistorial.trim() }).subscribe({
+    this.svc.fichasGuardadas({ rfc, centroCostoId: this.centroHistorial, q: this.qHistorial.trim(), estado: this.estadoHistorial }).subscribe({
       next: r => { this.buscandoHistorial = false; this.historial = r; },
       error: err => { this.buscandoHistorial = false; this.toast.error(err?.error?.message || 'No se pudo traer el historial'); },
     });
