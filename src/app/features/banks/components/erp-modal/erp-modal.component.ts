@@ -1109,6 +1109,14 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // diferencia de cobranza (para quien la exclusión sigue igual, ese rol siempre tiene que
   // terminar el flujo por Aplicar Cobro). Para admin, Guardar queda disponible ADEMÁS de
   // Aplicar Cobro cuando ambos aplican — no lo reemplaza, es una opción extra.
+  //
+  // Bug real (2026-12-18): la excepción estaba atada a hasRole('admin') literal, pero
+  // banks:erp:solo-pendientes es, desde el 2026-11-30 (ver comentario de onToggleSoloPendientes
+  // más arriba y BANKS_ERP_SOLO_PENDIENTES en rbac.js), EXACTAMENTE el permiso pensado para
+  // reemplazar ese mismo hardcode y dárselo a una persona puntual sin asignarle el rol admin
+  // completo. Un usuario con banks:erp:solo-pendientes + banks:cobro (sin rol admin) quedaba sin
+  // Guardar — mismo criterio ya aplicado en este archivo para el checkbox "Solo pendientes": el
+  // permiso es la fuente de verdad, el rol admin la tiene de regalo por el wildcard '*'.
   get canAplicarCobro(): boolean {
     return this.auth.hasPermission('banks:cobro') && this.cobroIds.length > 0;
   }
@@ -1125,7 +1133,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
         (this.movement?.erpIds ?? []).length > 0 || this.hasUnsavedCxC ||
         (this.movement?.fichaEfectivoIds ?? []).length > 0 || this.hasUnsavedFichaEfectivo
       )
-      && (!this.canAplicarCobro || this.auth.hasRole('admin'));
+      && (!this.canAplicarCobro || this.auth.hasPermission('banks:erp:solo-pendientes'));
   }
 
   // `cxcData` opcional: permite vincular una CxC que NO viene del listado paginado
