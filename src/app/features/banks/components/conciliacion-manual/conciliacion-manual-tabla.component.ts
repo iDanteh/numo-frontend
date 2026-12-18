@@ -1,4 +1,6 @@
-import { Component, HostListener, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
+import {
+  AfterViewInit, Component, ElementRef, HostListener, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild,
+} from '@angular/core';
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
 import { LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
 import { FASE_B_LABELS_UI, FaseBResumenUi, calcularFaseB, copiarAlPortapapeles } from './conciliacion-manual-ui.util';
@@ -43,8 +45,19 @@ export type ModoInspeccion = 'fila' | 'panel';
   templateUrl: './conciliacion-manual-tabla.component.html',
   styleUrls: ['./conciliacion-manual-tabla.component.css'],
 })
-export class ConciliacionManualTablaComponent implements OnChanges, OnDestroy {
+export class ConciliacionManualTablaComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() lineas: LineaConCruce[] = [];
+
+  /** Altura real del toolbar (2 filas, con `flex-wrap`: su alto varía según ancho
+   *  de viewport/zoom/cuántos filtros secundarios entren en una línea) -- el thead
+   *  de la tabla necesita este valor exacto como `top` para pegarse justo debajo
+   *  sin traslaparse. Un `top` fijo en rem adivinando la altura (versión anterior:
+   *  "5.5rem" a ciegas) se desincroniza en cuanto el toolbar envuelve distinto y el
+   *  header termina flotando encima de los renglones. Se mide con ResizeObserver
+   *  (detecta también los re-wraps, no solo resizes de ventana) y se publica como
+   *  variable CSS en el host, que el thead sticky lee vía `var(--cmt-toolbar-h)`. */
+  @ViewChild('toolbarRef') private _toolbarRef?: ElementRef<HTMLElement>;
+  private _toolbarResizeObserver?: ResizeObserver;
 
   /** Filtro en memoria sobre `lineas[]` ya cargadas — sin ida al backend. */
   filtroFacturado: FiltroFacturado = 'todos';
@@ -89,11 +102,25 @@ export class ConciliacionManualTablaComponent implements OnChanges, OnDestroy {
    *  que resetear todo estado de inspección que apunte a un objeto `LineaConCruce`
    *  de la corrida anterior -- si no, el panel lateral/modal de diferencia/fila
    *  expandida siguen mostrando datos de la corrida vieja. */
+  constructor(private readonly _host: ElementRef<HTMLElement>) {}
+
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['lineas']) return;
     this.panelAbierto = null;
     this.diferenciaAbierta = null;
     this._expandedIdx.clear();
+  }
+
+  ngAfterViewInit(): void {
+    if (!this._toolbarRef || typeof ResizeObserver === 'undefined') return;
+    this._toolbarResizeObserver = new ResizeObserver(() => this._actualizarAlturaToolbar());
+    this._toolbarResizeObserver.observe(this._toolbarRef.nativeElement);
+    this._actualizarAlturaToolbar();
+  }
+
+  private _actualizarAlturaToolbar(): void {
+    const alto = this._toolbarRef?.nativeElement.offsetHeight;
+    if (alto) this._host.nativeElement.style.setProperty('--cmt-toolbar-h', `${alto}px`);
   }
 
   /** Valores de `resultado` en el orden declarado en `RESULTADO_LABELS` — para
@@ -245,6 +272,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     if (this._copiadoTimeout) clearTimeout(this._copiadoTimeout);
+    this._toolbarResizeObserver?.disconnect();
   }
 
   @HostListener('document:keydown.escape')
