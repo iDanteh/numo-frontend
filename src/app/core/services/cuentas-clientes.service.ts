@@ -68,6 +68,17 @@ export interface CfdiDetalle {
 }
 
 /** Depósito sin identificar que cuadra con notas de crédito de un proveedor (reembolso / bonificación). */
+/** Depósito de un estado de cuenta subido a Bancos › Conciliación real que no está en Bancos (2026-12-18). */
+export interface FaltanteEstadoCuenta {
+  _id: string; runId: string; banco: string; year: number; month: number; idx: number;
+  fecha: string | null; concepto: string | null; deposito: number;
+  numeroAutorizacion: string | null; referenciaNumerica: string | null;
+  ordenante: { nombre: string | null; cuenta: string | null } | null;
+  clave: string | null; yaEnBancos: boolean;
+  clientes: { rfc: string | null; nombre: string | null; por: 'cuenta' | 'nombre'; depositos?: number }[];
+}
+export interface CorridaEstadoCuenta { banco: string; year: number; month: number; ordenantes: number; faltantes: number; sincronizadoEn: string; }
+
 export interface PosibleProveedor {
   id: string; banco: string; fecha: string; folio: string | null; numeroAutorizacion: string | null;
   deposito: number; status: string; concepto: string; ordenante: string | null;
@@ -240,6 +251,10 @@ export class CuentasClientesService {
   /** estatus (2026-12-15): 'por_conciliar' = los "Por conciliar" de Bancos, en su propia pestaña. */
   detalleCfdi(uuid: string): Observable<CfdiDetalle> {
     return this.api.get(`${this.path}/cfdi/${encodeURIComponent(uuid)}`);
+  }
+
+  faltantesEstadoCuenta(todos = false): Observable<{ faltantes: FaltanteEstadoCuenta[]; total: number; corridas: CorridaEstadoCuenta[] }> {
+    return this.api.get(`${this.path}/estado-cuenta/faltantes`, todos ? { todos: '1' } : {});
   }
 
   posiblesProveedores(refrescar = false): Observable<{ depositos: PosibleProveedor[]; total: number; revisados: number; calculadoEn: string }> {
