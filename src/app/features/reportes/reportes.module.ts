@@ -14,6 +14,7 @@ import { FichasEfectivoComponent } from './fichas-efectivo/fichas-efectivo.compo
 import { CuentasClientesComponent } from './cuentas-clientes/cuentas-clientes.component';
 import { CatalogoClientesComponent } from './cuentas-clientes/catalogo-clientes.component';
 import { PosiblesProveedoresComponent } from './cuentas-clientes/posibles-proveedores.component';
+import { FaltantesEstadoCuentaComponent } from './cuentas-clientes/faltantes-estado-cuenta.component';
 import { FichaClienteComponent } from './cuentas-clientes/ficha-cliente.component';
 import { PermissionGuard } from '../../core/guards/permission.guard';
 
@@ -22,7 +23,7 @@ import { PermissionGuard } from '../../core/guards/permission.guard';
 const VISOR_REPORTS = { canActivate: [PermissionGuard], data: { permissions: ['visor:reports'] } };
 
 @NgModule({
-  declarations: [ReportesHubComponent, PagosBancoComponent, DepositoIngresosComponent, SugerenciasConciliacionPanelComponent, CierreMesComponent, PorFacturarComponent, EstadisticaPorFacturarComponent, FichasEfectivoComponent, CuentasClientesComponent, CatalogoClientesComponent, FichaClienteComponent, PosiblesProveedoresComponent],
+  declarations: [ReportesHubComponent, PagosBancoComponent, DepositoIngresosComponent, SugerenciasConciliacionPanelComponent, CierreMesComponent, PorFacturarComponent, EstadisticaPorFacturarComponent, FichasEfectivoComponent, CuentasClientesComponent, CatalogoClientesComponent, FichaClienteComponent, PosiblesProveedoresComponent, FaltantesEstadoCuentaComponent],
   imports: [
     CommonModule,
     ReactiveFormsModule,
