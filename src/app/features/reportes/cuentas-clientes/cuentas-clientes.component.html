@@ -33,6 +33,8 @@
     <button class="cc-tab" [class.cc-tab--on]="vista === 'cuentas'" (click)="cambiar('cuentas')">🏦 Cuentas → clientes</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'proveedores'" (click)="cambiar('proveedores')"
             title="Depósitos que cuadran con notas de crédito de proveedores (CFDI recibidos): reembolsos / bonificaciones">🏭 Posibles proveedores</button>
+    <button class="cc-tab" [class.cc-tab--on]="vista === 'faltantes'" (click)="cambiar('faltantes')"
+            title="Depósitos de los estados de cuenta subidos en Bancos › Conciliación real que no están en Bancos">📄 Faltan en Bancos</button>
     <button class="cc-tab" [class.cc-tab--on]="vista === 'catalogo'" (click)="cambiar('catalogo')">📇 Catálogo de clientes</button>
   </div>
 
@@ -191,6 +193,9 @@
 
   <!-- ── Posibles proveedores (notas de crédito de CFDI recibidos) ─────── -->
   <app-posibles-proveedores *ngIf="vista === 'proveedores'"></app-posibles-proveedores>
+
+  <!-- ── Faltan en Bancos (estados de cuenta de la conciliación real) ── -->
+  <app-faltantes-estado-cuenta *ngIf="vista === 'faltantes'"></app-faltantes-estado-cuenta>
 
   <!-- ── Cuentas → clientes ───────────────────────────────────────────── -->
   <ng-container *ngIf="vista === 'cuentas'">
