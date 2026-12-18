@@ -1,4 +1,14 @@
-.cm-wrap { padding: 1.25rem 1.5rem; }
+.cm-wrap { padding: 0 1.5rem 1.25rem; }
+
+/* El padding-top de .cm-wrap se movió acá adentro a propósito (mismo criterio que
+   .tc-filtros-sticky en transferencias-caja-panel.component.css): el offset de
+   `position: sticky` se calcula contra el borde de padding del ancestro CON SCROLL
+   (.main-content__scroll, fuera de este componente), no contra el de .cm-wrap -- si
+   el padding se queda en .cm-wrap, el contenido de abajo pasa por detrás de esta
+   franja al hacer scroll, sin fondo propio que lo tape. */
+.cm-top-sticky {
+  position: sticky; top: 0; z-index: 5; background: #fff; padding-top: 1.25rem;
+}
 
 .cm-head { margin-bottom: 1rem; }
 .cm-title { font-size: 1.15rem; font-weight: 700; color: #0F172A; margin: 0; }
@@ -15,6 +25,11 @@
 
 .cm-historial {
   border: 1px solid #E2E8F0; border-radius: 10px; padding: .75rem; max-height: 70vh; overflow-y: auto;
+  /* Fija la barra lateral en su lugar al hacer scroll de la página — el historial
+     nunca se pierde de vista mientras se recorre el cruce de la derecha. `top`
+     estimado contra el alto renderizado de .cm-top-sticky (título+subtítulo+filtros);
+     si ese bloque cambia de alto, este valor hay que revisarlo a mano. */
+  position: sticky; top: 10rem;
 }
 .cm-historial-title { font-size: 10px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .5rem; }
 .cm-historial-item {
@@ -37,6 +52,10 @@
 
 .cm-cruce {
   border: 1px solid #E2E8F0; border-radius: 10px; padding: .9rem; min-height: 200px;
+  /* Mismo alto acotado + scroll propio que .cm-historial: los encabezados de la
+     tabla (sticky, ver conciliacion-manual-tabla.component.css) quedan fijos dentro
+     de ESTE contenedor mientras se recorren las líneas. */
+  max-height: 70vh; overflow-y: auto;
 }
 
 .cm-state { font-size: 12px; color: #64748B; padding: .6rem 0; }

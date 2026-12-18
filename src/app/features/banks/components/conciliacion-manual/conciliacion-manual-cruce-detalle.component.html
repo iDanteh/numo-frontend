@@ -4,6 +4,7 @@
     <span class="cmcd-facturado" [ngClass]="facturado ? 'cmcd-facturado--si' : 'cmcd-facturado--no'">
       {{ facturado ? 'Facturado' : 'No facturado' }}
     </span>
+    <span *ngIf="facturado" class="cmcd-folio-fiscal">{{ cxc.folioFiscal }}</span>
   </div>
 
   <div *ngIf="sinPoliza" class="cmcd-sin-poliza">Sin póliza encontrada</div>
@@ -11,7 +12,9 @@
   <ul *ngIf="!sinPoliza" class="cmcd-polizas">
     <li *ngFor="let poliza of cxc.polizas">
       Contabilizada en póliza N° {{ poliza.polizaNumero }}
-      <ng-container *ngIf="poliza.folioContpaq !== null"> (folio CONTPAQ {{ poliza.folioContpaq }})</ng-container>
+      <ng-container *ngIf="poliza.folioContpaq !== null">
+        ({{ etiquetaFolioContpaq(poliza.folioContpaq.tipo) }} {{ poliza.folioContpaq.folio }})
+      </ng-container>
     </li>
   </ul>
 </div>

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of, EMPTY } from 'rxjs';
@@ -125,7 +125,13 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
     const routerSpy = { navigate: jasmine.createSpy('navigate') };
 
     await TestBed.configureTestingModule({
-      imports: [CommonModule, FormsModule],
+      // arquitectura-erp-modal-fichas-efectivo (2026-12-17): ReactiveFormsModule faltaba acá
+      // — nunca se notó porque ningún test anterior renderizaba view==='detail' (donde vive
+      // filterForm, banks.component.ts#filterForm). Al agregar los primeros tests que SÍ lo
+      // hacen (badge "Ficha cuadra"), NgControlStatus (selector [formControlName], viene con
+      // FormsModule) explotaba con NG0201 porque FormControlName (la directiva real) solo
+      // existe con ReactiveFormsModule importado — gap preexistente del spec, no del componente.
+      imports: [CommonModule, FormsModule, ReactiveFormsModule],
       declarations: [BanksComponent],
       providers: [
         { provide: BankService, useValue: bankServiceSpy },
@@ -591,6 +597,101 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
 
       expect(selYear.disabled).toBe(true);
       expect(selMonth.disabled).toBe(true);
+    });
+  });
+
+  // arquitectura-erp-modal-fichas-efectivo (2026-12-17): identificadoPorLabel() ahora también
+  // lista las Fichas de efectivo vinculadas, formato "Ficha {folio}/{anio} · {sucursal}".
+  describe('identificadoPorLabel — incluye Fichas de efectivo vinculadas', () => {
+    it('sin fichaEfectivoLinks: se comporta igual que antes (solo identificadoPor/fichaNombre)', () => {
+      const mov = { identificadoPor: [{ nombre: 'Ana' }] } as any;
+      expect(component.identificadoPorLabel(mov)).toBe('Ana');
+    });
+
+    it('con una ficha vinculada: agrega "Ficha {folio}/{anio} · {sucursal}" a la lista', () => {
+      const mov = {
+        identificadoPor: [{ nombre: 'Ana' }],
+        fichaEfectivoLinks: [{ fichaEfectivoId: 'f1', folio: 11001, anio: 2026, sucursal: 'A0', importe: 500 }],
+      } as any;
+      expect(component.identificadoPorLabel(mov)).toBe('Ana, Ficha 11001/2026 · A0');
+    });
+
+    it('ficha sin sucursal: omite el " · sucursal" final', () => {
+      const mov = {
+        identificadoPor: [],
+        fichaEfectivoLinks: [{ fichaEfectivoId: 'f1', folio: 11001, anio: 2026, sucursal: null, importe: 500 }],
+      } as any;
+      expect(component.identificadoPorLabel(mov)).toBe('Ficha 11001/2026');
+    });
+
+    it('2 fichas vinculadas: ambas aparecen, sin duplicar', () => {
+      const mov = {
+        identificadoPor: [],
+        fichaEfectivoLinks: [
+          { fichaEfectivoId: 'f1', folio: 11001, anio: 2026, sucursal: 'A0', importe: 500 },
+          { fichaEfectivoId: 'f2', folio: 11002, anio: 2026, sucursal: 'B1', importe: 300 },
+        ],
+      } as any;
+      expect(component.identificadoPorLabel(mov)).toBe('Ficha 11001/2026 · A0, Ficha 11002/2026 · B1');
+    });
+
+    it('sin nada (ni identificadoPor ni fichas): da "—"', () => {
+      expect(component.identificadoPorLabel({} as any)).toBe('—');
+    });
+  });
+
+  // erpCountBadgeLabel — badge compuesto "N CxC" / "M Ficha(s)" / "N CxC + M Ficha(s)" en la
+  // columna IDS ERP (arquitectura-erp-modal-fichas-efectivo, 2026-12-17): antes el badge solo
+  // contaba erpIds, una ficha de efectivo sin ninguna CxC no mostraba nada.
+  describe('erpCountBadgeLabel', () => {
+    it('solo CxC: mantiene el formato previo "N CxC"', () => {
+      const mov = { erpIds: ['a', 'b'], fichaEfectivoLinks: [] } as any;
+      expect(component.erpCountBadgeLabel(mov)).toBe('2 CxC');
+    });
+
+    it('solo fichas de efectivo (sin CxC): "M Ficha(s)"', () => {
+      const mov = { erpIds: [], fichaEfectivoLinks: [{ fichaEfectivoId: 'f1' }] } as any;
+      expect(component.erpCountBadgeLabel(mov)).toBe('1 Ficha');
+    });
+
+    it('2 fichas de efectivo (sin CxC): pluraliza "Fichas"', () => {
+      const mov = { erpIds: [], fichaEfectivoLinks: [{ fichaEfectivoId: 'f1' }, { fichaEfectivoId: 'f2' }] } as any;
+      expect(component.erpCountBadgeLabel(mov)).toBe('2 Fichas');
+    });
+
+    it('CxC + fichas a la vez: combina ambas con " + "', () => {
+      const mov = { erpIds: ['a'], fichaEfectivoLinks: [{ fichaEfectivoId: 'f1' }, { fichaEfectivoId: 'f2' }] } as any;
+      expect(component.erpCountBadgeLabel(mov)).toBe('1 CxC + 2 Fichas');
+    });
+  });
+
+  // Badge informativo "Ficha cuadra" (arquitectura-erp-modal-fichas-efectivo, 2026-12-17):
+  // eje SEPARADO de status — nunca reemplaza el badge de status existente.
+  describe('Badge "Ficha cuadra" (fichaEfectivoEstado) en la columna de estatus', () => {
+    function movConEstado(estado: 'vinculado' | null): any {
+      return {
+        _id: 'mov-1', status: 'no_identificado', erpIds: [], fichaEfectivoLinks: [],
+        fichaEfectivoEstado: estado ? { estado: 'vinculado', vinculadoEn: '2026-12-17T00:00:00Z' } : null,
+      };
+    }
+
+    it('fichaEfectivoEstado.estado === "vinculado": muestra el chip "Ficha cuadra"', () => {
+      component.view = 'detail';
+      component.activeBanco = 'BBVA';
+      component.movements = [movConEstado('vinculado')];
+      fixture.detectChanges();
+
+      expect(el.querySelector('.mov-ficha-chip')?.textContent?.trim()).toContain('Ficha cuadra');
+    });
+
+    it('fichaEfectivoEstado null: no muestra el chip', () => {
+      component.view = 'detail';
+      component.activeBanco = 'BBVA';
+      component.movements = [movConEstado(null)];
+      fixture.detectChanges();
+
+      const chips = Array.from(el.querySelectorAll('.mov-ficha-chip')).map(n => n.textContent?.trim());
+      expect(chips).not.toContain('Ficha cuadra');
     });
   });
 

@@ -1,32 +1,38 @@
 <div class="cm-wrap">
 
-  <div class="cm-head">
-    <p class="cm-title">Conciliación Manual</p>
-    <p class="cm-sub">
-      Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
-      póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
-    </p>
-  </div>
+  <!-- Fijo arriba al hacer scroll de la página (pedido explícito del usuario): con
+       muchas corridas/movimientos, bajar a revisar obligaba a subir de nuevo para
+       tocar el banco/año/mes. Mismo criterio que .tc-filtros-sticky en
+       transferencias-caja-panel.component.css. -->
+  <div class="cm-top-sticky">
+    <div class="cm-head">
+      <p class="cm-title">Conciliación Manual</p>
+      <p class="cm-sub">
+        Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
+        póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
+      </p>
+    </div>
 
-  <div class="cm-filtros">
-    <label class="cm-campo">
-      <span>Banco</span>
-      <select [(ngModel)]="banco" (ngModelChange)="onFiltroChange()">
-        <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
-      </select>
-    </label>
+    <div class="cm-filtros">
+      <label class="cm-campo">
+        <span>Banco</span>
+        <select [(ngModel)]="banco" (ngModelChange)="onFiltroChange()">
+          <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
+        </select>
+      </label>
 
-    <label class="cm-campo">
-      <span>Año</span>
-      <input type="number" [(ngModel)]="year" (ngModelChange)="onFiltroChange()">
-    </label>
+      <label class="cm-campo">
+        <span>Año</span>
+        <input type="number" [(ngModel)]="year" (ngModelChange)="onFiltroChange()">
+      </label>
 
-    <label class="cm-campo">
-      <span>Mes</span>
-      <select [(ngModel)]="month" (ngModelChange)="onFiltroChange()">
-        <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
-      </select>
-    </label>
+      <label class="cm-campo">
+        <span>Mes</span>
+        <select [(ngModel)]="month" (ngModelChange)="onFiltroChange()">
+          <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
+        </select>
+      </label>
+    </div>
   </div>
 
   <div class="cm-body">

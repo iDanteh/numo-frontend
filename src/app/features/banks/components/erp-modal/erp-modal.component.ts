@@ -4,9 +4,10 @@ import { from, of, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, mergeMap, takeUntil } from 'rxjs/operators';
 import {
   BankService, BankMovement, BankStatus, ErpCxC, ErpLink, DesgloseFormaPago, CfdiBusquedaResult,
-  ErpCxcAbonoEstado, ErpCxcAbonoMovimiento,
+  ErpCxcAbonoEstado, ErpCxcAbonoMovimiento, FichaEfectivoCandidata,
 } from '../../../../core/services/bank.service';
 import { AuthService } from '../../../../core/services/auth.service';
+import { EntidadActivaService } from '../../../../core/services/entidad-activa.service';
 import { NetpayReporte } from '../../../../core/models/netpay-reporte.model';
 
 // conciliacion-manual-cxc-tags-identidad (PR4): estado local del preview de abonos de Kore
@@ -87,6 +88,27 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // al seleccionar/cobrar un anticipo queda pendiente, fuera de alcance por ahora.
   erpSoloAnticipos        = false;
   erpIdsOriginal: string[] = [];  // public: read by parent via @ViewChild for cobro flow
+
+  // ── Fichas de efectivo (arquitectura-erp-modal-fichas-efectivo, 2026-12-17) ────────────
+  // Mismo espíritu que erpIds/erpCxcCache: edición en memoria, persiste recién con "Guardar"
+  // (confirmErp(), ver más abajo) — un PUT de reemplazo completo, igual que CxC. Coexiste con
+  // erpIds/erpLinks y suma al mismo saldoErp (decisión explícita del usuario); no depende de
+  // modoSoloFicha salvo por estar oculta en ese modo, igual que el resto de la sección de CxC.
+  fichaEfectivoIdsOriginal: string[] = [];
+  private fichaEfectivoCache = new Map<string, FichaEfectivoCandidata>();
+  fichaEfectivoCandidatas: FichaEfectivoCandidata[] = [];
+  fichaEfectivoLoading    = false;
+  fichaEfectivoError: string | null = null;
+  fichaEfectivoHasSearched = false;
+  // Pedido explícito del usuario (2026-12-17, tras probar en ng serve): el buscador vive
+  // colapsado detrás de un toggle en el pie del modal — empieza cerrado.
+  fichaEfectivoPanelOpen = false;
+  // Tipado `number | null` a propósito (NO string): es un <input type="number">, y
+  // NumberValueAccessor de Angular escribe un número real (o null si se vacía) en el modelo
+  // sin importar el tipo declarado — ver el bug real de spinner-colgado de la vuelta
+  // anterior (fichaEfectivoAnio tipado string + .trim() sobre un number real). Declararlo
+  // bien tipado evita repetir esa clase de bug.
+  fichaEfectivoFiltroImporte: number | null = null;
 
   // Fix 3 (2026-09-25, pedido explícito del usuario): ver folios relacionados a un reporte
   // Netpay ya confirmado (ver netpay-reporte-panel.component.ts, Implementación 1 de "Netpay:
@@ -216,6 +238,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     private bankService: BankService,
     public  auth:        AuthService,
     private sanitizer:   DomSanitizer,
+    private entidadActiva: EntidadActivaService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -300,10 +323,30 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
 
   get hasUnsavedFicha(): boolean { return this.fichaInput.trim() !== ''; }
 
+  // Mismo criterio que hasUnsavedCxC — compara el arreglo actual contra el que había al
+  // abrir el modal (fichaEfectivoIdsOriginal), ignorando orden.
+  get hasUnsavedFichaEfectivo(): boolean {
+    const curr = (this.movement?.fichaEfectivoIds ?? []).slice().sort().join(',');
+    const orig = [...this.fichaEfectivoIdsOriginal].sort().join(',');
+    return curr !== orig;
+  }
+
   // Called by parent after setting [movement] input to initialize state
   initModal(): void {
     if (!this.movement) return;
     this.erpIdsOriginal    = [...(this.movement.erpIds ?? [])];
+    this.fichaEfectivoIdsOriginal = [...(this.movement.fichaEfectivoIds ?? [])];
+    this.fichaEfectivoCache.clear();
+    this.fichaEfectivoCandidatas  = [];
+    this.fichaEfectivoLoading     = false;
+    this.fichaEfectivoError       = null;
+    this.fichaEfectivoHasSearched = false;
+    this.fichaEfectivoPanelOpen = false;
+    this.fichaEfectivoFiltroImporte = null;
+    // Simplificación explícita del usuario (2026-12-17): sin filtros que llenar — la lista
+    // de fichas vigentes se carga sola al abrir el modal, igual que pasaría con un "Buscar"
+    // sin parámetros.
+    this.buscarFichasEfectivo();
     this.cobroSeleccionIds = new Set<string>();
     this.erpSearch         = '';
     this.erpSaving         = false;
@@ -428,7 +471,7 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
       this.fichaObligatoriaError = 'Cargá el comprobante y el número de ficha antes de continuar.';
       return;
     }
-    if (this.hasUnsavedCxC || this.hasUnsavedFicha) {
+    if (this.hasUnsavedCxC || this.hasUnsavedFicha || this.hasUnsavedFichaEfectivo) {
       this.showErpCloseConfirm = true;
       return;
     }
@@ -454,11 +497,18 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   private _doCloseErpModal(): void {
     if (this.movement) {
       this.movement.erpIds = [...this.erpIdsOriginal];
+      this.movement.fichaEfectivoIds = [...this.fichaEfectivoIdsOriginal];
     }
     this.erpCxcList          = [];
     this.erpError            = null;
     this.erpSaving           = false;
     this.erpCxcCache.clear();
+    this.fichaEfectivoCandidatas  = [];
+    this.fichaEfectivoError       = null;
+    this.fichaEfectivoHasSearched = false;
+    this.fichaEfectivoPanelOpen   = false;
+    this.fichaEfectivoFiltroImporte = null;
+    this.fichaEfectivoCache.clear();
     // abonoPreview NO se vacía al cerrar (a propósito) — si se reabre el mismo movimiento,
     // initModal() reusa el cache; solo lo vacía si cambia a otro movimiento distinto.
     this.fichaInput          = '';
@@ -659,6 +709,14 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
       return link;
     });
 
+    // arquitectura-erp-modal-fichas-efectivo (2026-12-17): fichas de efectivo se persisten
+    // con su propio PUT (setErpIds no las toca) — encadenado DESPUÉS de que erp-ids ya haya
+    // persistido, así setFichaEfectivoIds recalcula saldoErp/status viendo los erpLinks YA
+    // actualizados en la DB (el orden importa: la última llamada es la que queda como fuente
+    // de verdad de saldoErp/status/historialVinculacion/identificadoPor). Si no hay cambios
+    // de ficha pendientes, el comportamiento es IDÉNTICO al de siempre (ni se llama).
+    const fichaEfectivoIdsAGuardar = this.hasUnsavedFichaEfectivo ? [...this.fichaEfectivoIdsActuales] : null;
+
     this.bankService.setErpIds(mov._id, erpLinks)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -671,14 +729,36 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
           mov.status          = res.status;
           mov.identificadoPor = res.identificadoPor ?? [];
           this.erpIdsOriginal = [...res.erpIds];
-          this.erpSaving      = false;
           this.erpCxcList     = [];
           this.erpCxcCache.clear();
-          if (this.cobroActivado) {
-            this.cobroActivado = false;
-            this.closeCobroPanel.emit();
+
+          if (fichaEfectivoIdsAGuardar) {
+            this.bankService.setFichaEfectivoIds(mov._id, fichaEfectivoIdsAGuardar)
+              .pipe(takeUntil(this.destroy$))
+              .subscribe({
+                next: (resFicha) => {
+                  mov.fichaEfectivoIds   = resFicha.fichaEfectivoIds;
+                  mov.fichaEfectivoLinks = resFicha.fichaEfectivoLinks;
+                  mov.fichaEfectivoEstado = resFicha.fichaEfectivoEstado;
+                  mov.historialVinculacion = resFicha.historialVinculacion;
+                  mov.saldoErp        = resFicha.saldoErp;
+                  mov.uuidXML         = resFicha.uuidXML;
+                  mov.status          = resFicha.status;
+                  mov.identificadoPor = resFicha.identificadoPor ?? [];
+                  this.fichaEfectivoIdsOriginal = [...resFicha.fichaEfectivoIds];
+                  this.fichaEfectivoCandidatas  = [];
+                  this.fichaEfectivoCache.clear();
+                  this._finalizarConfirmErp(mov, res.erpIds);
+                },
+                error: (err) => {
+                  this.erpSaving        = false;
+                  this.cobroActivado    = false;
+                  this.confirmErpError  = err?.error?.error || 'La CxC se guardó, pero no se pudo guardar la vinculación de la ficha de efectivo.';
+                },
+              });
+            return;
           }
-          this.saved.emit({ folio: mov.folio ?? '', hasErpIds: res.erpIds?.length > 0 });
+          this._finalizarConfirmErp(mov, res.erpIds);
         },
         error: (err) => {
           this.erpSaving        = false;
@@ -686,6 +766,15 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
           this.confirmErpError  = err?.error?.error || 'No se pudo guardar la vinculación de la CxC con el movimiento.';
         },
       });
+  }
+
+  private _finalizarConfirmErp(mov: BankMovement, erpIds: string[]): void {
+    this.erpSaving = false;
+    if (this.cobroActivado) {
+      this.cobroActivado = false;
+      this.closeCobroPanel.emit();
+    }
+    this.saved.emit({ folio: mov.folio ?? '', hasErpIds: erpIds?.length > 0 });
   }
 
   private parseErpSearch(search: string): { serieExterna: string; folioExterno: string } {
@@ -1032,7 +1121,10 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // guardar, aunque el resultado final sea "sin nada vinculado".
   get canGuardar(): boolean {
     return this.auth.hasPermission('banks:erp:link')
-      && ((this.movement?.erpIds ?? []).length > 0 || this.hasUnsavedCxC)
+      && (
+        (this.movement?.erpIds ?? []).length > 0 || this.hasUnsavedCxC ||
+        (this.movement?.fichaEfectivoIds ?? []).length > 0 || this.hasUnsavedFichaEfectivo
+      )
       && (!this.canAplicarCobro || this.auth.hasRole('admin'));
   }
 
@@ -1152,6 +1244,104 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.abonoPreview.delete(id);
   }
 
+  // ── Fichas de efectivo (arquitectura-erp-modal-fichas-efectivo, 2026-12-17) ────────────
+
+  get fichaEfectivoIdsActuales(): string[] { return this.movement?.fichaEfectivoIds ?? []; }
+
+  toggleFichaEfectivoPanel(): void {
+    this.fichaEfectivoPanelOpen = !this.fichaEfectivoPanelOpen;
+  }
+
+  // Filtro client-side por importe (pedido explícito del usuario: sin round-trip nuevo al
+  // backend) — tolerancia de ±$1 MXN, MISMO criterio que ERP_TOLERANCE en erp-cuadre.util.js
+  // (backend): los importes de fichas rara vez se tipean al centavo exacto, y ya es el
+  // estándar de "cuadre" usado en todo el resto del sistema (status identificado, etc.) — más
+  // consistente que inventar un criterio de match distinto solo para este filtro.
+  private static readonly FILTRO_IMPORTE_TOLERANCIA = 1;
+
+  get fichaEfectivoCandidatasFiltradas(): FichaEfectivoCandidata[] {
+    const filtro = this.fichaEfectivoFiltroImporte;
+    if (filtro == null) return this.fichaEfectivoCandidatas;
+    return this.fichaEfectivoCandidatas.filter(f =>
+      f.importe != null && Math.abs(f.importe - filtro) <= ErpModalComponent.FILTRO_IMPORTE_TOLERANCIA,
+    );
+  }
+
+  // Simplificación explícita del usuario (2026-12-17): sin filtros de sucursal/folio/año/
+  // fecha — siempre trae las VIGENTES más recientes (el backend ordena por createdAt desc).
+  // Se llama sola desde initModal(); queda pública por si el template quiere un botón
+  // "Actualizar" sin inputs.
+  buscarFichasEfectivo(): void {
+    if (!this.auth.hasPermission('banks:erp:read')) return;
+    const rfc = this.entidadActiva.snapshot?.rfc;
+    if (!rfc) {
+      this.fichaEfectivoError = 'Selecciona una empresa para buscar fichas de efectivo.';
+      return;
+    }
+    this.fichaEfectivoHasSearched = true;
+    this.fichaEfectivoLoading = true;
+    this.fichaEfectivoError   = null;
+
+    this.bankService.buscarFichasEfectivoCandidatas({ rfc })
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: (res) => {
+          this.fichaEfectivoCandidatas = res;
+          this.fichaEfectivoLoading    = false;
+        },
+        error: (err) => {
+          this.fichaEfectivoError   = err?.error?.error || 'Error al buscar fichas de efectivo';
+          this.fichaEfectivoLoading = false;
+        },
+      });
+  }
+
+  isFichaEfectivoLinked(id: string): boolean {
+    return this.fichaEfectivoIdsActuales.includes(id);
+  }
+
+  // Mismo criterio simplificado que toggleCxC, sin la complejidad de cobro/preview de abonos
+  // (las fichas de efectivo no tienen cobro parcial ni preview contra Kore) — toggle puro en
+  // memoria, persiste recién con "Guardar" (confirmErp()).
+  toggleFichaEfectivo(candidata: FichaEfectivoCandidata): void {
+    if (!this.movement) return;
+    const ids = this.fichaEfectivoIdsActuales;
+    if (ids.includes(candidata.id)) {
+      this.movement.fichaEfectivoIds = ids.filter(x => x !== candidata.id);
+      this.fichaEfectivoCache.delete(candidata.id);
+    } else {
+      this.movement.fichaEfectivoIds = [...ids, candidata.id];
+      this.fichaEfectivoCache.set(candidata.id, candidata);
+    }
+  }
+
+  unlinkFichaEfectivo(id: string, event: Event): void {
+    event.stopPropagation();
+    if (!this.movement) return;
+    this.movement.fichaEfectivoIds = this.fichaEfectivoIdsActuales.filter(x => x !== id);
+    this.fichaEfectivoCache.delete(id);
+  }
+
+  // Label del chip: la candidata recién marcada en esta sesión (cache) tiene prioridad;
+  // si no, cae a lo ya persistido de una sesión anterior (movement.fichaEfectivoLinks) —
+  // mismo patrón de fallback que erpLinkLabel().
+  fichaEfectivoLinkLabel(id: string): string {
+    const cached = this.fichaEfectivoCache.get(id);
+    if (cached) {
+      return `Ficha ${cached.folio ?? '—'}/${cached.anio ?? '—'}` + (cached.sucursal ? ` · ${cached.sucursal}` : '');
+    }
+    const fromLinks = (this.movement?.fichaEfectivoLinks ?? []).find(l => l.fichaEfectivoId === id);
+    if (fromLinks) {
+      return `Ficha ${fromLinks.folio ?? '—'}/${fromLinks.anio ?? '—'}` + (fromLinks.sucursal ? ` · ${fromLinks.sucursal}` : '');
+    }
+    return '—';
+  }
+
+  fichaEfectivoLinkImporte(id: string): number | null {
+    return this.fichaEfectivoCache.get(id)?.importe
+      ?? (this.movement?.fichaEfectivoLinks ?? []).find(l => l.fichaEfectivoId === id)?.importe
+      ?? null;
+  }
+
   // Bug real 2026-09-14 (reportado por el usuario): quitar el chip "↔ Transferencia caja"
   // es un cambio SOLO LOCAL (como cualquier desvincular, unlinkCxC de arriba) — recién se
   // persiste (y dispara la reversión real en caja-transferencia-revert.service.js) al
@@ -1177,13 +1367,24 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     this.movement.erpIds = [...actuales];
   }
 
-  // Un erpId de transferencia entre cajas (erpLink sintético CAJA-<koreId>, ver
-  // caja-transferencia-confirm.service.js) no es una CxC real de Kore — separado de
-  // erpIdsReales() para no mostrarlo bajo el label "CxC:" (mismo criterio que
-  // banks.component.ts#esTransferenciaCaja, aplicado acá por eid individual porque el
-  // modal itera erpIds uno por uno en vez de recibir el BankMovement completo cada vez).
+  // "Modo solo ficha" lo disparan 2 orígenes de erpLink sintético, no uno solo
+  // (2026-12-17): 'transferencia-caja' (CAJA-<koreId>, Kore) y el reemplazo
+  // 'ficha-efectivo-transferencia' (FICHA-<fichaEfectivoId>-<bancoIndex>, matcheo
+  // automático contra Fichas de efectivo guardadas, ver
+  // ficha-efectivo-transferencia-confirm.service.js) — mismo motivo en ambos casos:
+  // el depósito ya lo explica otra cosa que NO es una CxC real, así que no tiene
+  // sentido mostrar la sección de CxC/CFDI para ese movimiento.
+  private static readonly ORIGENES_MODO_SOLO_FICHA = new Set(['transferencia-caja', 'ficha-efectivo-transferencia']);
+
+  // Un erpId de este tipo (erpLink sintético, ver ORIGENES_MODO_SOLO_FICHA arriba) no es
+  // una CxC real de Kore — separado de erpIdsReales() para no mostrarlo bajo el label
+  // "CxC:" (mismo criterio que banks.component.ts#esTransferenciaCaja, aplicado acá por
+  // eid individual porque el modal itera erpIds uno por uno en vez de recibir el
+  // BankMovement completo cada vez). El nombre quedó igual que antes de agregar el 2do
+  // origen (renombrarlo tocaría muchos lugares) — sigue significando "modo solo ficha".
   esErpIdTransferenciaCaja(eid: string): boolean {
-    return (this.movement?.erpLinks ?? []).some((l: ErpLink) => l.erpId === eid && l.origen === 'transferencia-caja');
+    return (this.movement?.erpLinks ?? []).some((l: ErpLink) =>
+      l.erpId === eid && !!l.origen && ErpModalComponent.ORIGENES_MODO_SOLO_FICHA.has(l.origen));
   }
 
   // Fix 3 (2026-09-25): mismo patrón que esErpIdTransferenciaCaja de arriba, para un erpLink
@@ -1218,6 +1419,21 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
     return (this.movement?.erpIds ?? []).filter(eid => this.esErpIdTransferenciaCaja(eid));
   }
 
+  // AJUSTE 2026-12-17 (pedido explícito del usuario): distingue, DENTRO de modoSoloFicha, cuál
+  // de los 2 orígenes lo disparó. 'transferencia-caja' (Kore) nunca tiene un documento digital
+  // de respaldo — el folio es FÍSICO, nadie lo conoce hasta que un humano lo escribe, así que
+  // sigue pidiéndose a mano ("Paso 1"). 'ficha-efectivo-transferencia' en cambio YA sabe qué
+  // Ficha de efectivo explica el depósito desde el momento del match — el backend autocompleta
+  // movement.ficha al confirmar (ver ficha-efectivo-transferencia-confirm.service.js), así que
+  // pedírselo de nuevo acá es redundante. false = no hace falta folio manual, solo comprobante.
+  private esErpIdTransferenciaCajaManual(eid: string): boolean {
+    return (this.movement?.erpLinks ?? []).some((l: ErpLink) => l.erpId === eid && l.origen === 'transferencia-caja');
+  }
+
+  get folioManualRequerido(): boolean {
+    return this.erpIdsTransferenciaCaja().some(eid => this.esErpIdTransferenciaCajaManual(eid));
+  }
+
   // "Modo solo ficha" (2026-09-14, pedido explícito del usuario): un movimiento resuelto
   // por Transferencia entre cajas nunca tiene una CxC real de Kore que vincular — auto-
   // detectado por dato (no importa por dónde se abrió el modal: panel de Transferencias,
@@ -1239,6 +1455,9 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   get fichaObligatoriaCompleta(): boolean {
     if (!this.modoSoloFicha) return true;
     if (!this.auth.hasPermission('banks:ficha')) return true;
+    // Ver folioManualRequerido arriba: 'ficha-efectivo-transferencia' ya trae el folio
+    // autocompletado por el backend, así que acá solo se exige el comprobante.
+    if (!this.folioManualRequerido) return !!this.movement?.fichaDriveWebViewLink;
     return !!this.movement?.ficha && !!this.movement?.fichaDriveWebViewLink;
   }
 

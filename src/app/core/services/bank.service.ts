@@ -6,7 +6,9 @@ import { ApiService } from './api.service';
 
 export * from '../models/bank.model';
 export * from '../models/caja-transferencia.model';
+export * from '../models/ficha-efectivo-transferencia.model';
 import { CajaTransferenciaBandeja, CajaTransferencia } from '../models/caja-transferencia.model';
+import { FichaEfectivoTransferenciaBandeja } from '../models/ficha-efectivo-transferencia.model';
 import {
   NetpayConsultaResultado, NetpayBandejaResultado, NetpayEvaluarPayload, NetpayEvaluarResultado,
   NetpayResolverPayload, NetpayResolverResultado, NetpayRechazarPayload, NetpayRechazarResultado,
@@ -33,6 +35,7 @@ import {
   RefacturacionesCycResult, MostradorCycResult, PagosCycResult, ErpCxC, DuplicatesResult,
   KoreCuentaPPD, ErpSyncJobResult, ErpSyncJobSummary, ErpFolioFiscalUltimaCorridaResumen, CfdiBusquedaResult,
   ErpReversion, FormasPagoCxcResult, ErpCxcAbonoPreview,
+  FichaEfectivoCandidata, FichaEfectivoLink, FichaEfectivoEstado,
   BankIndicadoresIdentificacion,
   BankUsuariosConIdentificaciones,
   BankLedgerDiario,
@@ -307,6 +310,39 @@ export class BankService {
     return this.api.put(`/banks/movements/${id}/erp-ids`, { erpLinks });
   }
 
+  // arquitectura-erp-modal-fichas-efectivo (2026-12-17): candidatas VIGENTES (reportes-por-
+  // facturar, feature de Daniel) para vincular desde erp-modal — mismo permiso banks:erp:read
+  // que listErpCuentas. rfc sale de EntidadActivaService (BankMovement no tiene rfc propio).
+  // Simplificación explícita del usuario (2026-12-17, tras probar el buscador): "no nos
+  // compliquemos para buscar las fichas... no dependamos de filtrar Sucursal, Folio y año" —
+  // el frontend ya NO manda esos filtros (el backend los sigue aceptando como opcionales,
+  // por si algo más los reusa a futuro).
+  buscarFichasEfectivoCandidatas(params: { rfc: string; limite?: number }): Observable<FichaEfectivoCandidata[]> {
+    const query: Record<string, unknown> = { rfc: params.rfc };
+    if (params.limite != null) query['limite'] = params.limite;
+    return this.api.get('/erp/fichas-efectivo-candidatas', query);
+  }
+
+  // Mismo patrón "replace" que setErpIds — el snapshot (folio/sucursal/importe) lo resuelve
+  // SIEMPRE el backend contra FichaEfectivo, nunca se manda desde acá.
+  setFichaEfectivoIds(id: string, fichaEfectivoIds: string[]): Observable<{
+    _id: string; fichaEfectivoIds: string[]; fichaEfectivoLinks: FichaEfectivoLink[];
+    historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null;
+    uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[];
+    fichaEfectivoEstado: FichaEfectivoEstado | null;
+  }> {
+    return this.api.put(`/banks/movements/${id}/ficha-efectivo-ids`, { fichaEfectivoIds });
+  }
+
+  removeFichaEfectivoId(id: string, fichaEfectivoId: string): Observable<{
+    _id: string; fichaEfectivoIds: string[]; fichaEfectivoLinks: FichaEfectivoLink[];
+    historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null;
+    uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[]; vinculoRemovido?: boolean;
+    fichaEfectivoEstado: FichaEfectivoEstado | null;
+  }> {
+    return this.api.patch(`/banks/movements/${id}/ficha-efectivo-ids`, { action: 'remove', fichaEfectivoId });
+  }
+
   getBankConfig(banco: string): Observable<BankConfig> {
     return this.api.get(`/banks/config/${banco}`);
   }
@@ -537,6 +573,32 @@ export class BankService {
       fechaDesde: `${fechaDesde}T00:00:00Z`,
       fechaHasta: `${fechaHasta}T23:59:59Z`,
     });
+  }
+
+  // Fichas de efectivo ↔ Depósito en efectivo (2026-12-17): reemplaza "Transferencias
+  // entre cajas" como fuente del panel — matchea contra los bancos de cada Ficha de
+  // efectivo GUARDADA en vez de contra transferencias internas de Kore. El GET de la
+  // bandeja ya sincroniza solo (sin latencia de red externa, todo Mongo local), no hace
+  // falta pedir un rango de fechas como con Kore.
+  getFichasEfectivoTransferenciasBandeja(): Observable<FichaEfectivoTransferenciaBandeja> {
+    return this.api.get<FichaEfectivoTransferenciaBandeja>('/erp/fichas-efectivo-transferencias/bandeja');
+  }
+
+  // AJUSTE 2026-12-17 (pedido explícito del usuario, caso real: una ficha depositada en 2
+  // exhibiciones porque no entraba en una sola boleta) — acepta 1 a MAX_COMBINACION
+  // movementIds (ver ficha-efectivo-transferencia-match.service.js), ya no 1 solo.
+  confirmarFichaEfectivoTransferenciaMatch(
+    matchId: string, movementIds: string[],
+  ): Observable<{ movimientos: BankMovement[] }> {
+    return this.api.post(`/erp/fichas-efectivo-transferencias/${matchId}/confirmar`, { movementIds });
+  }
+
+  descartarFichaEfectivoTransferenciaManual(matchId: string): Observable<{ ok: boolean }> {
+    return this.api.post(`/erp/fichas-efectivo-transferencias/${matchId}/descartar-manual`, {});
+  }
+
+  sincronizarFichasEfectivoTransferenciasManual(): Observable<{ nuevos: number }> {
+    return this.api.post('/erp/fichas-efectivo-transferencias/sincronizar-manual', {});
   }
 
   // Netpay (Fase 1) — consulta en vivo, sin persistencia. responseCode/almacenes/

@@ -43,6 +43,7 @@ import { ConciliacionRealPanelComponent }   from './components/conciliacion-real
 import { ConciliacionManualComponent }      from './components/conciliacion-manual/conciliacion-manual.component';
 import { ConciliacionManualTablaComponent } from './components/conciliacion-manual/conciliacion-manual-tabla.component';
 import { ConciliacionManualCruceDetalleComponent } from './components/conciliacion-manual/conciliacion-manual-cruce-detalle.component';
+import { ConciliacionManualDiferenciaModalComponent } from './components/conciliacion-manual/conciliacion-manual-diferencia-modal.component';
 
 @NgModule({
   declarations: [
@@ -73,6 +74,7 @@ import { ConciliacionManualCruceDetalleComponent } from './components/conciliaci
     ConciliacionManualComponent,
     ConciliacionManualTablaComponent,
     ConciliacionManualCruceDetalleComponent,
+    ConciliacionManualDiferenciaModalComponent,
   ],
   imports: [
     CommonModule,

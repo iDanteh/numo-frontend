@@ -6,7 +6,15 @@ import { of, throwError, Subject } from 'rxjs';
 import { ConciliacionRealPanelComponent } from './conciliacion-real-panel.component';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
 import { AuthService } from '../../../../core/services/auth.service';
-import { ConciliacionRealRun, ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
+import {
+  ConciliacionRealRun, ConciliacionRealRunListItem, ConciliacionRealCorrerResponse,
+} from '../../../../core/models/conciliacion-real.model';
+
+function fakeCorrerResponse(
+  overrides: Partial<ConciliacionRealCorrerResponse> = {},
+): ConciliacionRealCorrerResponse {
+  return { ...fakeRun(overrides), archivoDuplicado: null, ...overrides };
+}
 
 function fakeRun(overrides: Partial<ConciliacionRealRun> = {}): ConciliacionRealRun {
   return {
@@ -181,7 +189,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
     });
 
     it('con éxito: guarda el resultado, limpia el pdf y recarga el historial', () => {
-      const run = fakeRun();
+      const run = fakeCorrerResponse();
       const pdfEnviado = component.pdfFile!;
       serviceSpy.correr.and.returnValue(of(run));
       serviceSpy.listarCorridas.calls.reset();
@@ -193,8 +201,21 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
       expect(component.subiendo).toBe(false);
       expect(component.pdfFile).toBeNull();
       expect(component.corridaResultado).toEqual(run);
+      expect(component.archivoDuplicadoAviso).toBeNull();
       expect(component.activeTab).toBe('conciliado');
       expect(serviceSpy.listarCorridas).toHaveBeenCalled();
+    });
+
+    it('con éxito y archivo duplicado: guarda el aviso sin bloquear la corrida', () => {
+      const duplicado = { runId: 'run-viejo', banco: 'BBVA', year: 2026, month: 9, fecha: '2026-11-01T00:00:00Z' };
+      serviceSpy.correr.and.returnValue(of(fakeCorrerResponse({ archivoDuplicado: duplicado })));
+      serviceSpy.listarCorridas.calls.reset();
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+
+      component.correr();
+
+      expect(component.archivoDuplicadoAviso).toEqual(duplicado);
+      expect(component.corridaResultado).not.toBeNull();
     });
 
     it('con error de negocio: muestra el mensaje y apaga subiendo', () => {
@@ -360,7 +381,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
     });
 
     it('si el backend nunca responde, el timeout corta la espera, muestra error claro y permite reintentar', fakeAsync(() => {
-      const nuncaResponde$ = new Subject<ConciliacionRealRun>();
+      const nuncaResponde$ = new Subject<ConciliacionRealCorrerResponse>();
       serviceSpy.correr.and.returnValue(nuncaResponde$.asObservable());
 
       component.correr();
@@ -385,7 +406,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
   // ── Fix 2 (CRITICAL): cancelación de requests en vuelo (cierre/destroy) ─────────────────
   describe('Fix 2 (CRITICAL) — cancela correr()/verCorrida()/revertir() en vuelo al cerrar o destruirse', () => {
     it('cerrar(): una respuesta tardía de correr() ya no pisa el estado tras el cierre explícito', () => {
-      const run$ = new Subject<ConciliacionRealRun>();
+      const run$ = new Subject<ConciliacionRealCorrerResponse>();
       serviceSpy.correr.and.returnValue(run$.asObservable());
       component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
       component.banco = 'BBVA'; component.year = 2026; component.month = 11;
@@ -393,14 +414,14 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
       component.correr();
       component.cerrar(); // el usuario cierra el panel ANTES de que responda el backend
 
-      run$.next(fakeRun());
+      run$.next(fakeCorrerResponse());
       run$.complete();
 
       expect(component.corridaResultado).toBeNull();
     });
 
     it('visible pasa a false por el backdrop (sin pasar por cerrar()) también cancela la respuesta en vuelo', () => {
-      const run$ = new Subject<ConciliacionRealRun>();
+      const run$ = new Subject<ConciliacionRealCorrerResponse>();
       serviceSpy.correr.and.returnValue(run$.asObservable());
       component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
 
@@ -413,7 +434,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
         visible: { currentValue: false, previousValue: true, firstChange: false, isFirstChange: () => false },
       });
 
-      run$.next(fakeRun());
+      run$.next(fakeCorrerResponse());
 
       expect(component.corridaResultado).toBeNull();
     });
@@ -497,7 +518,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
   // ── Fix 4 (CRITICAL): condición de carrera filtro vs. request en vuelo ──────────────────
   describe('Fix 4 (CRITICAL) — descarta respuestas que ya no pertenecen al filtro actual', () => {
     it('correr(): si el banco cambia mientras el request está en vuelo, la respuesta tardía se descarta', () => {
-      const run$ = new Subject<ConciliacionRealRun>();
+      const run$ = new Subject<ConciliacionRealCorrerResponse>();
       serviceSpy.correr.and.returnValue(run$.asObservable());
       component.pdfFile = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
       component.banco = 'BBVA'; component.year = 2026; component.month = 11;
@@ -505,7 +526,7 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
       component.correr();
       component.banco = 'Banamex'; // el usuario cambia el filtro antes de que responda
 
-      run$.next(fakeRun({ banco: 'BBVA' }));
+      run$.next(fakeCorrerResponse({ banco: 'BBVA' }));
 
       expect(component.corridaResultado).toBeNull();
       expect(component.subiendo).toBe(false); // igual se apaga el loading, solo se descarta el resultado

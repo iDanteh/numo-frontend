@@ -89,3 +89,20 @@ export interface ConciliacionRealRun {
 /** GET /corridas (historial banco+year+month) — mismo doc sin `lineas`/`sobraIds`
  *  (`.select('-lineas -sobraIds')` en listarCorridas(), backend). */
 export type ConciliacionRealRunListItem = Omit<ConciliacionRealRun, 'lineas' | 'sobraIds'>;
+
+/** Aviso de "este mismo archivo ya se subió antes" (mismo sha256, sin importar
+ *  banco/mes) — solo advertencia, nunca bloquea (estado-cuenta-auditoria.service.js
+ *  backend). `null` cuando el archivo es nuevo. Solo viaja en la respuesta de
+ *  POST /correr, nunca se persiste en el documento de la corrida. */
+export interface ConciliacionRealArchivoDuplicado {
+  runId: string;
+  banco: string;
+  year: number;
+  month: number;
+  fecha: string;
+}
+
+/** Respuesta de POST /correr: la corrida recién creada + el aviso de duplicado. */
+export type ConciliacionRealCorrerResponse = ConciliacionRealRun & {
+  archivoDuplicado: ConciliacionRealArchivoDuplicado | null;
+};

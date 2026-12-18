@@ -257,7 +257,6 @@ export class ReportesPorFacturarService {
     return this.api.post<FichaGuardada>(`${this.path}/fichas/guardar`, body);
   }
 
-  /** Ventas quitadas de fichas de la sucursal, pendientes de agregar (botón "Ventas", 2026-12-17). */
   /** Ventas quitadas pendientes; solo las del periodo de Alertas de efectivo (diasAgregar, 0 = todas). */
   ventasQuitadas(rfc: string, centroCostoId: number): Observable<{ diasAgregar: number; desde: string | null; ventas: VentaQuitadaFicha[] }> {
     return this.api.get<{ diasAgregar: number; desde: string | null; ventas: VentaQuitadaFicha[] }>(`${this.path}/fichas/ventas-quitadas`, { rfc, centroCostoId });

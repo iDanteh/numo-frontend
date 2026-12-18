@@ -51,7 +51,9 @@
           <span class="erp-concepto-inline">{{ movement.concepto | slice:0:60 }}{{ (movement.concepto?.length ?? 0) > 60 ? '…' : '' }}</span>
         </div>
       </div>
-      <button class="modal-close" (click)="closeErpModal()">✕</button>
+      <div class="erp-head-actions">
+        <button class="modal-close" (click)="closeErpModal()">✕</button>
+      </div>
     </div>
 
     <!-- Fix UX (sticky footer, 2026-12-10, pedido explícito del usuario): con muchas CxC
@@ -338,7 +340,10 @@
             <span *ngIf="!movement?.fichaDriveWebViewLink" class="erp-ficha-requisito-dot"></span>
             Comprobante
           </span>
-          <span class="erp-ficha-requisito" [class.erp-ficha-requisito--ok]="!!movement?.ficha">
+          <!-- AJUSTE 2026-12-17: 'ficha-efectivo-transferencia' ya autocompleta movement.ficha
+               al confirmar (ver folioManualRequerido en el .ts) — este requisito solo aplica
+               a 'transferencia-caja' (Kore), que no tiene ningún folio digital de respaldo. -->
+          <span class="erp-ficha-requisito" *ngIf="folioManualRequerido" [class.erp-ficha-requisito--ok]="!!movement?.ficha">
             <svg *ngIf="movement?.ficha" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3">
               <path d="M4 10l5 5 7-8"/>
             </svg>
@@ -362,10 +367,11 @@
 
       <!-- Mitad izquierda (o "Paso 2" en modo solo ficha): documento de respaldo del depósito.
            Oculto hasta completar el paso 1 (ficha guardada) — salvo que ya hubiera un
-           documento de una sesión anterior, ese caso se muestra siempre. -->
+           documento de una sesión anterior, ese caso se muestra siempre. AJUSTE 2026-12-17:
+           sin folioManualRequerido no hay "paso 1" que esperar, se muestra de entrada. -->
       <div class="erp-ficha-doc-zone"
-           *ngIf="!modoSoloFicha || !!movement?.ficha || !!movement?.fichaDriveWebViewLink">
-        <span class="erp-ficha-paso-label" *ngIf="modoSoloFicha">Paso 2 · Comprobante</span>
+           *ngIf="!modoSoloFicha || !folioManualRequerido || !!movement?.ficha || !!movement?.fichaDriveWebViewLink">
+        <span class="erp-ficha-paso-label" *ngIf="modoSoloFicha && folioManualRequerido">Paso 2 · Comprobante</span>
         <div *ngIf="movement?.fichaDriveWebViewLink" class="erp-ficha-doc-preview">
           <div class="erp-ficha-doc-icon" [class.erp-ficha-doc-icon--pdf]="movement?.fichaDriveMimeType === 'application/pdf'">
             <svg *ngIf="movement?.fichaDriveMimeType !== 'application/pdf'" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -426,8 +432,12 @@
       </div>
 
       <!-- Mitad derecha (o "Paso 1" en modo solo ficha): folio (ficha). El prefijo "Paso 1 · "
-           vive en el mismo label existente (no uno nuevo aparte) para no duplicar texto. -->
-      <div class="erp-ficha-folio-zone">
+           vive en el mismo label existente (no uno nuevo aparte) para no duplicar texto.
+           AJUSTE 2026-12-17 (pedido explícito del usuario): oculta esta mitad entera cuando
+           modoSoloFicha es por 'ficha-efectivo-transferencia' — el backend ya autocompletó
+           movement.ficha con el folio real al confirmar, no hace falta mostrar ni pedir nada
+           acá (ver folioManualRequerido en el .ts). Fuera de modoSoloFicha, sin cambios. -->
+      <div class="erp-ficha-folio-zone" *ngIf="!modoSoloFicha || folioManualRequerido">
         <ng-container *ngIf="movement?.ficha">
           <!-- 2026-09-15 (pedido explícito del usuario, 3er ajuste): el label suelto
                "Nº ficha" se quita del flujo normal — el chip ya dice "Ficha {{n}}" con su
@@ -487,6 +497,24 @@
         </ng-container>
       </div>
 
+      <!-- Toggle "Ficha de efectivo" — arquitectura-erp-modal-fichas-efectivo (2026-12-17),
+           reubicado el mismo día (pedido explícito del usuario, tras probar el primer
+           acomodo en el pie del modal): vive al costado del input de ficha (folio), mismo
+           criterio de columna propia con borde izquierdo separador que .erp-cfdi-side. El
+           panel colapsable sigue siendo .erp-ficha-efectivo-panel, dentro de la tarjeta
+           "Fichas de efectivo" más abajo — acá solo vive el botón que lo abre/cierra.
+           Permiso propio banks:ficha-efectivo:buscar (2026-12-17, pedido explícito del
+           usuario): antes caía bajo banks:erp:read, que también da acceso a todo lo demás
+           del modal ajeno a este feature — ver GET /fichas-efectivo-candidatas en
+           erp.routes.js, mismo permiso exigido del lado del backend. -->
+      <div class="erp-ficha-efectivo-side" *ngIf="!modoSoloFicha && auth.hasPermission('banks:ficha-efectivo:buscar')">
+        <button type="button" class="btn-ghost erp-ficha-efectivo-toggle-btn"
+                (click)="toggleFichaEfectivoPanel()"
+                [attr.aria-expanded]="fichaEfectivoPanelOpen">
+          Ficha de efectivo {{ fichaEfectivoPanelOpen ? '−' : '+' }}
+        </button>
+      </div>
+
       <!-- Búsqueda de CFDI por serie-folio (colección cfdis, solo source='ERP') — 2026-08-07,
            permiso propio banks:cfdi:read. Movida acá 2026-09-15 (pedido explícito del
            usuario, 3er ajuste): antes vivía en .erp-linked-bar, "al mismo nivel del botón
@@ -517,6 +545,80 @@
         </div>
       </div>
 
+      </div>
+    </div>
+
+    <!-- Fichas de efectivo (reportes-por-facturar, feature de Daniel) — arquitectura-erp-
+         modal-fichas-efectivo (2026-12-17): concepto DISTINTO a la ficha física de arriba
+         (.erp-ficha-card, folio de comprobante tipeado a mano). Acá se listan y vinculan
+         Fichas de efectivo YA GENERADAS y VIGENTES en Numo (Reportes › Fichas de efectivo) —
+         coexisten con las CxC de Kore y SUMAN al mismo saldoErp/diferencia/identificado,
+         calculado siempre por el backend (nunca se duplica ese cálculo acá). Oculta en modo
+         solo ficha, mismo criterio que el resto de la sección de CxC. "Ver ventas que
+         conforman la ficha" queda diferido a una fase posterior con mejoras de UI.
+         Pedido explícito del usuario (2026-12-17, tras probar en ng serve): el buscador de
+         candidatas (lista + "Actualizar" + filtro por importe) se mueve detrás de un toggle
+         "+ Ficha de efectivo" que vive en el pie del modal, junto a Guardar (ver modal-foot
+         más abajo) — empieza COLAPSADO. Los chips de fichas YA VINCULADAS se quedan acá, sin
+         moverse, igual que antes. -->
+    <div class="erp-ficha-card" *ngIf="auth.hasPermission('banks:erp:read') && !modoSoloFicha">
+      <span class="erp-linked-label">Fichas de efectivo:</span>
+
+      <div class="erp-chips-scroll">
+        <span *ngFor="let fid of fichaEfectivoIdsActuales"
+              class="erp-chip-linked"
+              [title]="fid">
+          {{ fichaEfectivoLinkLabel(fid) }}
+          <span *ngIf="fichaEfectivoLinkImporte(fid) != null"> · {{ fichaEfectivoLinkImporte(fid) | number:'1.2-2' }}</span>
+          <button class="erp-chip-rm" *ngIf="auth.hasPermission('banks:erp:unlink')" (click)="unlinkFichaEfectivo(fid, $event)" title="Desvincular">✕</button>
+        </span>
+        <span class="erp-linked-empty" *ngIf="fichaEfectivoIdsActuales.length === 0">Sin fichas de efectivo vinculadas</span>
+      </div>
+
+      <!-- Panel colapsable (toggle "+ Ficha de efectivo" en modal-foot, ver más abajo): sin
+           filtros de sucursal/folio/año (ver simplificación arriba) — solo "Actualizar" y un
+           filtro chico por importe, 100% client-side sobre fichaEfectivoCandidatas ya traído
+           (sin round-trip nuevo al backend, pedido explícito del usuario). -->
+      <div class="erp-ficha-efectivo-panel" *ngIf="fichaEfectivoPanelOpen">
+        <div class="erp-ficha-card-row">
+          <input class="erp-ficha-inline-input" type="number" placeholder="Filtrar por importe"
+                 [(ngModel)]="fichaEfectivoFiltroImporte">
+          <button type="button" class="erp-ficha-inline-btn" [disabled]="fichaEfectivoLoading" (click)="buscarFichasEfectivo()">
+            {{ fichaEfectivoLoading ? 'Actualizando…' : 'Actualizar' }}
+          </button>
+        </div>
+
+        <span class="erp-ficha-inline-error" *ngIf="fichaEfectivoError">{{ fichaEfectivoError }}</span>
+
+        <div *ngIf="fichaEfectivoLoading" class="erp-loading">
+          <div class="spinner"></div>
+          <span>Consultando fichas de efectivo vigentes…</span>
+        </div>
+
+        <ng-container *ngIf="fichaEfectivoHasSearched && !fichaEfectivoLoading && !fichaEfectivoError">
+          <div *ngIf="fichaEfectivoCandidatasFiltradas.length === 0" class="erp-no-results">
+            {{ fichaEfectivoCandidatas.length === 0 ? 'Sin fichas de efectivo vigentes.' : 'Ninguna ficha vigente coincide con ese importe.' }}
+          </div>
+          <div *ngFor="let f of fichaEfectivoCandidatasFiltradas"
+               class="erp-cxc-row"
+               [class.erp-cxc-linked]="isFichaEfectivoLinked(f.id)"
+               (click)="toggleFichaEfectivo(f)">
+            <div class="erp-check" [class.erp-check-on]="isFichaEfectivoLinked(f.id)">
+              <svg *ngIf="isFichaEfectivoLinked(f.id)" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3">
+                <path d="M4 10l5 5 7-8"/>
+              </svg>
+            </div>
+            <div class="erp-cxc-info">
+              <div class="erp-cxc-top">
+                <span class="erp-cxc-folio">Ficha {{ f.folio }}/{{ f.anio }}</span>
+              </div>
+              <div class="erp-cxc-cliente" *ngIf="f.sucursal">{{ f.sucursal }}</div>
+            </div>
+            <div class="erp-cxc-right">
+              <div class="erp-cxc-saldo">{{ f.importe | number:'1.2-2' }}</div>
+            </div>
+          </div>
+        </ng-container>
       </div>
     </div>
 
@@ -727,6 +829,21 @@
            cajas no tiene ninguna CxC real que guardar ni cobrar. -->
       <button class="btn-ghost" *ngIf="!modoSoloFicha && (canGuardar || canAplicarCobro)" (click)="closeErpModal()" [disabled]="erpSaving">Cancelar</button>
 
+      <!-- Guardar (confirmErp): vuelve al pie, al mismo nivel que Cancelar/Aplicar Cobro
+           (2026-12-17, pedido explícito del usuario — deshace la reubicación al header del
+           mismo día). Misma condición de visibilidad/disabled que siempre tuvo. -->
+      <button class="btn-save"
+              *ngIf="!modoSoloFicha && canGuardar"
+              (click)="confirmErp()"
+              [disabled]="erpSaving"
+              title="Guardar vinculación de CxC sin aplicar cobro">
+        <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M17 3H5a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V7l-4-4z"/>
+          <path d="M13 3v5H7V3"/><path d="M7 13h6"/>
+        </svg>
+        {{ erpSaving ? 'Guardando…' : 'Guardar' }}
+      </button>
+
       <!-- Pie propio del modo solo ficha (2026-09-14, pedido explícito del usuario tras
            probarlo: sin esto, la X/backdrop bloqueados dejaban al usuario sin ninguna
            salida visible). "Cancelar" SIEMPRE disponible — sale sin completar, descarta
@@ -739,22 +856,6 @@
       <button class="btn-save" *ngIf="modoSoloFicha" [disabled]="!fichaObligatoriaCompleta" (click)="closeErpModal()"
               [title]="fichaObligatoriaCompleta ? 'Listo, cerrar' : 'Completá el comprobante y el número de ficha para continuar'">
         Listo
-      </button>
-
-      <!-- Vinculación directa: contabilidad (solo cuando no hay nada cobrable — canGuardar y
-           canAplicarCobro son mutuamente excluyentes para ese rol) o admin (SIEMPRE que haya
-           algo vinculado, incluso con cobro disponible — puede necesitar guardar sin aplicar
-           el cobro; ver excepción de admin en los getters del .ts) -->
-      <button class="btn-save"
-              *ngIf="!modoSoloFicha && canGuardar"
-              (click)="confirmErp()"
-              [disabled]="erpSaving"
-              title="Guardar vinculación de CxC sin aplicar cobro">
-        <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M17 3H5a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V7l-4-4z"/>
-          <path d="M13 3v5H7V3"/><path d="M7 13h6"/>
-        </svg>
-        {{ erpSaving ? 'Guardando…' : 'Guardar' }}
       </button>
 
       <!-- Cobro: solo cobranza / admin, y solo cuando hay al menos una CxC cobrable -->

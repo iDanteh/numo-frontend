@@ -29,9 +29,12 @@ function fakeItem(overrides: Partial<ConciliacionRealRunListItem> = {}): Concili
 const FAKE_CRUCE: CruceConPolizasResponse = {
   runId: 'run-1', banco: 'BBVA', year: 2026, month: 10,
   lineas: [{
-    idx: 0, resultado: 'registrado', fecha: '2026-10-02', concepto: 'PAGO E0', deposito: 1234.56,
+    idx: 0, resultado: 'registrado', fecha: '2026-10-02', concepto: 'PAGO E0', deposito: 1234.56, retiro: null, diferencia: null,
     movimientos: [{
       movementId: 'mov-1',
+      folioNumo: 'NM-000123',
+      ficha: null,
+      saldoErp: null,
       cxcs: [{ serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
     }],
   }],

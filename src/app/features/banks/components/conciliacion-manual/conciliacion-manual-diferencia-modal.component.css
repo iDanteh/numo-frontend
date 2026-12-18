@@ -1,0 +1,19 @@
+.cmdm-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 1rem;
+}
+.cmdm-modal {
+  background: #fff; border-radius: 12px; padding: 1.1rem 1.25rem; width: 100%; max-width: 420px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.2);
+}
+.cmdm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin-bottom: .85rem; }
+.cmdm-title { font-size: .92rem; font-weight: 700; color: #0F172A; }
+.cmdm-cerrar {
+  border: none; background: none; color: #94A3B8; font-size: 14px; cursor: pointer; line-height: 1; padding: .1rem;
+}
+.cmdm-cerrar:hover { color: #334155; }
+
+.cmdm-datos { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; }
+.cmdm-datos dt { font-size: 10.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.cmdm-datos dd { font-size: 13px; color: #334155; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.cmdm-diferencia { font-weight: 700; color: #B91C1C; }
