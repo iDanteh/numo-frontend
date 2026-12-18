@@ -79,12 +79,27 @@
 }
 .cmt-busqueda-clear:hover { color: var(--cm-ink-muted, #374151); }
 
-.cmt-tabla-scroll { overflow-x: auto; }
+/* Bug real (2026-12-18, tercera vuelta): overflow-x:auto por sí solo, aunque nunca
+   necesite scroll vertical propio, obliga por spec CSS a que overflow-y también
+   resuelva a "auto" (no se puede dejar "visible" en un eje si el otro no lo es) --
+   eso convierte a esta caja en el "scrolling ancestor" real para el thead sticky de
+   abajo, DESCONECTÁNDOLO del scroll de la página por completo. El thead nunca
+   trackeaba el scroll: se pegaba a un offset fijo relativo a ESTA caja, que al no
+   tener altura acotada nunca se mueve -- por eso aparecía "flotando" a mitad o al
+   final de la lista sin importar qué tan preciso fuera el cálculo de --cm-top-sticky-h/
+   --cmt-toolbar-h (ambos cálculos eran correctos, pero resolvían el problema
+   equivocado). Fix real: aceptar que esta caja ES el scroll real (mismo patrón ya
+   usado y probado en .cmt-panel-lateral) -- altura acotada + overflow-y explícito,
+   thead sticky a top:0 relativo a SÍ MISMA, no a la página. */
+.cmt-tabla-scroll {
+  overflow-x: auto; overflow-y: auto;
+  max-height: calc(100vh - var(--cm-top-sticky-h, 0px) - var(--cmt-toolbar-h, 5.5rem) - 2rem);
+}
 .cmt-tabla { width: 100%; border-collapse: collapse; font-size: 12px; }
 .cmt-tabla thead th {
   text-align: left; font-size: 10px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase;
   letter-spacing: .04em; padding: .4rem .5rem; border-bottom: 1px solid var(--cm-line, #E2E8F0);
-  position: sticky; top: calc(var(--cm-top-sticky-h, 0px) + var(--cmt-toolbar-h, 5.5rem));
+  position: sticky; top: 0;
   background: var(--cm-surface, #fff); z-index: 1;
   white-space: nowrap;
 }
