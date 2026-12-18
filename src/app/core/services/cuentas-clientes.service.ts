@@ -119,7 +119,7 @@ export interface DepositoSugerido {
 export interface VentaSugerida {
   /** saldo = saldo exacto · total = total exacto · suma = varias facturas · descuento = saldo con pronto pago ·
    *  plataforma = Shopify / Stripe: venta(s) en línea menos la comisión · null = ninguna cuadra */
-  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'plataforma' | null;
+  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'descuento_vencido' | 'plataforma' | null;
   rfc:          string | null;
   nombre:       string | null;
   cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null; conDescuento?: ConDescuento | null }[];
@@ -137,7 +137,9 @@ export interface VentaSugerida {
 }
 
 /** Pronto pago vigente en Kore: lo que paga el cliente con el descuento (SaldoActualCalculado). */
-export interface ConDescuento { saldo: number; monto: number; porcentaje: number | null; politica: string | null; }
+export interface ConDescuento { saldo: number; monto: number; porcentaje: number | null; politica: string | null;
+  /** Venta sugerida 'descuento_vencido': la factura ya no tenía pronto pago y el cliente lo tomó igual (2026-12-18). */
+  vencido?: boolean; }
 
 /** Cómo se liquidó en Kore una cuenta ya ligada: pagos (ABO), bonificación de pronto pago (BON) y otros abonos. */
 export interface LiquidacionKore { total: number; pagos: number; bonificaciones: number; otros: number; saldo: number; }
