@@ -443,7 +443,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return this.depositos.filter(d => this.tieneVenta(d)).length;
   }
 
-  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', plataforma: 'venta en línea menos comisión' };
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', descuento_vencido: 'saldo con pronto pago a todas (incluye facturas que ya no lo tenían)', plataforma: 'venta en línea menos comisión' };
 
   /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
   aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {
