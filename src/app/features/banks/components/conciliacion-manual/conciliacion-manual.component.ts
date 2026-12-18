@@ -1,4 +1,6 @@
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import {
+  AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild,
+} from '@angular/core';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
@@ -37,7 +39,7 @@ interface MetricasCruceUi {
   templateUrl: './conciliacion-manual.component.html',
   styleUrls: ['./conciliacion-manual.component.css'],
 })
-export class ConciliacionManualComponent implements OnInit, OnDestroy {
+export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly bancos: string[] = ['BBVA', 'Banamex'];
 
   readonly MESES = [
@@ -72,16 +74,42 @@ export class ConciliacionManualComponent implements OnInit, OnDestroy {
   private _cancelarEnVuelo$ = new Subject<void>();
   private _drawerCloseTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private service: BankConciliacionRealService) {}
+  /** `.cm-top-sticky` (back + barra + badge de corrida + banner "reemplazada", este
+   *  último condicional) es OTRO sticky top:0 encima del toolbar propio de
+   *  app-conciliacion-manual-tabla -- su alto real varía (banner condicional, barra
+   *  con flex-wrap) y NO es lo mismo que el alto del toolbar hijo. El thead de la
+   *  tabla necesita la suma de ambos para pegarse justo debajo sin traslaparse (bug
+   *  real reportado: con el banner "reemplazada" visible, el alto de ESTE bloque
+   *  crecía y el header de la tabla, que solo contaba el alto del toolbar, quedaba
+   *  flotando sobre los renglones). Se publica como variable CSS en el host para que
+   *  el hijo la combine con su propia medición (ver conciliacion-manual-ui.util.ts
+   *  no aplica acá -- es CSS puro, sin lógica que testear). */
+  @ViewChild('topStickyRef') private _topStickyRef?: ElementRef<HTMLElement>;
+  private _topStickyResizeObserver?: ResizeObserver;
+
+  constructor(private service: BankConciliacionRealService, private _host: ElementRef<HTMLElement>) {}
 
   ngOnInit(): void {
     this._cargarHistorial();
+  }
+
+  ngAfterViewInit(): void {
+    if (!this._topStickyRef || typeof ResizeObserver === 'undefined') return;
+    this._topStickyResizeObserver = new ResizeObserver(() => this._actualizarAlturaTopSticky());
+    this._topStickyResizeObserver.observe(this._topStickyRef.nativeElement);
+    this._actualizarAlturaTopSticky();
+  }
+
+  private _actualizarAlturaTopSticky(): void {
+    const alto = this._topStickyRef?.nativeElement.offsetHeight;
+    if (alto) this._host.nativeElement.style.setProperty('--cm-top-sticky-h', `${alto}px`);
   }
 
   ngOnDestroy(): void {
     this._cancelarEnVuelo$.next();
     this._cancelarEnVuelo$.complete();
     if (this._drawerCloseTimeout) clearTimeout(this._drawerCloseTimeout);
+    this._topStickyResizeObserver?.disconnect();
   }
 
   @HostListener('document:keydown.escape')

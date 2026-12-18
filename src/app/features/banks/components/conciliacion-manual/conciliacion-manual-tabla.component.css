@@ -15,7 +15,12 @@
 
 /* ── Toolbar: pestañas Fase A + búsqueda + modo, y fila secundaria de filtros ─── */
 .cmt-toolbar {
-  position: sticky; top: 0; z-index: 2; background: var(--cm-surface, #fff); padding-top: .4rem;
+  /* `top` NO es 0 a secas: .cm-top-sticky (conciliacion-manual.component, el back+barra+
+     banner "reemplazada" condicional) es OTRO sticky por encima de este toolbar, con alto
+     variable -- sin este offset, ambos compiten por la misma franja superior y el toolbar
+     queda tapado/traslapado en cuanto .cm-top-sticky crece (banner visible, barra con
+     flex-wrap). Ver conciliacion-manual.component.ts para cómo se mide y publica. */
+  position: sticky; top: var(--cm-top-sticky-h, 0px); z-index: 2; background: var(--cm-surface, #fff); padding-top: .4rem;
   display: flex; flex-direction: column; gap: .6rem; margin-bottom: .75rem;
 }
 .cmt-toolbar-fila { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
@@ -79,7 +84,8 @@
 .cmt-tabla thead th {
   text-align: left; font-size: 10px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase;
   letter-spacing: .04em; padding: .4rem .5rem; border-bottom: 1px solid var(--cm-line, #E2E8F0);
-  position: sticky; top: var(--cmt-toolbar-h, 5.5rem); background: var(--cm-surface, #fff); z-index: 1;
+  position: sticky; top: calc(var(--cm-top-sticky-h, 0px) + var(--cmt-toolbar-h, 5.5rem));
+  background: var(--cm-surface, #fff); z-index: 1;
   white-space: nowrap;
 }
 .cmt-tabla td { padding: .5rem; border-bottom: 1px solid var(--cm-line-subtle, #F1F5F9); color: var(--cm-slate, #334155); }
@@ -167,7 +173,8 @@
 
 /* ── Panel lateral (modo "Panel lateral") ──────────────────────────────────────── */
 .cmt-panel-lateral {
-  position: sticky; top: var(--cmt-toolbar-h, 5.5rem); border: 1px solid var(--cm-line, #E2E8F0); border-radius: 10px;
+  position: sticky; top: calc(var(--cm-top-sticky-h, 0px) + var(--cmt-toolbar-h, 5.5rem));
+  border: 1px solid var(--cm-line, #E2E8F0); border-radius: 10px;
   background: var(--cm-surface, #fff); max-height: 75vh; overflow-y: auto; display: flex; flex-direction: column;
 }
 .cmt-panel-lateral-head {
