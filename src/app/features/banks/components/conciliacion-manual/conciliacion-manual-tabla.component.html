@@ -3,7 +3,7 @@
 <div *ngIf="lineas.length > 0" class="cmt-root">
   <div class="cmt-col-tabla">
 
-    <div class="cmt-toolbar">
+    <div class="cmt-toolbar" #toolbarRef>
       <!-- Fila 1: pestañas segmentadas de Fase A (con contadores vivos) + buscador amplio + modo de inspección -->
       <div class="cmt-toolbar-fila">
         <div class="cmt-tabs" role="tablist" aria-label="Filtrar por Fase A">
