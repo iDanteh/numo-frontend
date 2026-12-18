@@ -273,5 +273,42 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).not.toContain('SOLO BANCO');
     });
+
+    it('busqueda por importe: substring sobre el valor absoluto de depósito/retiro', () => {
+      const fixture = crear([LINEA_CON_POLIZA, LINEA_CON_RETIRO]);
+      fixture.componentInstance.busqueda = '777.5';
+      fixture.detectChanges();
+
+      expect(filas(fixture).length).toBe(1);
+      expect(fixture.nativeElement.textContent).toContain('RETIRO SUCURSAL');
+      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
+    });
+
+    it('busqueda por importe: ignora el signo (depósito/retiro negativo también matchea)', () => {
+      const fixture = crear([{ ...LINEA_CON_RETIRO, retiro: -777.5 }]);
+      fixture.componentInstance.busqueda = '777.5';
+      fixture.detectChanges();
+
+      expect(filas(fixture).length).toBe(1);
+    });
+
+    it('busqueda por folio NUMO: parcial y case-insensitive sobre cualquier movimiento de la línea', () => {
+      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+      fixture.componentInstance.busqueda = 'nm-000456';
+      fixture.detectChanges();
+
+      expect(filas(fixture).length).toBe(1);
+      expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
+      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
+    });
+
+    it('busqueda y filtroFacturado se combinan con AND: una línea debe pasar ambos filtros', () => {
+      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+      fixture.componentInstance.filtroFacturado = 'no_facturado';
+      fixture.componentInstance.busqueda = 'NM-000123'; // folio de LINEA_CON_POLIZA (facturada)
+      fixture.detectChanges();
+
+      expect(filas(fixture).length).toBe(0);
+    });
   });
 });

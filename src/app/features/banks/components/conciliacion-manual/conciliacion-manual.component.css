@@ -11,6 +11,14 @@
 }
 
 .cm-head { margin-bottom: 1rem; }
+.cm-back-btn {
+  display: inline-flex; align-items: center; gap: .3rem; width: fit-content;
+  padding: .28rem .55rem; margin-bottom: .6rem; border: 1px solid #E2E8F0; border-radius: 7px;
+  font-size: .78rem; font-family: inherit; font-weight: 500;
+  background: #F9FAFB; color: #374151; text-decoration: none; cursor: pointer;
+  white-space: nowrap; transition: border-color .15s, background .15s;
+}
+.cm-back-btn:hover { border-color: #818CF8; background: #EEF2FF; color: #3730A3; }
 .cm-title { font-size: 1.15rem; font-weight: 700; color: #0F172A; margin: 0; }
 .cm-sub   { font-size: .82rem; color: #64748B; margin: .2rem 0 0; max-width: 640px; }
 
