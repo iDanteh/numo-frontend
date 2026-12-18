@@ -9,6 +9,26 @@
       <option value="no_facturado">No facturado</option>
     </select>
   </label>
+
+  <label class="cmt-campo">
+    <span>Fase A</span>
+    <select [(ngModel)]="filtroResultado">
+      <option value="todos">Todos</option>
+      <option *ngFor="let r of resultadoKeys" [value]="r">{{ RESULTADO_LABELS[r] }}</option>
+    </select>
+  </label>
+
+  <div class="cmt-busqueda-wrap">
+    <svg class="cmt-busqueda-ico" viewBox="0 0 20 20" fill="none"
+         stroke="#9ca3af" stroke-width="1.8" width="15" height="15">
+      <circle cx="9" cy="9" r="6"/><path d="M15 15l-3.5-3.5"/>
+    </svg>
+    <input class="cmt-busqueda-inp" placeholder="Buscar por importe o folio NUMO…"
+           [(ngModel)]="busqueda" [ngModelOptions]="{standalone:true}"
+           aria-label="Buscar por importe o folio NUMO">
+    <button *ngIf="busqueda" class="cmt-busqueda-clear" aria-label="Limpiar búsqueda"
+            (click)="busqueda = ''">✕</button>
+  </div>
 </div>
 
 <div *ngIf="lineas.length > 0 && lineasFiltradas.length === 0" class="cmt-empty">
