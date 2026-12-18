@@ -1,19 +1,98 @@
 .cmdm-backdrop {
-  position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 50;
+  position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 950;
   display: flex; align-items: center; justify-content: center; padding: 1rem;
+  animation: cmdm-backdrop-in .18s ease;
 }
-.cmdm-modal {
-  background: #fff; border-radius: 12px; padding: 1.1rem 1.25rem; width: 100%; max-width: 420px;
-  box-shadow: 0 16px 48px rgba(0,0,0,.2);
-}
-.cmdm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin-bottom: .85rem; }
-.cmdm-title { font-size: .92rem; font-weight: 700; color: #0F172A; }
-.cmdm-cerrar {
-  border: none; background: none; color: #94A3B8; font-size: 14px; cursor: pointer; line-height: 1; padding: .1rem;
-}
-.cmdm-cerrar:hover { color: #334155; }
+@keyframes cmdm-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 
-.cmdm-datos { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; }
-.cmdm-datos dt { font-size: 10.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
-.cmdm-datos dd { font-size: 13px; color: #334155; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.cmdm-diferencia { font-weight: 700; color: #B91C1C; }
+.cmdm-modal {
+  background: var(--cm-surface, #fff); border-radius: 12px; padding: 1.2rem 1.3rem; width: 100%; max-width: 560px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.2); font-family: 'DM Sans', inherit;
+  animation: cmdm-modal-in .18s cubic-bezier(.16,1,.3,1);
+}
+@keyframes cmdm-modal-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmdm-backdrop, .cmdm-modal { animation: none; }
+}
+
+.cmdm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin-bottom: .3rem; }
+.cmdm-title { font-family: var(--cm-font-display, inherit); font-size: .92rem; font-weight: 700; color: var(--cm-ink, #0F172A); }
+.cmdm-cerrar {
+  border: none; background: none; color: var(--cm-ink-subtle, #94A3B8); font-size: 14px; cursor: pointer; line-height: 1; padding: .1rem;
+}
+.cmdm-cerrar:hover { color: var(--cm-ink-muted, #334155); }
+
+/* Concepto bancario completo, sin truncar, alineado a la izquierda (checklist
+   punto 6: a diferencia del modal anterior, que lo cortaba a la derecha en 3 líneas). */
+.cmdm-concepto {
+  font-size: 12.5px; color: var(--cm-slate, #334155); text-align: left; margin: .3rem 0 0;
+  overflow-wrap: anywhere;
+}
+.cmdm-fecha {
+  font-size: 10.5px; color: var(--cm-ink-subtle, #94A3B8); text-align: left; margin: .1rem 0 .9rem;
+  font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums;
+}
+
+/* ── Franja de 3 columnas: Monto del banco / Saldo ERP / Diferencia ───────────── */
+.cmdm-comparativa {
+  display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--cm-line, #E2E8F0);
+  border-radius: 10px; overflow: hidden; margin-bottom: 1rem;
+}
+.cmdm-col { display: flex; flex-direction: column; gap: .3rem; padding: .75rem .85rem; border-right: 1px solid var(--cm-line, #E2E8F0); }
+.cmdm-col:last-child { border-right: none; }
+.cmdm-col-label { font-size: 9.5px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase; letter-spacing: .04em; }
+.cmdm-col-valor {
+  font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; font-size: 1rem;
+  font-weight: 700; color: var(--cm-ink, #0F172A);
+}
+.cmdm-col--cuadrado  { background: #F0FDF4; }
+.cmdm-col--diferencia { background: #FFF1F2; }
+.cmdm-col--neutral { background: #F8FAFC; }
+.cmdm-col--cuadrado .cmdm-col-valor    { color: var(--cm-emerald, #065F46); }
+.cmdm-col--diferencia .cmdm-col-valor  { color: var(--cm-rose, #BE123C); }
+
+.cmdm-estado { display: inline-flex; align-items: center; gap: .3rem; font-size: 10.5px; font-weight: 700; }
+.cmdm-estado-dot { width: 6px; height: 6px; border-radius: 50%; }
+.cmdm-col--cuadrado .cmdm-estado { color: var(--cm-emerald, #065F46); }
+.cmdm-col--cuadrado .cmdm-estado-dot { background: var(--cm-emerald-dot, #059669); }
+.cmdm-col--diferencia .cmdm-estado { color: var(--cm-rose, #BE123C); }
+.cmdm-col--diferencia .cmdm-estado-dot { background: var(--cm-rose-dot, #E11D48); }
+.cmdm-estado--neutral { color: var(--cm-ink-subtle, #94A3B8); font-weight: 600; font-style: italic; }
+
+/* ── Documentos CFDI y resumen de póliza ──────────────────────────────────────── */
+.cmdm-seccion { border-top: 1px solid var(--cm-line, #E2E8F0); padding-top: .75rem; margin-bottom: .75rem; }
+.cmdm-seccion-titulo {
+  display: block; font-size: 9.5px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8);
+  text-transform: uppercase; letter-spacing: .05em; margin-bottom: .5rem;
+}
+.cmdm-sin-cxcs { font-size: 11.5px; color: var(--cm-ink-subtle, #94A3B8); font-style: italic; }
+
+.cmdm-cxc { font-size: 11.5px; color: var(--cm-slate, #334155); padding: .4rem 0; border-top: 1px dashed var(--cm-line, #E2E8F0); }
+.cmdm-cxc:first-child { border-top: none; }
+.cmdm-cxc-head { display: flex; align-items: center; gap: .5rem; }
+.cmdm-cxc-serie-folio { font-weight: 600; color: var(--cm-ink, #0F172A); font-family: var(--cm-font-mono, monospace); }
+.cmdm-cxc-facturado { font-size: 9px; font-weight: 700; border-radius: 999px; padding: .1rem .5rem; text-transform: uppercase; }
+.cmdm-cxc-facturado--si { color: var(--cm-emerald, #166534); background: #DCFCE7; }
+.cmdm-cxc-facturado--no { color: var(--cm-amber, #92400E); background: #FEF3C7; }
+.cmdm-cxc-uuid {
+  display: flex; align-items: center; gap: .5rem; margin-top: .2rem; font-family: var(--cm-font-mono, monospace);
+  font-size: 10.5px; color: var(--cm-ink-subtle, #64748B); overflow-wrap: anywhere;
+}
+.cmdm-sin-poliza { color: var(--cm-rose, #B91C1C); font-style: italic; margin-top: .2rem; }
+.cmdm-polizas { margin: .2rem 0 0; padding-left: 1.1rem; font-family: var(--cm-font-mono, monospace); }
+
+.cmdm-copiar-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 5px;
+  padding: .05rem .4rem; font-size: 9.5px; font-weight: 600; font-family: 'DM Sans', inherit;
+  color: var(--cm-ink-muted, #475569); cursor: pointer; flex-shrink: 0;
+}
+.cmdm-copiar-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+
+.cmdm-movimiento-id {
+  display: flex; align-items: center; gap: .5rem; font-size: 10px; color: var(--cm-ink-subtle, #94A3B8);
+  font-family: var(--cm-font-mono, monospace); border-top: 1px solid var(--cm-line, #E2E8F0); padding-top: .6rem;
+}
+
+.cmdm-modal :is(button):focus-visible {
+  outline: 2px solid var(--cm-accent, #1D4ED8); outline-offset: 2px;
+}

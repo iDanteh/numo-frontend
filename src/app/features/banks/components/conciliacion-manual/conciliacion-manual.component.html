@@ -4,75 +4,168 @@
        muchas corridas/movimientos, bajar a revisar obligaba a subir de nuevo para
        tocar el banco/año/mes. Mismo criterio que .tc-filtros-sticky en
        transferencias-caja-panel.component.css. -->
-  <div class="cm-top-sticky">
+  <div class="cm-top-sticky" #topStickyRef>
     <div class="cm-head">
-      <p class="cm-title">Conciliación Manual</p>
-      <p class="cm-sub">
-        Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
-        póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
-      </p>
+      <a class="cm-back-btn" routerLink="/banks" title="Volver a bancos">
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
+             stroke="currentColor" stroke-width="2.2">
+          <path d="M13 4l-7 6 7 6"/>
+        </svg>
+        Volver
+      </a>
     </div>
 
-    <div class="cm-filtros">
-      <label class="cm-campo">
-        <span>Banco</span>
-        <select [(ngModel)]="banco" (ngModelChange)="onFiltroChange()">
-          <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
-        </select>
-      </label>
+    <div class="cm-barra">
+      <div class="cm-barra-titulo">
+        <p class="cm-title">Conciliación Manual</p>
+        <p class="cm-sub">
+          Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
+          póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
+        </p>
+      </div>
 
-      <label class="cm-campo">
-        <span>Año</span>
-        <input type="number" [(ngModel)]="year" (ngModelChange)="onFiltroChange()">
-      </label>
+      <div class="cm-barra-controles">
+        <label class="cm-campo">
+          <span>Banco</span>
+          <select [(ngModel)]="banco" (ngModelChange)="onFiltroChange()">
+            <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
+          </select>
+        </label>
 
-      <label class="cm-campo">
-        <span>Mes</span>
-        <select [(ngModel)]="month" (ngModelChange)="onFiltroChange()">
-          <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
-        </select>
-      </label>
+        <div class="cm-periodo" role="group" aria-label="Periodo de la corrida">
+          <button type="button" class="cm-periodo-flecha" (click)="mesAnterior()" aria-label="Mes anterior">
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 4l-7 6 7 6"/></svg>
+          </button>
+          <span class="cm-periodo-label">{{ mesLabel(month) }} {{ year }}</span>
+          <button type="button" class="cm-periodo-flecha" (click)="mesSiguiente()" aria-label="Mes siguiente">
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4l7 6-7 6"/></svg>
+          </button>
+          <input class="cm-periodo-anio" type="number" [(ngModel)]="year" (ngModelChange)="onFiltroChange()" aria-label="Año">
+        </div>
+
+        <button type="button" class="cm-historial-btn" (click)="abrirHistorialDrawer()"
+                aria-haspopup="dialog" [attr.aria-expanded]="historialDrawerAbierto">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 10a7 7 0 1 1 2.5 5.4M3 10V5m0 5h5"/><path d="M10 6.5V10l2.5 1.5"/>
+          </svg>
+          Historial
+          <span *ngIf="historial.length" class="cm-historial-count">{{ historial.length }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="corridaSeleccionada as corrida" class="cm-corrida-activa">
+      <span class="cm-dot" [ngClass]="'cm-dot--' + corrida.estado" aria-hidden="true"></span>
+      Corrida del {{ corrida.createdAt | date:'dd/MM/yyyy HH:mm' }} · {{ corrida.usuario.nombre }}
+      <span class="cm-corrida-estado-txt">({{ corrida.estado }})</span>
+    </div>
+
+    <div *ngIf="corridaSeleccionada?.estado === 'reemplazada'" class="cm-banner-reemplazada" role="status">
+      Esta corrida fue <strong>reemplazada</strong> por una corrida más reciente del mismo banco y mes —
+      el cruce que ves no es el vigente. Abre el historial y elige la corrida con estado "aplicada".
     </div>
   </div>
 
   <div class="cm-body">
 
-    <div class="cm-historial">
-      <p class="cm-historial-title">Corridas de {{ banco }} — {{ mesLabel(month) }} {{ year }}</p>
+    <div *ngIf="!runIdSeleccionado && !historialLoading" class="cm-empty">
+      Elige una corrida del historial para ver el cruce con pólizas.
+      <button type="button" class="cm-empty-btn" (click)="abrirHistorialDrawer()">Abrir historial de corridas</button>
+    </div>
 
+    <div *ngIf="historialLoading && !runIdSeleccionado" class="cm-state">Cargando corridas…</div>
+    <div *ngIf="historialError" class="cm-state cm-state-error">{{ historialError }}</div>
+
+    <ng-container *ngIf="runIdSeleccionado">
+      <div *ngIf="cruceLoading" class="cm-skeleton" aria-hidden="true">
+        <span class="cm-sr-only">Cargando cruce con pólizas…</span>
+        <div class="cm-skeleton-metricas">
+          <span class="cm-skeleton-bar" *ngFor="let _ of [1,2,3,4]"></span>
+        </div>
+        <div class="cm-skeleton-row" *ngFor="let _ of [1,2,3,4,5]">
+          <span class="cm-skeleton-bar cm-skeleton-bar--xs"></span>
+          <span class="cm-skeleton-bar cm-skeleton-bar--sm"></span>
+          <span class="cm-skeleton-bar cm-skeleton-bar--lg"></span>
+          <span class="cm-skeleton-bar cm-skeleton-bar--sm"></span>
+          <span class="cm-skeleton-bar cm-skeleton-bar--sm"></span>
+          <span class="cm-skeleton-bar cm-skeleton-bar--sm"></span>
+        </div>
+      </div>
+
+      <div *ngIf="cruceError" class="cm-state cm-state-error">{{ cruceError }}</div>
+
+      <ng-container *ngIf="cruce && metricas as m">
+        <div class="cm-metricas">
+          <div class="cm-metrica">
+            <span class="cm-metrica-label">Total depósitos</span>
+            <span class="cm-metrica-valor">{{ m.totalDepositos | number:'1.2-2' }}</span>
+          </div>
+
+          <div class="cm-metrica">
+            <span class="cm-metrica-label">Total retiros</span>
+            <span class="cm-metrica-valor">{{ m.totalRetiros | number:'1.2-2' }}</span>
+            <span class="cm-metrica-sub" [class.cm-metrica-sub--neg]="m.flujoNeto < 0">
+              Flujo neto {{ m.flujoNeto | number:'1.2-2' }}
+            </span>
+          </div>
+
+          <div class="cm-metrica">
+            <span class="cm-metrica-label">Fase A · Conciliación Real</span>
+            <span class="cm-metrica-valor">{{ m.faseA.conciliado }} de {{ m.faseA.total }}</span>
+            <span class="cm-metrica-sub">{{ m.faseA.pendiente }} por revisar · {{ m.faseA.sinConciliar }} sin conciliar</span>
+          </div>
+
+          <div class="cm-metrica cm-metrica--faseb">
+            <span class="cm-metrica-label">Fase B · Póliza CONTPAQ</span>
+            <span class="cm-metrica-valor">{{ m.faseB.contabilizadas }} de {{ m.faseB.aplicables }} ({{ m.faseB.porcentaje }}%)</span>
+            <div class="cm-metrica-barra">
+              <div class="cm-metrica-barra-fill" [style.width.%]="m.faseB.porcentaje"></div>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <app-conciliacion-manual-tabla
+        *ngIf="cruce"
+        [lineas]="cruce.lineas">
+      </app-conciliacion-manual-tabla>
+    </ng-container>
+
+  </div>
+
+  <!-- Drawer lateral de historial — reemplaza la columna fija lateral del diseño
+       anterior (liberaba ~22% del ancho sin uso real la mayor parte del tiempo). -->
+  <div class="cm-drawer-backdrop" *ngIf="historialDrawerAbierto"
+       [class.cm-drawer-backdrop--closing]="!historialDrawerVisible"
+       (click)="cerrarHistorialDrawer()"></div>
+
+  <aside class="cm-drawer" *ngIf="historialDrawerAbierto"
+         [class.cm-drawer--closing]="!historialDrawerVisible"
+         role="dialog" aria-modal="true" aria-label="Historial de corridas">
+    <div class="cm-drawer-head">
+      <span class="cm-drawer-title">Corridas de {{ banco }} — {{ mesLabel(month) }} {{ year }}</span>
+      <button type="button" class="cm-drawer-cerrar" (click)="cerrarHistorialDrawer()" aria-label="Cerrar historial">✕</button>
+    </div>
+
+    <div class="cm-drawer-body">
       <div *ngIf="historialLoading" class="cm-state">Cargando corridas…</div>
       <div *ngIf="historialError" class="cm-state cm-state-error">{{ historialError }}</div>
       <div *ngIf="!historialLoading && !historialError && historial.length === 0" class="cm-empty">
         Sin corridas para este banco+mes.
       </div>
 
-      <div
+      <button
+        type="button"
         *ngFor="let item of historial"
         class="cm-historial-item"
         [class.cm-historial-item--activo]="runIdSeleccionado === item.runId"
-        (click)="verCruce(item)">
+        [attr.aria-selected]="runIdSeleccionado === item.runId"
+        (click)="verCruceYCerrarDrawer(item)">
         <span class="cm-historial-estado" [ngClass]="'cm-estado-' + item.estado">{{ item.estado }}</span>
         <span class="cm-historial-fecha">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
         <span class="cm-historial-usuario">{{ item.usuario.nombre }}</span>
-      </div>
+      </button>
     </div>
-
-    <div class="cm-cruce">
-      <ng-container *ngIf="runIdSeleccionado">
-        <div *ngIf="cruceLoading" class="cm-state">Cargando cruce con pólizas…</div>
-        <div *ngIf="cruceError" class="cm-state cm-state-error">{{ cruceError }}</div>
-
-        <app-conciliacion-manual-tabla
-          *ngIf="cruce"
-          [lineas]="cruce.lineas">
-        </app-conciliacion-manual-tabla>
-      </ng-container>
-
-      <div *ngIf="!runIdSeleccionado" class="cm-empty">
-        Elige una corrida del historial para ver el cruce con pólizas.
-      </div>
-    </div>
-
-  </div>
+  </aside>
 
 </div>

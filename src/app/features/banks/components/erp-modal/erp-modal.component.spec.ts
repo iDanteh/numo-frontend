@@ -466,6 +466,33 @@ describe('ErpModalComponent — modo solo ficha (Transferencias entre cajas)', (
     });
   });
 
+  describe('canGuardar / canAplicarCobro — exclusión mutua (bug real 2026-12-18: la excepción usaba hasRole(\'admin\') literal en vez del permiso banks:erp:solo-pendientes)', () => {
+    it('con banks:cobro + banks:erp:solo-pendientes (sin rol admin) y algo cobrable: Guardar y Aplicar Cobro conviven', () => {
+      // hasRole('admin') devuelve false por default (ver beforeEach) — simula exactamente al
+      // usuario del bug real: el permiso se lo dieron puntual, sin el rol admin completo.
+      component.movement = buildMovement({ erpIds: ['CXC-1'] });
+
+      expect(component.canAplicarCobro).toBeTrue();
+      expect(component.canGuardar).toBeTrue();
+    });
+
+    it('con banks:cobro y algo cobrable pero SIN banks:erp:solo-pendientes (ni rol admin): Guardar se oculta (exclusión mutua se preserva)', () => {
+      authServiceSpy.hasPermission.and.callFake((p: string) => p !== 'banks:erp:solo-pendientes');
+      component.movement = buildMovement({ erpIds: ['CXC-1'] });
+
+      expect(component.canAplicarCobro).toBeTrue();
+      expect(component.canGuardar).toBeFalse();
+    });
+
+    it('sin nada cobrable (banks:cobro sin CxC elegibles): Guardar sigue disponible aunque falte banks:erp:solo-pendientes', () => {
+      authServiceSpy.hasPermission.and.callFake((p: string) => p !== 'banks:erp:solo-pendientes');
+      component.movement = buildMovement({ erpIds: ['CXC-1'], erpLinks: [{ erpId: 'CXC-1', saldoActual: 0, total: 0, folioFiscal: null, origen: 'cfdi_liquidado' } as ErpLink] });
+
+      expect(component.canAplicarCobro).toBeFalse(); // cfdi_liquidado nunca es cobrable
+      expect(component.canGuardar).toBeTrue();
+    });
+  });
+
   describe('desvinculandoTransferenciaCajaSinGuardar (2026-09-14, bug real)', () => {
     it('es false recién abierto el modal (nada desvinculado todavía)', () => {
       component.movement = buildMovement({

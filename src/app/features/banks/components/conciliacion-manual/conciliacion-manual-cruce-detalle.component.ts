@@ -1,5 +1,6 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnDestroy } from '@angular/core';
 import { CxcConPolizas } from '../../../../core/models/conciliacion-manual.model';
+import { copiarAlPortapapeles, formatearSerieFolio } from './conciliacion-manual-ui.util';
 
 /**
  * Conciliación Manual — Fase C (change conciliacion-manual-fase-c, 2026-12-16).
@@ -14,11 +15,31 @@ import { CxcConPolizas } from '../../../../core/models/conciliacion-manual.model
   templateUrl: './conciliacion-manual-cruce-detalle.component.html',
   styleUrls: ['./conciliacion-manual-cruce-detalle.component.css'],
 })
-export class ConciliacionManualCruceDetalleComponent {
+export class ConciliacionManualCruceDetalleComponent implements OnDestroy {
   @Input() cxc!: CxcConPolizas;
 
+  /** Feedback transitorio tras copiar el UUID CFDI — null cuando no hay aviso activo. */
+  copiado = false;
+  /** false cuando el último intento de copiar falló (Clipboard API y fallback ambos
+   *  fallaron) -- misma ventana transitoria que `copiado`, solo cambia el texto. */
+  copiadoOk = true;
+  private _copiadoTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  ngOnDestroy(): void {
+    if (this._copiadoTimeout) clearTimeout(this._copiadoTimeout);
+  }
+
+  async copiarFolioFiscal(): Promise<void> {
+    const ok = await copiarAlPortapapeles(this.cxc?.folioFiscal);
+
+    this.copiado = true;
+    this.copiadoOk = ok;
+    if (this._copiadoTimeout) clearTimeout(this._copiadoTimeout);
+    this._copiadoTimeout = setTimeout(() => { this.copiado = false; }, 1400);
+  }
+
   get serieFolio(): string {
-    return [this.cxc?.serie, this.cxc?.folioExterno].filter(Boolean).join('-') || 'Sin Serie-Folio';
+    return formatearSerieFolio(this.cxc?.serie ?? null, this.cxc?.folioExterno ?? null);
   }
 
   get facturado(): boolean {

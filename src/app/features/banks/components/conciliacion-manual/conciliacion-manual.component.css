@@ -1,63 +1,237 @@
-.cm-wrap { padding: 0 1.5rem 1.25rem; }
+/* Conciliación Manual — rediseño 2026-12-18 (inspirado en
+   conciliacion-manual-claude-code-spec.md, sección 2: tipografía/paleta). Tokens
+   declarados como custom properties en el elemento raíz del módulo (.cm-wrap): las
+   custom properties SÍ heredan a través de componentes hijos aunque Angular emule
+   encapsulamiento de estilos (a diferencia de reglas normales con selector) — así
+   los hijos (tabla/cruce-detalle/modal) pueden usar var(--cm-accent) etc. sin
+   depender de --primary global (que no es el acento de este submódulo, ver
+   sdd/conciliacion-bancaria-estado-cuenta-real). */
+.cm-wrap {
+  padding: 0 1.5rem 1.5rem;
+  font-family: 'DM Sans', inherit;
 
-/* El padding-top de .cm-wrap se movió acá adentro a propósito (mismo criterio que
-   .tc-filtros-sticky en transferencias-caja-panel.component.css): el offset de
-   `position: sticky` se calcula contra el borde de padding del ancestro CON SCROLL
-   (.main-content__scroll, fuera de este componente), no contra el de .cm-wrap -- si
-   el padding se queda en .cm-wrap, el contenido de abajo pasa por detrás de esta
-   franja al hacer scroll, sin fondo propio que lo tape. */
+  --cm-font-display: 'Plus Jakarta Sans', inherit;
+  --cm-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --cm-canvas: #F5F7FA;
+  --cm-surface: #fff;
+  --cm-line: #E2E8F0;
+  --cm-line-subtle: #EEF2F6;
+  --cm-ink: #0F172A;
+  --cm-ink-muted: #475569;
+  --cm-ink-subtle: #64748B;
+  --cm-accent: #1D4ED8;
+  --cm-accent-hover: #1E40AF;
+  --cm-accent-soft: #EFF6FF;
+
+  --cm-emerald: #065F46;
+  --cm-emerald-dot: #059669;
+  --cm-amber: #92400E;
+  --cm-amber-dot: #D97706;
+  --cm-rose: #BE123C;
+  --cm-rose-dot: #E11D48;
+  --cm-slate: #334155;
+  --cm-slate-dot: #94A3B8;
+
+  background: var(--cm-canvas);
+  border-radius: 12px;
+}
+
 .cm-top-sticky {
-  position: sticky; top: 0; z-index: 5; background: #fff; padding-top: 1.25rem;
+  position: sticky; top: 0; z-index: 5; background: var(--cm-canvas); padding-top: 1.25rem;
 }
 
-.cm-head { margin-bottom: 1rem; }
-.cm-title { font-size: 1.15rem; font-weight: 700; color: #0F172A; margin: 0; }
-.cm-sub   { font-size: .82rem; color: #64748B; margin: .2rem 0 0; max-width: 640px; }
+.cm-head { margin-bottom: .75rem; }
+.cm-back-btn {
+  display: inline-flex; align-items: center; gap: .3rem; width: fit-content;
+  padding: .28rem .55rem; border: 1px solid var(--cm-line); border-radius: 7px;
+  font-size: .78rem; font-family: inherit; font-weight: 500;
+  background: var(--cm-surface); color: #374151; text-decoration: none; cursor: pointer;
+  white-space: nowrap; transition: border-color .15s, background .15s;
+}
+.cm-back-btn:hover { border-color: var(--cm-accent); background: var(--cm-accent-soft); color: var(--cm-accent-hover); }
 
-.cm-filtros { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
-.cm-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: #64748B; font-weight: 600; }
-.cm-campo select, .cm-campo input {
-  border: 1px solid #E2E8F0; border-radius: 7px; padding: .4rem .6rem; font-size: 12.5px; color: #0F172A;
-  font-family: inherit; min-width: 140px;
+/* Barra unificada: título + controles de Banco/Periodo/Historial en una sola fila
+   (checklist punto 7: "header de una sola fila limpio"). */
+.cm-barra {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 1.25rem;
+  flex-wrap: wrap; background: var(--cm-surface); border: 1px solid var(--cm-line);
+  border-radius: 10px; padding: .9rem 1rem; margin-bottom: .75rem;
+}
+.cm-barra-titulo { min-width: 0; }
+.cm-title { font-family: var(--cm-font-display); font-size: 1.15rem; font-weight: 700; color: var(--cm-ink); margin: 0; }
+.cm-sub   { font-size: .82rem; color: var(--cm-ink-subtle); margin: .2rem 0 0; max-width: 640px; }
+
+.cm-barra-controles { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; }
+.cm-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: var(--cm-ink-subtle); font-weight: 600; }
+.cm-campo select {
+  border: 1px solid var(--cm-line); border-radius: 7px; padding: .4rem .6rem; font-size: 12.5px; color: var(--cm-ink);
+  font-family: inherit; min-width: 120px;
 }
 
-.cm-body { display: grid; grid-template-columns: 320px 1fr; gap: 1.25rem; align-items: start; }
-
-.cm-historial {
-  border: 1px solid #E2E8F0; border-radius: 10px; padding: .75rem; max-height: 70vh; overflow-y: auto;
-  /* Fija la barra lateral en su lugar al hacer scroll de la página — el historial
-     nunca se pierde de vista mientras se recorre el cruce de la derecha. `top`
-     estimado contra el alto renderizado de .cm-top-sticky (título+subtítulo+filtros);
-     si ese bloque cambia de alto, este valor hay que revisarlo a mano. */
-  position: sticky; top: 10rem;
+.cm-periodo {
+  display: flex; align-items: center; gap: .3rem; border: 1px solid var(--cm-line); border-radius: 7px;
+  padding: .25rem .4rem; background: var(--cm-surface);
 }
-.cm-historial-title { font-size: 10px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 .5rem; }
+.cm-periodo-flecha {
+  display: flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border: none; border-radius: 5px; background: none; color: var(--cm-ink-subtle); cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.cm-periodo-flecha:hover { background: var(--cm-accent-soft); color: var(--cm-accent); }
+.cm-periodo-label {
+  font-family: var(--cm-font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px;
+  font-weight: 600; color: var(--cm-ink); white-space: nowrap; min-width: 6.5rem; text-align: center;
+}
+.cm-periodo-anio {
+  width: 3.2rem; border: none; border-left: 1px solid var(--cm-line); border-radius: 0;
+  font-family: var(--cm-font-mono); font-size: 12px; color: var(--cm-ink-subtle); padding: 0 0 0 .4rem;
+}
+
+.cm-historial-btn {
+  display: inline-flex; align-items: center; gap: .4rem;
+  border: 1px solid var(--cm-line); border-radius: 7px; padding: .42rem .7rem;
+  background: var(--cm-surface); color: var(--cm-ink); font-size: 12.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer; transition: border-color .12s, background .12s;
+}
+.cm-historial-btn:hover { border-color: var(--cm-accent); background: var(--cm-accent-soft); color: var(--cm-accent-hover); }
+.cm-historial-count {
+  background: var(--cm-accent); color: #fff; font-size: 10px; font-weight: 700;
+  border-radius: 999px; padding: .05rem .4rem; font-family: var(--cm-font-mono);
+}
+
+.cm-corrida-activa {
+  display: flex; align-items: center; gap: .4rem; font-size: 11.5px; color: var(--cm-ink-muted);
+  padding: 0 .2rem .6rem;
+}
+.cm-corrida-estado-txt { color: var(--cm-ink-subtle); text-transform: capitalize; }
+
+.cm-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.cm-dot--aplicada    { background: var(--cm-emerald-dot); }
+.cm-dot--procesando  { background: var(--cm-amber-dot); }
+.cm-dot--reemplazada { background: var(--cm-slate-dot); }
+.cm-dot--revertida   { background: var(--cm-amber-dot); }
+.cm-dot--fallida     { background: var(--cm-rose-dot); }
+
+.cm-banner-reemplazada {
+  font-size: 12px; color: var(--cm-amber); background: #FFFBEB; border: 1px solid #FDE68A;
+  border-radius: 8px; padding: .55rem .8rem; margin-bottom: .6rem;
+}
+
+.cm-body { min-width: 0; }
+
+.cm-state { font-size: 12px; color: var(--cm-ink-subtle); padding: .6rem 0; }
+.cm-state-error { color: var(--cm-rose); }
+.cm-empty {
+  font-size: 12px; color: var(--cm-ink-subtle); padding: 2.5rem 0; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: .6rem;
+}
+.cm-empty-btn {
+  border: 1px solid var(--cm-line); border-radius: 7px; padding: .4rem .9rem;
+  background: var(--cm-surface); color: var(--cm-accent); font-size: 12px; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+}
+.cm-empty-btn:hover { background: var(--cm-accent-soft); }
+
+/* ── Franja de 4 métricas: separadas por líneas finas, sin tarjetas anidadas ──── */
+.cm-metricas {
+  display: grid; grid-template-columns: repeat(4, 1fr); background: var(--cm-surface);
+  border: 1px solid var(--cm-line); border-radius: 10px; margin-bottom: .9rem; overflow: hidden;
+}
+.cm-metrica {
+  display: flex; flex-direction: column; gap: .25rem; padding: .85rem 1rem;
+  border-right: 1px solid var(--cm-line-subtle);
+}
+.cm-metrica:last-child { border-right: none; }
+.cm-metrica-label { font-size: 10px; font-weight: 700; color: var(--cm-ink-subtle); text-transform: uppercase; letter-spacing: .05em; }
+.cm-metrica-valor {
+  font-family: var(--cm-font-mono); font-variant-numeric: tabular-nums; font-size: 1.05rem;
+  font-weight: 600; color: var(--cm-ink);
+}
+.cm-metrica-sub { font-size: 10.5px; color: var(--cm-ink-subtle); }
+.cm-metrica-sub--neg { color: var(--cm-rose); }
+
+.cm-metrica--faseb { gap: .4rem; }
+.cm-metrica-barra { height: 4px; border-radius: 999px; background: var(--cm-line-subtle); overflow: hidden; }
+.cm-metrica-barra-fill { height: 100%; background: var(--cm-accent); border-radius: 999px; transition: width .25s ease; }
+
+/* ── Skeleton rows (solo mientras cruceLoading, manteniendo ancho/alto de la franja
+     + primeras filas de la tabla real) ───────────────────────────────────────── */
+.cm-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+.cm-skeleton-metricas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-bottom: .9rem; }
+.cm-skeleton-metricas .cm-skeleton-bar { height: 52px; border-radius: 8px; }
+.cm-skeleton-row {
+  display: grid; grid-template-columns: 1.2fr 2.4fr 1fr 1fr 1fr 1fr; gap: .75rem;
+  padding: .55rem .5rem; border-bottom: 1px solid var(--cm-line-subtle);
+}
+.cm-skeleton-bar {
+  height: 14px; border-radius: 4px; background: linear-gradient(90deg, #EEF2F6 25%, #E6EBF1 37%, #EEF2F6 63%);
+  background-size: 400% 100%; animation: cm-shimmer 1.4s ease infinite;
+}
+.cm-skeleton-bar--xs { width: 1.4rem; }
+.cm-skeleton-bar--sm { width: 70%; }
+.cm-skeleton-bar--lg { width: 90%; }
+@keyframes cm-shimmer {
+  0%   { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* ── Drawer lateral de historial ─────────────────────────────────────────────── */
+.cm-drawer-backdrop {
+  position: fixed; inset: 0; background: rgba(15,23,42,.35); z-index: 900;
+  animation: cm-backdrop-in .18s ease;
+}
+.cm-drawer-backdrop--closing { animation: cm-backdrop-out .2s ease forwards; }
+@keyframes cm-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cm-backdrop-out { to { opacity: 0; } }
+
+.cm-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 360px; max-width: 92vw;
+  background: var(--cm-surface); box-shadow: -8px 0 32px rgba(15,23,42,.18); z-index: 901;
+  display: flex; flex-direction: column; animation: cm-drawer-in .22s cubic-bezier(.16,1,.3,1);
+}
+.cm-drawer--closing { animation: cm-drawer-out .2s cubic-bezier(.4,0,.2,1) forwards; }
+@keyframes cm-drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes cm-drawer-out { to { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cm-drawer-backdrop, .cm-drawer-backdrop--closing, .cm-drawer, .cm-drawer--closing { animation: none; }
+}
+
+.cm-drawer-head {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  padding: 1rem 1.1rem; border-bottom: 1px solid var(--cm-line); flex-shrink: 0;
+}
+.cm-drawer-title { font-size: .88rem; font-weight: 700; color: var(--cm-ink); }
+.cm-drawer-cerrar {
+  border: none; background: none; color: var(--cm-ink-subtle); font-size: 13px; cursor: pointer;
+  padding: .2rem .4rem; border-radius: 6px;
+}
+.cm-drawer-cerrar:hover { background: var(--cm-line-subtle); color: var(--cm-ink); }
+
+.cm-drawer-body { flex: 1; overflow-y: auto; padding: .6rem; display: flex; flex-direction: column; gap: .15rem; }
+
 .cm-historial-item {
-  display: flex; align-items: center; gap: .5rem; font-size: 11.5px; color: #334155; padding: .45rem .3rem;
-  border-radius: 7px; cursor: pointer;
+  display: flex; align-items: center; gap: .5rem; font-size: 11.5px; color: var(--cm-slate);
+  padding: .5rem .5rem; border-radius: 7px; cursor: pointer; border: none; background: none;
+  font-family: inherit; width: 100%; text-align: left;
 }
-.cm-historial-item:hover { background: #F8FAFF; }
-.cm-historial-item--activo { background: #EEF2FF; }
-.cm-historial-fecha { color: #94A3B8; font-variant-numeric: tabular-nums; }
-.cm-historial-usuario { margin-left: auto; color: #94A3B8; }
+.cm-historial-item:hover { background: var(--cm-accent-soft); }
+.cm-historial-item--activo { background: var(--cm-accent-soft); }
+.cm-historial-fecha { color: var(--cm-ink-subtle); font-variant-numeric: tabular-nums; font-family: var(--cm-font-mono); }
+.cm-historial-usuario { margin-left: auto; color: var(--cm-ink-subtle); }
 
-.cm-estado-aplicada    { color: #166534; background: #DCFCE7; }
-.cm-estado-procesando  { color: #92400E; background: #FEF3C7; }
-.cm-estado-reemplazada { color: #475569; background: #F1F5F9; }
-.cm-estado-revertida   { color: #92400E; background: #FEF3C7; }
-.cm-estado-fallida     { color: #B91C1C; background: #FEE2E2; }
+.cm-estado-aplicada    { color: var(--cm-emerald); background: #DCFCE7; }
+.cm-estado-procesando  { color: var(--cm-amber); background: #FEF3C7; }
+.cm-estado-reemplazada { color: var(--cm-slate); background: #F1F5F9; }
+.cm-estado-revertida   { color: var(--cm-amber); background: #FEF3C7; }
+.cm-estado-fallida     { color: var(--cm-rose); background: #FEE2E2; }
 .cm-historial-estado {
   font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: .1rem .5rem; text-transform: uppercase;
 }
 
-.cm-cruce {
-  border: 1px solid #E2E8F0; border-radius: 10px; padding: .9rem; min-height: 200px;
-  /* Mismo alto acotado + scroll propio que .cm-historial: los encabezados de la
-     tabla (sticky, ver conciliacion-manual-tabla.component.css) quedan fijos dentro
-     de ESTE contenedor mientras se recorren las líneas. */
-  max-height: 70vh; overflow-y: auto;
+.cm-wrap :is(button, select, input, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--cm-accent); outline-offset: 2px;
 }
-
-.cm-state { font-size: 12px; color: #64748B; padding: .6rem 0; }
-.cm-state-error { color: #B91C1C; }
-.cm-empty { font-size: 12px; color: #94A3B8; padding: 1rem 0; text-align: center; }
