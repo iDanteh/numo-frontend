@@ -1,25 +1,78 @@
 <div class="cmdm-backdrop" (click)="cerrar.emit()">
-  <div class="cmdm-modal" (click)="$event.stopPropagation()">
+  <div class="cmdm-modal" role="dialog" aria-modal="true" aria-label="Comparativa del movimiento" (click)="$event.stopPropagation()">
     <div class="cmdm-head">
-      <span class="cmdm-title">Detalle del movimiento — Folio NUMO {{ movimiento.folioNumo ?? 'N/D' }}</span>
-      <button type="button" class="cmdm-cerrar" (click)="cerrar.emit()">✕</button>
+      <span class="cmdm-title">Comparativa — Folio NUMO {{ movimiento.folioNumo ?? 'N/D' }}</span>
+      <button type="button" class="cmdm-cerrar" (click)="cerrar.emit()" aria-label="Cerrar comparativa">✕</button>
     </div>
 
-    <dl class="cmdm-datos">
-      <dt>Fecha</dt>
-      <dd>{{ linea.fecha | date:'dd/MM/yyyy' }}</dd>
+    <p class="cmdm-concepto">{{ linea.concepto }}</p>
+    <p class="cmdm-fecha">{{ linea.fecha | date:'dd/MM/yyyy' }}</p>
 
-      <dt>Concepto</dt>
-      <dd>{{ linea.concepto }}</dd>
+    <div class="cmdm-comparativa">
+      <div class="cmdm-col">
+        <span class="cmdm-col-label">Monto del banco</span>
+        <span class="cmdm-col-valor">{{ montoBanco | number:'1.2-2' }}</span>
+      </div>
+      <div class="cmdm-col">
+        <span class="cmdm-col-label">Saldo ERP (NUMO)</span>
+        <span class="cmdm-col-valor">{{ movimiento.saldoErp | number:'1.2-2' }}</span>
+      </div>
+      <div class="cmdm-col"
+           [class.cmdm-col--cuadrado]="cuadrado"
+           [class.cmdm-col--diferencia]="comparacion === 'diferencia'"
+           [class.cmdm-col--neutral]="sinComparacion">
+        <span class="cmdm-col-label">Diferencia</span>
+        <span class="cmdm-col-valor">{{ linea.diferencia ?? 0 | number:'1.2-2' }}</span>
+        <span class="cmdm-estado" *ngIf="!sinComparacion">
+          <span class="cmdm-estado-dot"></span>
+          {{ cuadrado ? 'Cuadrado' : 'Con diferencia' }}
+        </span>
+        <span class="cmdm-estado cmdm-estado--neutral" *ngIf="sinComparacion">
+          Sin comparación aplicable
+        </span>
+      </div>
+    </div>
 
-      <dt>Monto del banco</dt>
-      <dd>{{ montoBanco | number:'1.2-2' }}</dd>
+    <div class="cmdm-seccion">
+      <span class="cmdm-seccion-titulo">Documentos CFDI y póliza CONTPAQ</span>
 
-      <dt>Saldo ERP (Numo)</dt>
-      <dd>{{ movimiento.saldoErp | number:'1.2-2' }}</dd>
+      <div *ngIf="movimiento.cxcs.length === 0" class="cmdm-sin-cxcs">
+        <ng-container *ngIf="movimiento.ficha; else sinCxcsNiFicha">
+          Identificado con ficha {{ movimiento.ficha }} (sin CxC: no corresponde a factura/pago en el ERP).
+        </ng-container>
+        <ng-template #sinCxcsNiFicha>Sin CxC vinculadas a este movimiento.</ng-template>
+      </div>
 
-      <dt>Diferencia</dt>
-      <dd class="cmdm-diferencia">{{ linea.diferencia | number:'1.2-2' }}</dd>
-    </dl>
+      <div *ngFor="let cxc of movimiento.cxcs" class="cmdm-cxc">
+        <div class="cmdm-cxc-head">
+          <span class="cmdm-cxc-serie-folio">{{ serieFolio(cxc) }}</span>
+          <span class="cmdm-cxc-facturado" [ngClass]="cxc.folioFiscal ? 'cmdm-cxc-facturado--si' : 'cmdm-cxc-facturado--no'">
+            {{ cxc.folioFiscal ? 'Facturado' : 'No facturado' }}
+          </span>
+        </div>
+
+        <div *ngIf="cxc.folioFiscal" class="cmdm-cxc-uuid">
+          <span>{{ cxc.folioFiscal }}</span>
+          <button type="button" class="cmdm-copiar-btn" (click)="copiar(cxc.folioFiscal, 'uuid-' + cxc.folioFiscal)" title="Copiar UUID CFDI">
+            {{ copiadoKey === 'uuid-' + cxc.folioFiscal ? (copiadoOk ? 'Copiado ✓' : 'No se pudo copiar') : 'Copiar UUID' }}
+          </button>
+        </div>
+
+        <div *ngIf="cxc.polizas.length === 0" class="cmdm-sin-poliza">Sin póliza encontrada</div>
+        <ul *ngIf="cxc.polizas.length > 0" class="cmdm-polizas">
+          <li *ngFor="let poliza of cxc.polizas">
+            Póliza N° {{ poliza.polizaNumero }}
+            <ng-container *ngIf="poliza.folioContpaq as fc"> ({{ etiquetaFolioContpaq(fc) }} {{ fc.folio }})</ng-container>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cmdm-movimiento-id">
+      ID de movimiento: {{ movimiento.movementId }}
+      <button type="button" class="cmdm-copiar-btn" (click)="copiar(movimiento.movementId, 'mov-' + movimiento.movementId)" title="Copiar ID de movimiento">
+        {{ copiadoKey === 'mov-' + movimiento.movementId ? (copiadoOk ? 'Copiado ✓' : 'No se pudo copiar') : 'Copiar' }}
+      </button>
+    </div>
   </div>
 </div>

@@ -1,9 +1,21 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
-import { CruceConPolizasResponse } from '../../../../core/models/conciliacion-manual.model';
+import { CruceConPolizasResponse, LineaConCruce } from '../../../../core/models/conciliacion-manual.model';
+import { FASE_A_GRUPO, calcularFaseB } from './conciliacion-manual-ui.util';
+
+/** Franja superior de métricas (sección "4 métricas" del rediseño) — se calcula acá,
+ *  no en la tabla, porque no depende de los filtros en memoria de esta última (la
+ *  franja siempre resume la corrida completa, aunque la tabla esté filtrada). */
+interface MetricasCruceUi {
+  totalDepositos: number;
+  totalRetiros: number;
+  flujoNeto: number;
+  faseA: { conciliado: number; pendiente: number; sinConciliar: number; total: number };
+  faseB: { contabilizadas: number; aplicables: number; porcentaje: number };
+}
 
 /**
  * Conciliación Manual — Fase C (vista de solo lectura), change
@@ -48,10 +60,17 @@ export class ConciliacionManualComponent implements OnInit, OnDestroy {
   cruceLoading = false;
   cruceError: string | null = null;
 
+  /** Drawer lateral de historial (reemplaza la columna fija lateral del diseño
+   *  anterior) — mismo patrón que rules-panel.component.ts (drawerVisible aparte de
+   *  "abierto" para no cortar en seco la animación de salida). */
+  historialDrawerAbierto = false;
+  historialDrawerVisible = false;
+
   // Mismo patrón que conciliacion-real-panel.component.ts (Fix 2/4, review 4R
   // sdd/conciliacion-bancaria-estado-cuenta-real): cancela cualquier request en
   // vuelo si el usuario cambia de filtro/corrida antes de que responda.
   private _cancelarEnVuelo$ = new Subject<void>();
+  private _drawerCloseTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private service: BankConciliacionRealService) {}
 
@@ -62,6 +81,88 @@ export class ConciliacionManualComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this._cancelarEnVuelo$.next();
     this._cancelarEnVuelo$.complete();
+    if (this._drawerCloseTimeout) clearTimeout(this._drawerCloseTimeout);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.historialDrawerAbierto) this.cerrarHistorialDrawer();
+  }
+
+  abrirHistorialDrawer(): void {
+    if (this._drawerCloseTimeout) { clearTimeout(this._drawerCloseTimeout); this._drawerCloseTimeout = null; }
+    this.historialDrawerAbierto = true;
+    this.historialDrawerVisible = true;
+  }
+
+  cerrarHistorialDrawer(): void {
+    this.historialDrawerVisible = false;
+    if (this._drawerCloseTimeout) clearTimeout(this._drawerCloseTimeout);
+    this._drawerCloseTimeout = setTimeout(() => { this.historialDrawerAbierto = false; }, 200);
+  }
+
+  verCruceYCerrarDrawer(item: ConciliacionRealRunListItem): void {
+    this.verCruce(item);
+    this.cerrarHistorialDrawer();
+  }
+
+  /** Flechas `<`/`>` de la barra unificada -- mismo `onFiltroChange()` que ya
+   *  disparaban los `<select>` de mes/año, solo evita tener que abrirlos. */
+  mesAnterior(): void {
+    this.month -= 1;
+    if (this.month < 1) { this.month = 12; this.year -= 1; }
+    this.onFiltroChange();
+  }
+
+  mesSiguiente(): void {
+    this.month += 1;
+    if (this.month > 12) { this.month = 1; this.year += 1; }
+    this.onFiltroChange();
+  }
+
+  get corridaSeleccionada(): ConciliacionRealRunListItem | null {
+    if (!this.runIdSeleccionado) return null;
+    return this.historial.find((h) => h.runId === this.runIdSeleccionado) ?? null;
+  }
+
+  get metricas(): MetricasCruceUi | null {
+    if (!this.cruce) return null;
+    return this._calcularMetricas(this.cruce.lineas);
+  }
+
+  private _calcularMetricas(lineas: LineaConCruce[]): MetricasCruceUi {
+    let totalDepositos = 0;
+    let totalRetiros = 0;
+    const faseA = { conciliado: 0, pendiente: 0, sinConciliar: 0, total: lineas.length };
+    let faseBContabilizadas = 0;
+    let faseBAplicables = 0;
+
+    for (const linea of lineas) {
+      if (linea.deposito) totalDepositos += linea.deposito;
+      if (linea.retiro) totalRetiros += linea.retiro;
+
+      switch (FASE_A_GRUPO[linea.resultado]) {
+        case 'conciliado':     faseA.conciliado += 1; break;
+        case 'pendiente':      faseA.pendiente += 1; break;
+        case 'sin_conciliar':  faseA.sinConciliar += 1; break;
+      }
+
+      const faseB = calcularFaseB(linea);
+      if (faseB.estado !== 'no_aplica') {
+        faseBAplicables += 1;
+        if (faseB.estado === 'contabilizada') faseBContabilizadas += 1;
+      }
+    }
+
+    return {
+      totalDepositos, totalRetiros, flujoNeto: totalDepositos - totalRetiros,
+      faseA,
+      faseB: {
+        contabilizadas: faseBContabilizadas,
+        aplicables: faseBAplicables,
+        porcentaje: faseBAplicables === 0 ? 0 : Math.round((faseBContabilizadas / faseBAplicables) * 100),
+      },
+    };
   }
 
   onFiltroChange(): void {

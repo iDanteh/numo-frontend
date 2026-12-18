@@ -76,6 +76,46 @@ describe('ConciliacionManualDiferenciaModalComponent (TestBed, Chrome real vía 
     expect(cerrado).toBe(false);
   });
 
+  describe('badge de comparación (WU3): no afirma "Cuadrado" sin evidencia real', () => {
+    it('resultado !== "diferencia" y sin saldoErp real: NO afirma "Cuadrado", muestra estado neutral', () => {
+      const linea: LineaConCruce = { ...LINEA, resultado: 'registrado', diferencia: null };
+      const movimiento: MovimientoConCxcs = { ...MOVIMIENTO, saldoErp: null };
+      const fixture = crear(linea, movimiento);
+
+      expect(fixture.componentInstance.comparacion).toBe('sin_comparacion');
+      expect(fixture.componentInstance.cuadrado).toBe(false);
+      const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+      expect(texto).not.toContain('Cuadrado');
+      expect(texto).toContain('Sin comparación aplicable');
+    });
+
+    it('resultado !== "diferencia" pero con saldoErp real e igual al monto del banco: SÍ puede decir "Cuadrado" (evidencia real)', () => {
+      const linea: LineaConCruce = { ...LINEA, resultado: 'conciliado', diferencia: null, deposito: 500, retiro: null };
+      const movimiento: MovimientoConCxcs = { ...MOVIMIENTO, saldoErp: 500 };
+      const fixture = crear(linea, movimiento);
+
+      expect(fixture.componentInstance.comparacion).toBe('cuadrado');
+      const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+      expect(texto).toContain('Cuadrado');
+    });
+
+    it('resultado !== "diferencia" con saldoErp real distinto al monto del banco: "Con diferencia", no "Cuadrado"', () => {
+      const linea: LineaConCruce = { ...LINEA, resultado: 'registrado', diferencia: null, deposito: 500, retiro: null };
+      const movimiento: MovimientoConCxcs = { ...MOVIMIENTO, saldoErp: 480 };
+      const fixture = crear(linea, movimiento);
+
+      expect(fixture.componentInstance.comparacion).toBe('diferencia');
+      const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+      expect(texto).toContain('Con diferencia');
+      expect(texto).not.toContain('Cuadrado');
+    });
+
+    it('resultado === "diferencia": sigue usando linea.diferencia como antes', () => {
+      const fixture = crear(LINEA, MOVIMIENTO);
+      expect(fixture.componentInstance.comparacion).toBe('diferencia');
+    });
+  });
+
   it('botón cerrar emite cerrar', () => {
     const fixture = crear(LINEA, MOVIMIENTO);
     let cerrado = false;

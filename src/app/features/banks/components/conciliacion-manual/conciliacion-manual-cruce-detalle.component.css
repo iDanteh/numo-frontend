@@ -1,12 +1,21 @@
-.cmcd-cxc { font-size: 11.5px; color: #334155; padding: .3rem 0; border-top: 1px dashed #E2E8F0; }
+.cmcd-cxc { font-size: 11.5px; color: var(--cm-slate, #334155); padding: .3rem 0; border-top: 1px dashed var(--cm-line, #E2E8F0); }
 .cmcd-cxc:first-child { border-top: none; }
-.cmcd-head { display: flex; align-items: center; gap: .5rem; }
-.cmcd-serie-folio { font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums; }
+.cmcd-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.cmcd-serie-folio { font-weight: 600; color: var(--cm-ink, #0F172A); font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; }
 .cmcd-facturado {
   font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: .1rem .5rem; text-transform: uppercase;
 }
-.cmcd-facturado--si { color: #166534; background: #DCFCE7; }
-.cmcd-facturado--no { color: #92400E; background: #FEF3C7; }
-.cmcd-folio-fiscal { color: #64748B; font-size: 10.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.cmcd-sin-poliza { color: #B91C1C; font-style: italic; margin-top: .15rem; }
-.cmcd-polizas { margin: .15rem 0 0; padding-left: 1.1rem; }
+.cmcd-facturado--si { color: var(--cm-emerald, #166534); background: #DCFCE7; }
+.cmcd-facturado--no { color: var(--cm-amber, #92400E); background: #FEF3C7; }
+.cmcd-folio-fiscal {
+  color: var(--cm-ink-subtle, #64748B); font-size: 10.5px; font-family: var(--cm-font-mono, monospace);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.cmcd-copiar-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 5px;
+  padding: .05rem .4rem; font-size: 9px; font-weight: 600; font-family: 'DM Sans', inherit;
+  color: var(--cm-ink-muted, #475569); cursor: pointer; margin-left: auto;
+}
+.cmcd-copiar-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmcd-sin-poliza { color: var(--cm-rose, #B91C1C); font-style: italic; margin-top: .15rem; }
+.cmcd-polizas { margin: .15rem 0 0; padding-left: 1.1rem; font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; }
