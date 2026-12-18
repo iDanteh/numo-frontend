@@ -1,76 +1,196 @@
-.cmt-empty { font-size: 12px; color: #94A3B8; padding: 1rem 0; text-align: center; }
-
-.cmt-filtros {
-  display: flex; gap: 1rem; margin-bottom: .75rem; flex-wrap: wrap;
-  /* Fijo dentro del scroll propio de .cm-cruce (mismo patrón que .tc-filtros-sticky en
-     transferencias-caja-panel.component.css): el filtro de Facturación no debe perderse
-     al recorrer la lista -- padding/background viven ACÁ, en el propio elemento sticky,
-     nunca en un ancestro, o el contenido se transparenta detrás al hacer scroll. */
-  position: sticky; top: 0; z-index: 2; background: #fff; padding-top: .5rem;
+.cmt-empty { font-size: 12px; color: var(--cm-ink-subtle, #94A3B8); padding: 1rem 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: .5rem; }
+.cmt-empty-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .35rem .8rem;
+  background: var(--cm-surface, #fff); color: var(--cm-accent, #1D4ED8); font-size: 11.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer;
 }
-.cmt-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: #64748B; font-weight: 600; }
-.cmt-campo select, .cmt-campo input {
-  border: 1px solid #E2E8F0; border-radius: 7px; padding: .4rem .6rem; font-size: 12.5px; color: #0F172A;
-  font-family: inherit; min-width: 160px;
+.cmt-empty-btn:hover { background: var(--cm-accent-soft, #EFF6FF); }
+
+/* Layout: tabla + panel lateral opcional (modo "Panel lateral") lado a lado, sin
+   reflow del resto de la página -- grid de 2 columnas que colapsa a 1 cuando no
+   hay panel abierto. */
+.cmt-root { display: grid; grid-template-columns: 1fr; gap: 1rem; align-items: start; }
+.cmt-root:has(.cmt-panel-lateral) { grid-template-columns: 1fr 360px; }
+.cmt-col-tabla { min-width: 0; }
+
+/* ── Toolbar: pestañas Fase A + búsqueda + modo, y fila secundaria de filtros ─── */
+.cmt-toolbar {
+  position: sticky; top: 0; z-index: 2; background: var(--cm-surface, #fff); padding-top: .4rem;
+  display: flex; flex-direction: column; gap: .6rem; margin-bottom: .75rem;
+}
+.cmt-toolbar-fila { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.cmt-toolbar-fila--secundaria { gap: 1rem; }
+
+.cmt-tabs { display: flex; flex-wrap: wrap; gap: .3rem; }
+.cmt-tab {
+  display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--cm-line, #E2E8F0);
+  background: var(--cm-surface, #fff); border-radius: 999px; padding: .3rem .7rem; font-size: 11.5px;
+  font-weight: 600; color: var(--cm-ink-muted, #475569); font-family: inherit; cursor: pointer;
+  transition: border-color .12s, background .12s, color .12s;
+}
+.cmt-tab:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmt-tab--activo {
+  background: var(--cm-accent, #1D4ED8); border-color: var(--cm-accent, #1D4ED8); color: #fff;
+}
+.cmt-tab-count {
+  font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; font-size: 10px;
+  opacity: .85;
 }
 
-/* Búsqueda por importe/folio NUMO -- mismo patrón visual que .search-wrap en
-   banks.component.css, adaptado a la paleta de esta tabla (.cmt-campo). */
+.cmt-modo { display: flex; border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
+.cmt-modo-btn {
+  border: none; background: var(--cm-surface, #fff); color: var(--cm-ink-muted, #475569); font-size: 11.5px;
+  font-weight: 600; font-family: inherit; padding: .35rem .65rem; cursor: pointer; transition: background .12s, color .12s;
+}
+.cmt-modo-btn + .cmt-modo-btn { border-left: 1px solid var(--cm-line, #E2E8F0); }
+.cmt-modo-btn--activo { background: var(--cm-accent-soft, #EFF6FF); color: var(--cm-accent, #1D4ED8); }
+
+.cmt-expandir-btn {
+  margin-left: auto; border: 1px dashed var(--cm-line, #E2E8F0); background: none; border-radius: 7px;
+  padding: .35rem .7rem; font-size: 11.5px; font-weight: 600; color: var(--cm-ink-muted, #475569);
+  font-family: inherit; cursor: pointer;
+}
+.cmt-expandir-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+
+.cmt-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: var(--cm-ink-subtle, #64748B); font-weight: 600; }
+.cmt-campo select {
+  border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .4rem .6rem; font-size: 12.5px;
+  color: var(--cm-ink, #0F172A); font-family: inherit; min-width: 140px;
+}
+
 .cmt-busqueda-wrap {
-  display: flex; align-items: center; gap: .35rem; flex: 1; min-width: 220px; max-width: 320px;
-  background: #fff; border: 1px solid #E2E8F0; border-radius: 7px; padding: .4rem .6rem;
+  display: flex; align-items: center; gap: .35rem; flex: 1; min-width: 220px; max-width: 360px;
+  background: var(--cm-surface, #fff); border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .4rem .6rem;
 }
 .cmt-busqueda-ico { flex-shrink: 0; }
 .cmt-busqueda-inp {
   flex: 1; border: none; outline: none; font-size: 12.5px; font-family: inherit;
-  color: #0F172A; background: transparent; min-width: 0;
+  color: var(--cm-ink, #0F172A); background: transparent; min-width: 0;
 }
-.cmt-busqueda-inp::placeholder { color: #94A3B8; }
+.cmt-busqueda-inp::placeholder { color: var(--cm-ink-subtle, #94A3B8); }
 .cmt-busqueda-clear {
-  color: #94A3B8; cursor: pointer; font-size: 11px;
+  color: var(--cm-ink-subtle, #94A3B8); cursor: pointer; font-size: 11px;
   padding: .1rem .3rem; border-radius: 4px; border: none; background: none;
 }
-.cmt-busqueda-clear:hover { color: #374151; }
+.cmt-busqueda-clear:hover { color: var(--cm-ink-muted, #374151); }
 
+.cmt-tabla-scroll { overflow-x: auto; }
 .cmt-tabla { width: 100%; border-collapse: collapse; font-size: 12px; }
 .cmt-tabla thead th {
-  text-align: left; font-size: 10px; font-weight: 700; color: #94A3B8; text-transform: uppercase;
-  letter-spacing: .04em; padding: .4rem .5rem; border-bottom: 1px solid #E2E8F0;
-  /* Apilado debajo de .cmt-filtros (también sticky, top:0) dentro del mismo scroll de
-     .cm-cruce -- el offset es una estimación de la altura renderizada de .cmt-filtros
-     (~58px), nunca medida exacta; puede necesitar ajuste fino visual. */
-  position: sticky; top: 3.75rem; background: #fff; z-index: 1;
+  text-align: left; font-size: 10px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase;
+  letter-spacing: .04em; padding: .4rem .5rem; border-bottom: 1px solid var(--cm-line, #E2E8F0);
+  position: sticky; top: 5.5rem; background: var(--cm-surface, #fff); z-index: 1;
+  white-space: nowrap;
 }
-.cmt-tabla td { padding: .5rem; border-bottom: 1px solid #F1F5F9; color: #334155; }
+.cmt-tabla td { padding: .5rem; border-bottom: 1px solid var(--cm-line-subtle, #F1F5F9); color: var(--cm-slate, #334155); }
 
 .cmt-fila { cursor: pointer; }
-.cmt-fila:hover { background: #F8FAFF; }
-.cmt-toggle { width: 1.2rem; color: #94A3B8; }
-.cmt-fecha { color: #94A3B8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmt-fila:hover { background: var(--cm-accent-soft, #F8FAFF); }
+.cmt-fila--activa { background: var(--cm-accent-soft, #EFF6FF); }
+.cmt-toggle { width: 1.2rem; color: var(--cm-ink-subtle, #94A3B8); }
+.cmt-fecha { color: var(--cm-ink-subtle, #94A3B8); white-space: nowrap; font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; }
 .cmt-concepto { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmt-deposito, .cmt-retiro { text-align: right; font-variant-numeric: tabular-nums; }
-.cmt-total-cxcs { text-align: center; color: #64748B; }
+.cmt-deposito, .cmt-retiro { text-align: right; font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; }
+.cmt-total-cxcs { text-align: center; color: var(--cm-ink-muted, #64748B); }
 
-.cmt-folio-numo { display: flex; flex-direction: column; gap: .15rem; font-variant-numeric: tabular-nums; }
-.cmt-folio-numo-item { color: #64748B; font-size: 11px; }
+.cmt-folio-numo { display: flex; flex-direction: column; gap: .15rem; font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; }
+.cmt-folio-numo-item { color: var(--cm-ink-muted, #64748B); font-size: 11px; }
 .cmt-folio-numo-item--clickable {
-  color: #1D4ED8; font-weight: 600; cursor: pointer; text-decoration: underline dotted;
+  color: var(--cm-accent, #1D4ED8); font-weight: 600; cursor: pointer; text-decoration: underline dotted;
 }
-.cmt-folio-numo-item--clickable:hover { color: #1E3A8A; }
+.cmt-folio-numo-item--clickable:hover { color: var(--cm-accent-hover, #1E3A8A); }
 
+/* Estados tipográficos sobrios: punto/ícono + texto con contraste, nunca solo color
+   (checklist: "quitar la cápsula verde brillante"). */
 .cmt-badge {
   font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: .15rem .55rem; text-transform: uppercase;
 }
-.cmt-badge--conciliado  { color: #166534; background: #DCFCE7; }
-.cmt-badge--registrado  { color: #3730A3; background: #E0E7FF; }
-.cmt-badge--diferencia  { color: #B91C1C; background: #FEE2E2; }
-.cmt-badge--ambiguo     { color: #92400E; background: #FEF3C7; }
-.cmt-badge--falta       { color: #475569; background: #F1F5F9; }
-.cmt-badge--fuera_mes   { color: #475569; background: #F1F5F9; }
+.cmt-badge--conciliado  { color: var(--cm-emerald, #166534); background: #DCFCE7; }
+.cmt-badge--registrado  { color: var(--cm-accent, #3730A3); background: #E0E7FF; }
+.cmt-badge--diferencia  { color: var(--cm-rose, #B91C1C); background: #FEE2E2; }
+.cmt-badge--ambiguo     { color: var(--cm-amber, #92400E); background: #FEF3C7; }
+.cmt-badge--falta       { color: var(--cm-slate, #475569); background: #F1F5F9; }
+.cmt-badge--fuera_mes   { color: var(--cm-slate, #475569); background: #F1F5F9; }
 
-.cmt-detalle-fila td { background: #FAFBFF; padding: .6rem .75rem; }
-.cmt-movimiento { margin-bottom: .5rem; }
+.cmt-faseb { white-space: nowrap; }
+.cmt-faseb-badge {
+  display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; font-weight: 600;
+  font-family: var(--cm-font-mono, monospace);
+}
+.cmt-faseb-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.cmt-faseb-badge--contabilizada { color: var(--cm-slate, #334155); }
+.cmt-faseb-badge--contabilizada::before { background: var(--cm-emerald-dot, #059669); }
+.cmt-faseb-badge--en_espera { color: var(--cm-amber, #92400E); }
+.cmt-faseb-badge--en_espera::before { background: var(--cm-amber-dot, #D97706); }
+.cmt-faseb-badge--sin_poliza, .cmt-faseb-badge--diferencia { color: var(--cm-rose, #BE123C); }
+.cmt-faseb-badge--sin_poliza::before, .cmt-faseb-badge--diferencia::before { background: var(--cm-rose-dot, #E11D48); }
+.cmt-faseb-badge--no_aplica { color: var(--cm-ink-subtle, #94A3B8); }
+.cmt-faseb-badge--no_aplica::before { background: var(--cm-slate-dot, #CBD5E1); }
+.cmt-faseb-alerta { flex-shrink: 0; }
+.cmt-faseb-mas { color: var(--cm-ink-subtle, #94A3B8); font-weight: 500; }
+
+.cmt-detalle-fila td { background: #FAFBFF; padding: .7rem .9rem; }
+.cmt-movimiento { margin-bottom: .75rem; }
 .cmt-movimiento:last-child { margin-bottom: 0; }
-.cmt-movimiento-id { font-size: 10.5px; font-weight: 700; color: #64748B; margin-bottom: .2rem; }
-.cmt-sin-movimientos, .cmt-sin-cxcs { font-size: 11.5px; color: #94A3B8; font-style: italic; }
-.cmt-con-ficha { font-size: 11.5px; color: #3730A3; }
+.cmt-movimiento-id {
+  display: flex; align-items: center; gap: .5rem; font-size: 10.5px; font-weight: 700;
+  color: var(--cm-ink-muted, #64748B); margin-bottom: .4rem; font-family: var(--cm-font-mono, monospace);
+}
+.cmt-copiar-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 5px;
+  padding: .05rem .4rem; font-size: 9.5px; font-weight: 600; font-family: 'DM Sans', inherit;
+  color: var(--cm-ink-muted, #475569); cursor: pointer; text-transform: none;
+}
+.cmt-copiar-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+
+.cmt-sin-movimientos, .cmt-sin-cxcs { font-size: 11.5px; color: var(--cm-ink-subtle, #94A3B8); font-style: italic; }
+.cmt-con-ficha { font-size: 11.5px; color: var(--cm-accent, #3730A3); }
+
+/* ── Panel de 3 etapas: 01. Extracto / 02. Fase A / 03. Fase B ────────────────── */
+.cmt-etapas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
+.cmt-etapa { border-left: 2px solid var(--cm-line, #E2E8F0); padding-left: .7rem; min-width: 0; }
+.cmt-etapa-titulo {
+  font-size: 9.5px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase;
+  letter-spacing: .05em; margin-bottom: .4rem;
+}
+.cmt-etapa-datos { display: grid; grid-template-columns: auto 1fr; gap: .3rem .6rem; margin: 0; }
+.cmt-etapa-datos dt { font-size: 10px; color: var(--cm-ink-subtle, #94A3B8); white-space: nowrap; }
+.cmt-etapa-datos dd {
+  font-size: 11.5px; color: var(--cm-slate, #334155); margin: 0; text-align: right;
+  font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums;
+}
+.cmt-etapa-concepto {
+  text-align: left; font-family: 'DM Sans', inherit; white-space: normal; overflow-wrap: anywhere;
+  grid-column: 1 / -1;
+}
+.cmt-etapa-diferencia { font-weight: 700; color: var(--cm-rose, #B91C1C); }
+
+/* ── Panel lateral (modo "Panel lateral") ──────────────────────────────────────── */
+.cmt-panel-lateral {
+  position: sticky; top: 5.5rem; border: 1px solid var(--cm-line, #E2E8F0); border-radius: 10px;
+  background: var(--cm-surface, #fff); max-height: 75vh; overflow-y: auto; display: flex; flex-direction: column;
+}
+.cmt-panel-lateral-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem;
+  padding: .75rem .85rem; border-bottom: 1px solid var(--cm-line, #E2E8F0); font-size: 11.5px;
+  font-weight: 700; color: var(--cm-ink, #0F172A); position: sticky; top: 0; background: var(--cm-surface, #fff);
+}
+.cmt-panel-lateral-cerrar {
+  border: none; background: none; color: var(--cm-ink-subtle, #94A3B8); font-size: 12px; cursor: pointer; flex-shrink: 0;
+}
+.cmt-panel-lateral-cerrar:hover { color: var(--cm-ink-muted, #374151); }
+.cmt-panel-lateral-body { padding: .85rem; }
+.cmt-panel-lateral .cmt-etapas { grid-template-columns: 1fr; gap: .75rem; }
+
+@media (max-width: 1200px) {
+  .cmt-root:has(.cmt-panel-lateral) { grid-template-columns: 1fr; }
+  .cmt-panel-lateral { position: static; max-height: none; }
+}
+
+:host :is(button, select, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--cm-accent, #1D4ED8); outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

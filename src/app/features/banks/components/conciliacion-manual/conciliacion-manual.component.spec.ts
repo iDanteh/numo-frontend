@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
@@ -128,5 +128,32 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     respuesta$.next(FAKE_CRUCE);
 
     expect(component.cruce).toBeNull();
+  });
+
+  describe('historial drawer: carrera cerrar/reabrir', () => {
+    it('reabrir el drawer dentro de los 200ms de haberlo cerrado cancela el cierre pendiente', fakeAsync(() => {
+      fixture.detectChanges();
+
+      component.abrirHistorialDrawer();
+      expect(component.historialDrawerAbierto).toBe(true);
+
+      component.cerrarHistorialDrawer();
+      tick(50); // el usuario reabre ANTES de que el timeout de 200ms dispare
+      component.abrirHistorialDrawer();
+
+      tick(200); // deja pasar el timeout original del primer cierre
+      expect(component.historialDrawerAbierto).toBe(true);
+      expect(component.historialDrawerVisible).toBe(true);
+    }));
+
+    it('sin reapertura, cerrar el drawer sí lo cierra tras los 200ms (comportamiento normal intacto)', fakeAsync(() => {
+      fixture.detectChanges();
+
+      component.abrirHistorialDrawer();
+      component.cerrarHistorialDrawer();
+      tick(200);
+
+      expect(component.historialDrawerAbierto).toBe(false);
+    }));
   });
 });

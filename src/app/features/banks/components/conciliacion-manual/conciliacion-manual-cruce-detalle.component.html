@@ -5,6 +5,9 @@
       {{ facturado ? 'Facturado' : 'No facturado' }}
     </span>
     <span *ngIf="facturado" class="cmcd-folio-fiscal">{{ cxc.folioFiscal }}</span>
+    <button *ngIf="facturado" type="button" class="cmcd-copiar-btn" (click)="copiarFolioFiscal()" title="Copiar UUID CFDI">
+      {{ copiado ? (copiadoOk ? 'Copiado ✓' : 'No se pudo copiar') : 'Copiar UUID' }}
+    </button>
   </div>
 
   <div *ngIf="sinPoliza" class="cmcd-sin-poliza">Sin póliza encontrada</div>

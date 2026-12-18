@@ -235,6 +235,56 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     });
   });
 
+  describe('ngOnChanges: reset de estado de inspección al cambiar de corrida', () => {
+    it('reasignar `lineas` cierra el panel lateral abierto de la corrida anterior', () => {
+      const fixture = crear([LINEA_CON_POLIZA]);
+      fixture.componentInstance.setModoInspeccion('panel');
+      fixture.componentInstance.abrirPanel(LINEA_CON_POLIZA);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.panelAbierto).toEqual(LINEA_CON_POLIZA);
+
+      fixture.componentInstance.lineas = [LINEA_SIN_POLIZA];
+      fixture.componentInstance.ngOnChanges({ lineas: {} as any });
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.panelAbierto).toBeNull();
+    });
+
+    it('reasignar `lineas` cierra el modal de diferencia abierto de la corrida anterior', () => {
+      const fixture = crear([LINEA_DIFERENCIA]);
+      fixture.componentInstance.abrirDiferencia(LINEA_DIFERENCIA, LINEA_DIFERENCIA.movimientos[0]);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.diferenciaAbierta).not.toBeNull();
+
+      fixture.componentInstance.lineas = [LINEA_SIN_POLIZA];
+      fixture.componentInstance.ngOnChanges({ lineas: {} as any });
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.diferenciaAbierta).toBeNull();
+    });
+
+    it('reasignar `lineas` colapsa la fila expandida en modo "en fila"', () => {
+      const fixture = crear([LINEA_CON_POLIZA]);
+      fixture.componentInstance.toggle(LINEA_CON_POLIZA.idx);
+      expect(fixture.componentInstance.isExpanded(LINEA_CON_POLIZA.idx)).toBe(true);
+
+      fixture.componentInstance.lineas = [LINEA_SIN_POLIZA];
+      fixture.componentInstance.ngOnChanges({ lineas: {} as any });
+
+      expect(fixture.componentInstance.isExpanded(LINEA_CON_POLIZA.idx)).toBe(false);
+    });
+
+    it('un ngOnChanges sin cambios en `lineas` no resetea el panel abierto', () => {
+      const fixture = crear([LINEA_CON_POLIZA]);
+      fixture.componentInstance.setModoInspeccion('panel');
+      fixture.componentInstance.abrirPanel(LINEA_CON_POLIZA);
+
+      fixture.componentInstance.ngOnChanges({});
+
+      expect(fixture.componentInstance.panelAbierto).toEqual(LINEA_CON_POLIZA);
+    });
+  });
+
   describe('filtros', () => {
     function filas(fixture: any): HTMLElement[] {
       return Array.from(fixture.nativeElement.querySelectorAll('tr.cmt-fila'));
