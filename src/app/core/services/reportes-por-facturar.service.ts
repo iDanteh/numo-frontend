@@ -274,6 +274,10 @@ export class ReportesPorFacturarService {
   liberarFueraPlazo(rfc: string, ids: string[], motivo: string, formato: FormatoLiberacion): Observable<{ numero: string; liberadas: VentaFueraPlazo[]; siguenBloqueadas: number }> {
     return this.api.post<{ numero: string; liberadas: VentaFueraPlazo[]; siguenBloqueadas: number }>(`${this.path}/fichas/fuera-plazo/liberar`, { rfc, ids, motivo, formato });
   }
+  /** Revierte una autorización de liberación (2026-12-18): sus ventas vuelven a "Por autorizar" y la sucursal se puede volver a bloquear. */
+  revertirLiberacion(rfc: string, numero: string, motivo: string): Observable<{ numero: string; revertidas: number; sucursal: string | null; bloqueada: boolean; bloqueantes: number }> {
+    return this.api.post<{ numero: string; revertidas: number; sucursal: string | null; bloqueada: boolean; bloqueantes: number }>(`${this.path}/fichas/fuera-plazo/liberar/revertir`, { rfc, numero, motivo });
+  }
   /** Autoriza (desbloquea) ventas fuera de plazo con el motivo; van obligatorias en la siguiente ficha. */
   autorizarFueraPlazo(rfc: string, ids: string[], motivo: string): Observable<{ autorizadas: VentaFueraPlazo[] }> {
     return this.api.post<{ autorizadas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo/autorizar`, { rfc, ids, motivo });
