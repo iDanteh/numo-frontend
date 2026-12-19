@@ -368,6 +368,17 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.buscarDepositos();
   }
 
+  /** Ficha abierta en la ventana del desglose (pestaña Depósitos). */
+  depVer: FichaConDepositos | null = null;
+
+  verDesgloseDep(f: FichaConDepositos): void {
+    this.depVer = f;
+  }
+
+  porIdFicha(_: number, f: FichaConDepositos): string {
+    return f.id;
+  }
+
   comoTexto(d: DepositoDeFicha): string {
     return d.como === 'ligado' ? 'Ligado (Ficha de efectivo +)' : d.como === 'ambos' ? 'Folio escrito y ligado' : 'Folio escrito en Ficha';
   }
