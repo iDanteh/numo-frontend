@@ -69,39 +69,26 @@
     <div *ngIf="cargandoDep && !dep" class="text-xs text-muted">Cargando…</div>
     <div *ngIf="dep && !dep.length" class="fe-hist__vacio">No hay fichas {{ depRelacion === 'sin' ? 'sin depósitos' : 'con depósitos' }}{{ depQ.trim() ? ' con esa búsqueda' : '' }}.</div>
 
-    <div class="fe-dep__ficha" *ngFor="let f of dep" [class.fe-hist__fila--cancelada]="f.estado === 'cancelada'">
-      <div class="fe-dep__cab">
-        <div class="fe-dep__id">
-          <span class="fe-hist__folio">{{ folioTexto(f.folio) }}</span>
-          <span class="fe-dep__suc">{{ f.sucursal || '—' }}</span>
-          <span class="fe-dep__per">{{ periodoTexto(f) }}</span>
-          <span *ngIf="f.estado === 'cancelada'" class="fe-hist__estado fe-hist__estado--cancelada">Cancelada</span>
-        </div>
-        <div class="fe-dep__nums">
-          <div><span>Total ficha</span><b>{{ f.total | currency:'MXN':'symbol-narrow' }}</b></div>
-          <div><span>Depósitos ({{ f.numDepositos }})</span><b>{{ f.sumaDepositos | currency:'MXN':'symbol-narrow' }}</b></div>
-          <div *ngIf="f.numCargos"><span>Cargos ({{ f.numCargos }})</span><b>{{ f.sumaCargos | currency:'MXN':'symbol-narrow' }}</b></div>
-          <div><span>Diferencia</span><b [class.fe-mal]="f.cuadre === 'falta' || f.cuadre === 'sobra'">{{ f.diferencia | currency:'MXN':'symbol-narrow' }}</b></div>
-          <div><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></div>
-        </div>
-      </div>
-      <div class="fe-tabla" *ngIf="f.depositos.length">
-        <table class="cfdi-table fe-dep__tabla">
-          <thead><tr><th>Fecha</th><th>Banco</th><th>Folio</th><th>Concepto</th><th class="num">Depósito</th><th class="num">Cargo</th><th>Relación</th><th>Capturó</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let d of f.depositos" [class.fe-dep__cargo]="d.retiro">
-              <td class="font-mono">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
-              <td>{{ d.banco }}</td>
-              <td class="font-mono">{{ d.folio || '—' }}</td>
-              <td class="fe-dep__concepto" [title]="d.concepto">{{ d.concepto }}</td>
-              <td class="num">{{ d.deposito ? (d.deposito | currency:'MXN':'symbol-narrow') : '' }}</td>
-              <td class="num">{{ d.retiro ? (d.retiro | currency:'MXN':'symbol-narrow') : '' }}</td>
-              <td class="fe-ventas__sub">{{ comoTexto(d) }}</td>
-              <td>{{ d.capturadoPor || '—' }}<div class="fe-ventas__sub" *ngIf="d.capturadoEn">{{ d.capturadoEn | date:'dd/MM/yy HH:mm' }}</div></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <!-- Listado (2026-12-18, pedido del usuario): una fila por ficha; clic abre la ventana con el desglose. -->
+    <div class="fe-hist__marco" *ngIf="dep?.length">
+      <table class="fe-hist fe-dep__lista">
+        <thead>
+          <tr><th>Folio</th><th>Sucursal</th><th>Periodo</th><th class="num">Total ficha</th><th class="num">Depósitos</th><th class="num">Diferencia</th><th>Estado</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let f of dep; trackBy: porIdFicha" class="fe-hist__fila fe-dep__fila" [class.fe-hist__fila--cancelada]="f.estado === 'cancelada'"
+              (click)="verDesgloseDep(f)" tabindex="0" (keydown.enter)="verDesgloseDep(f)" [title]="'Ver el desglose de la ficha ' + folioTexto(f.folio)">
+            <td><span class="fe-hist__folio">{{ folioTexto(f.folio) }}</span></td>
+            <td class="fe-hist__suc">{{ f.sucursal || '—' }}</td>
+            <td class="fe-hist__periodo">{{ periodoTexto(f) }}<div class="fe-hist__sub" *ngIf="f.estado === 'cancelada'">Cancelada</div></td>
+            <td class="num">{{ f.total | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ f.sumaDepositos | currency:'MXN':'symbol-narrow' }}<div class="fe-hist__sub">{{ f.numDepositos }} {{ f.numDepositos === 1 ? 'depósito' : 'depósitos' }}{{ f.numCargos ? ' · ' + f.numCargos + (f.numCargos === 1 ? ' cargo ' : ' cargos ') + (f.sumaCargos | currency:'MXN':'symbol-narrow') : '' }}</div></td>
+            <td class="num" [class.fe-mal]="f.cuadre === 'falta' || f.cuadre === 'sobra'">{{ f.diferencia | currency:'MXN':'symbol-narrow' }}</td>
+            <td><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></td>
+            <td class="fe-dep__ir">›</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <div class="fe-pag" *ngIf="dep && depTotal > 0">
@@ -120,6 +107,45 @@
       </label>
     </div>
   </div>
+
+  <!-- Desglose de una ficha (pestaña Depósitos, 2026-12-18) -->
+  <app-modal *ngIf="depVer as f" [title]="'Ficha ' + folioTexto(f.folio) + ' · ' + (f.sucursal || '')" size="xl" (close)="depVer = null">
+    <div class="fe-depm">
+      <div class="fe-depm__per">{{ periodoTexto(f) }} · guardó {{ f.creadoPor?.nombre || '—' }} {{ f.createdAt | date:'dd/MM/yy HH:mm' }}<span *ngIf="f.estado === 'cancelada'" class="fe-hist__estado fe-hist__estado--cancelada">Cancelada</span></div>
+      <div class="fe-depm__nums">
+        <div><span>Total ficha</span><b>{{ f.total | currency:'MXN':'symbol-narrow' }}</b></div>
+        <div><span>Depósitos ({{ f.numDepositos }})</span><b>{{ f.sumaDepositos | currency:'MXN':'symbol-narrow' }}</b></div>
+        <div *ngIf="f.numCargos"><span>Cargos ({{ f.numCargos }})</span><b>{{ f.sumaCargos | currency:'MXN':'symbol-narrow' }}</b></div>
+        <div><span>Diferencia</span><b [class.fe-mal]="f.cuadre === 'falta' || f.cuadre === 'sobra'">{{ f.diferencia | currency:'MXN':'symbol-narrow' }}</b></div>
+        <div><span>Estado</span><b><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></b></div>
+      </div>
+      <p *ngIf="f.numCargos" class="fe-depm__nota">Los cargos (p. ej. cheques pagados) cuentan como parte del efectivo de la ficha: se usó para pagarlos en lugar de depositarse.</p>
+      <div *ngIf="!f.depositos.length" class="fe-hist__vacio">Esta ficha no tiene movimientos de Bancos relacionados.</div>
+      <div class="fe-depm__tabla" *ngIf="f.depositos.length">
+        <table class="cfdi-table fe-dep__tabla">
+          <thead><tr><th>Fecha</th><th>Banco</th><th>Folio</th><th>Concepto</th><th class="num">Depósito</th><th class="num">Cargo</th><th>Relación</th><th>Capturó</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let d of f.depositos" [class.fe-dep__cargo]="d.retiro">
+              <td class="font-mono">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
+              <td>{{ d.banco }}</td>
+              <td class="font-mono">{{ d.folio || '—' }}</td>
+              <td class="fe-dep__concepto" [title]="d.concepto">{{ d.concepto }}</td>
+              <td class="num">{{ d.deposito ? (d.deposito | currency:'MXN':'symbol-narrow') : '' }}</td>
+              <td class="num">{{ d.retiro ? (d.retiro | currency:'MXN':'symbol-narrow') : '' }}</td>
+              <td class="fe-ventas__sub">{{ comoTexto(d) }}</td>
+              <td>{{ d.capturadoPor || '—' }}<div class="fe-ventas__sub" *ngIf="d.capturadoEn">{{ d.capturadoEn | date:'dd/MM/yy HH:mm' }}</div></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr><td colspan="4"><b>Total</b></td><td class="num"><b>{{ f.sumaDepositos | currency:'MXN':'symbol-narrow' }}</b></td><td class="num"><b>{{ f.numCargos ? (f.sumaCargos | currency:'MXN':'symbol-narrow') : '' }}</b></td><td colspan="2"></td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+    <div modal-footer>
+      <button class="btn btn-primary" type="button" (click)="depVer = null">Cerrar</button>
+    </div>
+  </app-modal>
 
   <!-- ═════════════ FUERA DE PLAZO ═════════════ -->
   <div class="table-card fe-form fe-no-imprimir" *ngIf="vistaActual === 'fueraPlazo'">
@@ -873,21 +899,28 @@
   .fe-dep__chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: .2rem .7rem; font-size: .78rem; color: #334155; cursor: pointer; }
   .fe-dep__chip--on { background: #334155; border-color: #334155; color: #fff; font-weight: 600; }
   .fe-dep__sin { font-size: .78rem; color: #64748b; margin-left: .3rem; }
-  .fe-dep__ficha { border: 1px solid #e2e8f0; border-radius: .5rem; margin-top: .75rem; overflow: hidden; background: #fff; }
-  .fe-dep__cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .6rem .8rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
-  .fe-dep__id { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; }
-  .fe-dep__suc { font-weight: 600; color: #1e293b; }
-  .fe-dep__per { font-size: .78rem; color: #64748b; }
-  .fe-dep__nums { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
-  .fe-dep__nums > div { display: flex; flex-direction: column; align-items: flex-end; }
-  .fe-dep__nums span { font-size: .7rem; color: #64748b; }
-  .fe-dep__nums b { font-size: .9rem; font-variant-numeric: tabular-nums; }
   .fe-dep__res { font-size: .78rem !important; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; }
   .fe-dep__res--cuadra { background: #dcfce7; color: #166534 !important; }
   .fe-dep__res--falta { background: #fef3c7; color: #92400e !important; }
   .fe-dep__res--sobra { background: #e0e7ff; color: #3730a3 !important; }
   .fe-dep__res--sin { background: #f1f5f9; color: #475569 !important; }
+  .fe-hist.fe-dep__lista { table-layout: auto; min-width: 860px; }
+  .fe-dep__fila { cursor: pointer; }
+  .fe-dep__fila:hover td { background: #f1f5f9; }
+  .fe-dep__fila:focus-visible { outline: 2px solid #4f46e5; outline-offset: -2px; }
+  .fe-dep__ir { color: #94a3b8; font-size: 1.1rem; text-align: center; width: 1.5rem; }
+  .fe-depm { display: block; flex-shrink: 0; }
+  .fe-depm__per { font-size: .82rem; color: #64748b; margin-bottom: .6rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .fe-depm__nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; margin-bottom: .75rem; }
+  .fe-depm__nums > div { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .5rem .7rem; }
+  .fe-depm__nums > div > span { display: block; font-size: .72rem; color: #64748b; }
+  .fe-depm__nums b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .fe-depm__nota { font-size: .78rem; color: #64748b; margin: 0 0 .6rem; }
+  .fe-depm__tabla { overflow-x: auto; flex-shrink: 0; }
+  .fe-dep__tabla tfoot td { border-top: 2px solid #cbd5e1; font-size: .82rem; }
   .fe-dep__tabla { margin: 0; }
+  .fe-dep__tabla th { text-align: left; }
+  .fe-dep__tabla th.num { text-align: right; }
   .fe-dep__tabla td, .fe-dep__tabla th { font-size: .8rem; }
   .fe-dep__concepto { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fe-dep__cargo td { color: #9a3412; }
