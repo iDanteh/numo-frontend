@@ -18,6 +18,107 @@
     <button *ngIf="puedeFueraPlazo" class="fe-tab" [class.fe-tab--on]="vistaActual === 'fueraPlazo'" (click)="verFueraPlazo()">
       ⏰ Fuera de plazo<span class="fe-tab__badge" *ngIf="fpPorAutorizar.length">{{ fpPorAutorizar.length }}</span>
     </button>
+    <!-- Depósitos de cada ficha (2026-12-18): solo con el permiso reportes:fichas-efectivo:depositos. -->
+    <button *ngIf="puedeDepositos" class="fe-tab" [class.fe-tab--on]="vistaActual === 'depositos'" (click)="verDepositos()">🏦 Depósitos</button>
+  </div>
+
+  <!-- ═════════════ DEPÓSITOS DE CADA FICHA (2026-12-18) ═════════════ -->
+  <div class="table-card fe-form fe-no-imprimir" *ngIf="vistaActual === 'depositos'">
+    <div class="fe-dep__intro">
+      Fichas guardadas con los movimientos de Bancos relacionados: los que tienen el folio de la ficha escrito en el campo <b>Ficha</b>
+      y los ligados con <b>Ficha de efectivo +</b>. <b>Cubierto</b> = depósitos + cargos (p. ej. cheques pagados con el efectivo de la ficha).
+      Se considera que cuadra con una diferencia de hasta {{ depTolerancia | currency:'MXN':'symbol-narrow' }}.
+    </div>
+    <div class="fe-form__campos">
+      <div class="form-group-sm">
+        <label class="form-label-sm">Sucursal</label>
+        <select class="form-control-sm" [(ngModel)]="depCentro" (ngModelChange)="buscarDepositos()">
+          <option [ngValue]="null">{{ sucursalesRestringidas ? 'Todas las mías' : 'Todas' }}</option>
+          <option *ngFor="let c of centros" [ngValue]="c.id">{{ c.sucursal }} ({{ c.serieFacturacion }})</option>
+        </select>
+      </div>
+      <div class="form-group-sm">
+        <label class="form-label-sm">Fichas</label>
+        <div class="fe-hist__filtro" role="group" aria-label="Fichas con o sin depósitos">
+          <button type="button" [class.fe-hist__filtro--on]="depRelacion === 'con'" (click)="filtrarDep('relacion', 'con')">Con depósitos</button>
+          <button type="button" [class.fe-hist__filtro--on]="depRelacion === 'sin'" (click)="filtrarDep('relacion', 'sin')">Sin depósitos</button>
+          <button type="button" [class.fe-hist__filtro--on]="depRelacion === 'todas'" (click)="filtrarDep('relacion', 'todas')">Todas</button>
+        </div>
+      </div>
+      <div class="form-group-sm">
+        <label class="form-label-sm">Estado</label>
+        <div class="fe-hist__filtro" role="group" aria-label="Filtrar por estado">
+          <button type="button" [class.fe-hist__filtro--on]="depEstado === 'vigente'" (click)="filtrarDep('estado', 'vigente')">🟢 Vigentes</button>
+          <button type="button" [class.fe-hist__filtro--on]="depEstado === 'cancelada'" (click)="filtrarDep('estado', 'cancelada')">🔴 Canceladas</button>
+          <button type="button" [class.fe-hist__filtro--on]="depEstado === null" (click)="filtrarDep('estado', null)">Todas</button>
+        </div>
+      </div>
+      <div class="form-group-sm fe-buscador">
+        <label class="form-label-sm">Buscar</label>
+        <input type="search" class="form-control-sm" [(ngModel)]="depQ" (keyup.enter)="buscarDepositos()" placeholder="Folio de ficha (12004) o folio del depósito en Bancos (065639)">
+      </div>
+      <button class="btn btn-primary btn-sm" [disabled]="cargandoDep" (click)="buscarDepositos()">{{ cargandoDep ? 'Buscando…' : '🔎 Buscar' }}</button>
+    </div>
+    <div class="fe-dep__chips" *ngIf="dep && depRelacion !== 'sin'">
+      <button type="button" class="fe-dep__chip" [class.fe-dep__chip--on]="depCuadre === null" (click)="filtrarDep('cuadre', null)">Todas · {{ depConteo.con }}</button>
+      <button type="button" class="fe-dep__chip fe-dep__chip--cuadra" [class.fe-dep__chip--on]="depCuadre === 'cuadra'" (click)="filtrarDep('cuadre', 'cuadra')">✅ Cuadran · {{ depConteo.cuadra }}</button>
+      <button type="button" class="fe-dep__chip fe-dep__chip--falta" [class.fe-dep__chip--on]="depCuadre === 'falta'" (click)="filtrarDep('cuadre', 'falta')">⚠ Falta depositar · {{ depConteo.falta }}</button>
+      <button type="button" class="fe-dep__chip fe-dep__chip--sobra" [class.fe-dep__chip--on]="depCuadre === 'sobra'" (click)="filtrarDep('cuadre', 'sobra')">↑ Sobra · {{ depConteo.sobra }}</button>
+      <span class="fe-dep__sin">Sin depósitos: {{ depConteo.sin }}</span>
+    </div>
+    <div *ngIf="cargandoDep && !dep" class="text-xs text-muted">Cargando…</div>
+    <div *ngIf="dep && !dep.length" class="fe-hist__vacio">No hay fichas {{ depRelacion === 'sin' ? 'sin depósitos' : 'con depósitos' }}{{ depQ.trim() ? ' con esa búsqueda' : '' }}.</div>
+
+    <div class="fe-dep__ficha" *ngFor="let f of dep" [class.fe-hist__fila--cancelada]="f.estado === 'cancelada'">
+      <div class="fe-dep__cab">
+        <div class="fe-dep__id">
+          <span class="fe-hist__folio">{{ folioTexto(f.folio) }}</span>
+          <span class="fe-dep__suc">{{ f.sucursal || '—' }}</span>
+          <span class="fe-dep__per">{{ periodoTexto(f) }}</span>
+          <span *ngIf="f.estado === 'cancelada'" class="fe-hist__estado fe-hist__estado--cancelada">Cancelada</span>
+        </div>
+        <div class="fe-dep__nums">
+          <div><span>Total ficha</span><b>{{ f.total | currency:'MXN':'symbol-narrow' }}</b></div>
+          <div><span>Depósitos ({{ f.numDepositos }})</span><b>{{ f.sumaDepositos | currency:'MXN':'symbol-narrow' }}</b></div>
+          <div *ngIf="f.numCargos"><span>Cargos ({{ f.numCargos }})</span><b>{{ f.sumaCargos | currency:'MXN':'symbol-narrow' }}</b></div>
+          <div><span>Diferencia</span><b [class.fe-mal]="f.cuadre === 'falta' || f.cuadre === 'sobra'">{{ f.diferencia | currency:'MXN':'symbol-narrow' }}</b></div>
+          <div><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></div>
+        </div>
+      </div>
+      <div class="fe-tabla" *ngIf="f.depositos.length">
+        <table class="cfdi-table fe-dep__tabla">
+          <thead><tr><th>Fecha</th><th>Banco</th><th>Folio</th><th>Concepto</th><th class="num">Depósito</th><th class="num">Cargo</th><th>Relación</th><th>Capturó</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let d of f.depositos" [class.fe-dep__cargo]="d.retiro">
+              <td class="font-mono">{{ d.fecha | date:'dd/MM/yy':'UTC' }}</td>
+              <td>{{ d.banco }}</td>
+              <td class="font-mono">{{ d.folio || '—' }}</td>
+              <td class="fe-dep__concepto" [title]="d.concepto">{{ d.concepto }}</td>
+              <td class="num">{{ d.deposito ? (d.deposito | currency:'MXN':'symbol-narrow') : '' }}</td>
+              <td class="num">{{ d.retiro ? (d.retiro | currency:'MXN':'symbol-narrow') : '' }}</td>
+              <td class="fe-ventas__sub">{{ comoTexto(d) }}</td>
+              <td>{{ d.capturadoPor || '—' }}<div class="fe-ventas__sub" *ngIf="d.capturadoEn">{{ d.capturadoEn | date:'dd/MM/yy HH:mm' }}</div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="fe-pag" *ngIf="dep && depTotal > 0">
+      <span class="fe-pag__rango">{{ (depPagina - 1) * depPorPagina + 1 }}–{{ (depPagina - 1) * depPorPagina + dep.length }} de {{ depTotal }} fichas</span>
+      <div class="fe-pag__nav">
+        <button type="button" class="fe-pag__btn" [disabled]="cargandoDep || depPagina <= 1" (click)="irPaginaDep(1)" title="Primera página">«</button>
+        <button type="button" class="fe-pag__btn" [disabled]="cargandoDep || depPagina <= 1" (click)="irPaginaDep(depPagina - 1)">‹ Anterior</button>
+        <span class="fe-pag__num">Página {{ depPagina }} de {{ depPaginas }}</span>
+        <button type="button" class="fe-pag__btn" [disabled]="cargandoDep || depPagina >= depPaginas" (click)="irPaginaDep(depPagina + 1)">Siguiente ›</button>
+        <button type="button" class="fe-pag__btn" [disabled]="cargandoDep || depPagina >= depPaginas" (click)="irPaginaDep(depPaginas)" title="Última página">»</button>
+      </div>
+      <label class="fe-pag__pp">Por página
+        <select [ngModel]="depPorPagina" (ngModelChange)="cambiarPorPaginaDep($event)">
+          <option *ngFor="let n of opcionesPorPagina" [ngValue]="n">{{ n }}</option>
+        </select>
+      </label>
+    </div>
   </div>
 
   <!-- ═════════════ FUERA DE PLAZO ═════════════ -->
@@ -748,6 +849,30 @@
   .fe-hist__filtro .fe-hist__filtro--on { background: #4f46e5; color: #fff; font-weight: 600; }
   .fe-hist__filtro .fe-hist__filtro--on:hover { background: #4338ca; }
   .fe-hist__resumen { font-size: .8rem; color: #64748b; margin: .75rem 0 .4rem; }
+  /* Depósitos de cada ficha (2026-12-18) */
+  .fe-dep__intro { font-size: .82rem; color: #475569; margin-bottom: .6rem; }
+  .fe-dep__chips { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .7rem 0 .2rem; }
+  .fe-dep__chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: .2rem .7rem; font-size: .78rem; color: #334155; cursor: pointer; }
+  .fe-dep__chip--on { background: #334155; border-color: #334155; color: #fff; font-weight: 600; }
+  .fe-dep__sin { font-size: .78rem; color: #64748b; margin-left: .3rem; }
+  .fe-dep__ficha { border: 1px solid #e2e8f0; border-radius: .5rem; margin-top: .75rem; overflow: hidden; background: #fff; }
+  .fe-dep__cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .6rem .8rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+  .fe-dep__id { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; }
+  .fe-dep__suc { font-weight: 600; color: #1e293b; }
+  .fe-dep__per { font-size: .78rem; color: #64748b; }
+  .fe-dep__nums { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
+  .fe-dep__nums > div { display: flex; flex-direction: column; align-items: flex-end; }
+  .fe-dep__nums span { font-size: .7rem; color: #64748b; }
+  .fe-dep__nums b { font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .fe-dep__res { font-size: .78rem !important; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; }
+  .fe-dep__res--cuadra { background: #dcfce7; color: #166534 !important; }
+  .fe-dep__res--falta { background: #fef3c7; color: #92400e !important; }
+  .fe-dep__res--sobra { background: #e0e7ff; color: #3730a3 !important; }
+  .fe-dep__res--sin { background: #f1f5f9; color: #475569 !important; }
+  .fe-dep__tabla { margin: 0; }
+  .fe-dep__tabla td, .fe-dep__tabla th { font-size: .8rem; }
+  .fe-dep__concepto { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fe-dep__cargo td { color: #9a3412; }
   .fe-pag { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .6rem; font-size: .8rem; color: #475569; }
   .fe-pag__nav { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
   .fe-pag__btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: .4rem; padding: .3rem .7rem; font-size: .8rem; cursor: pointer; white-space: nowrap; }

@@ -8,6 +8,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
+  FichaConDepositos, DepositoDeFicha,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -111,7 +112,7 @@ const CONCEPTOS_QUITABLES = new Set<string>(['efectivoFacturado', 'consignacionF
   encapsulation: ViewEncapsulation.None,
 })
 export class FichasEfectivoComponent implements OnInit, OnDestroy {
-  vistaActual: 'nueva' | 'historial' | 'fueraPlazo' = 'nueva';
+  vistaActual: 'nueva' | 'historial' | 'fueraPlazo' | 'depositos' = 'nueva';
 
   centros: CentroCosto[] = [];
   centroCostoId: number | null = null;
@@ -158,6 +159,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   readonly puedeVentas: boolean;
   /** Sección "Fuera de plazo" (autorizar / desbloquear): permiso reportes:fichas-efectivo:fuera-plazo (2026-12-17). */
   readonly puedeFueraPlazo: boolean;
+  /** Pestaña "Depósitos" (fichas con sus depósitos de Bancos): permiso reportes:fichas-efectivo:depositos (2026-12-18). */
+  readonly puedeDepositos: boolean;
   /** Mensaje de la sucursal bloqueada por ventas fuera de plazo al generar. */
   bloqueo: string | null = null;
 
@@ -217,6 +220,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
     this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
     this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
+    this.puedeDepositos = auth.hasPermission('reportes:fichas-efectivo:depositos');
   }
 
   ngOnInit(): void {
@@ -238,7 +242,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       error: () => this.toast.error('No se pudieron traer los bancos'),
     });
     this.entidadActiva.entidadActiva$.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.nuevaFicha(); this.historial = null; this.fp = null;
+      this.nuevaFicha(); this.historial = null; this.fp = null; this.dep = null;
       if (this.puedeFueraPlazo) this.cargarFueraPlazo();
     });
   }
@@ -304,6 +308,73 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   selFP = new Set<string>();
   motivoFP = '';
   autorizandoFP = false;
+
+  // ── Depósitos de cada ficha (2026-12-18) ──────────────────────────────────
+  // Fichas guardadas con los movimientos de Bancos que tienen su folio en el campo Ficha o que se
+  // ligaron con "Ficha de efectivo +". Cubierto = depósitos + cargos (cheques pagados con el efectivo).
+  dep: FichaConDepositos[] | null = null;
+  depCentro: number | null = null;
+  depEstado: 'vigente' | 'cancelada' | null = 'vigente';
+  depRelacion: 'con' | 'sin' | 'todas' = 'con';
+  depCuadre: 'cuadra' | 'falta' | 'sobra' | null = null;
+  depQ = '';
+  depPagina = 1;
+  depPorPagina = 20;
+  depTotal = 0;
+  depConteo = { con: 0, sin: 0, cuadra: 0, falta: 0, sobra: 0 };
+  depTolerancia = 1;
+  cargandoDep = false;
+
+  verDepositos(): void {
+    this.vistaActual = 'depositos';
+    if (!this.dep) this.buscarDepositos();
+  }
+
+  get depPaginas(): number {
+    return Math.max(1, Math.ceil(this.depTotal / this.depPorPagina));
+  }
+
+  filtrarDep(campo: 'estado' | 'relacion' | 'cuadre', valor: any): void {
+    if (campo === 'estado') this.depEstado = valor;
+    if (campo === 'relacion') { this.depRelacion = valor; if (valor === 'sin') this.depCuadre = null; }
+    if (campo === 'cuadre') this.depCuadre = valor;
+    this.buscarDepositos();
+  }
+
+  buscarDepositos(pagina = 1): void {
+    const rfc = this.rfc;
+    if (!rfc) { this.toast.error('Selecciona una empresa'); return; }
+    this.cargandoDep = true;
+    this.svc.fichasDepositos({
+      rfc, centroCostoId: this.depCentro, q: this.depQ.trim(), estado: this.depEstado,
+      relacion: this.depRelacion, cuadre: this.depCuadre, pagina, porPagina: this.depPorPagina,
+    }).subscribe({
+      next: r => {
+        this.cargandoDep = false;
+        this.dep = r.items; this.depTotal = r.total; this.depPagina = r.pagina;
+        this.depConteo = r.conteo; this.depTolerancia = r.tolerancia;
+      },
+      error: err => { this.cargandoDep = false; this.toast.error(err?.error?.message || 'No se pudieron traer los depósitos de las fichas'); },
+    });
+  }
+
+  irPaginaDep(p: number): void {
+    const destino = Math.min(Math.max(p, 1), this.depPaginas);
+    if (destino !== this.depPagina) this.buscarDepositos(destino);
+  }
+
+  cambiarPorPaginaDep(n: number): void {
+    this.depPorPagina = Number(n) || 20;
+    this.buscarDepositos();
+  }
+
+  comoTexto(d: DepositoDeFicha): string {
+    return d.como === 'ligado' ? 'Ligado (Ficha de efectivo +)' : d.como === 'ambos' ? 'Folio escrito y ligado' : 'Folio escrito en Ficha';
+  }
+
+  cuadreTexto(f: FichaConDepositos): string {
+    return { cuadra: 'Cuadra', falta: 'Falta', sobra: 'Sobra', sin: 'Sin depósitos' }[f.cuadre];
+  }
 
   verFueraPlazo(): void {
     this.vistaActual = 'fueraPlazo';
