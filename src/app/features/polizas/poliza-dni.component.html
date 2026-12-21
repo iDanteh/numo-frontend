@@ -147,6 +147,11 @@
                       title="Depósitos identificados después, ya revertidos">
                   ↩ {{ f.identificados.length }} revertidos
                 </span>
+                <span *ngIf="f.poliza.actualizadaPor"
+                      class="pol-cfdi-chip pol-cfdi-chip--ok"
+                      [title]="'Actualizada por ' + (f.poliza.actualizadaPor.nombre || '') + (f.poliza.actualizadaEn ? ' el ' + (f.poliza.actualizadaEn | date:'dd/MM/yy HH:mm') : '')">
+                  ↻
+                </span>
                 <span *ngIf="f.poliza.estado === 'cancelada' && f.poliza.motivoCancelacion"
                       class="pol-cfdi-chip" [title]="'Cancelada por ' + (f.poliza.canceladaPor?.nombre || '')">
                   {{ f.poliza.motivoCancelacion }}
@@ -167,6 +172,13 @@
 
               <td class="pol-td--actions">
                 <div class="pol-actions">
+                  <button class="pol-act pol-act--refresh" *ngIf="f.poliza.estado === 'vigente'"
+                          [class.pol-act--girando]="actualizando.has(f.poliza._id)"
+                          [disabled]="actualizando.size > 0"
+                          [title]="actualizando.has(f.poliza._id) ? 'Actualizando…' : (actualizando.size > 0 ? 'Espera: ya se está actualizando otra póliza' : 'Actualizar con lo que hoy hay en Bancos (estados de cuenta cargados después, depósitos ya identificados)')"
+                          (click)="abrirActualizar(f.poliza)">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                  </button>
                   <button class="pol-act pol-act--edit" [disabled]="exportando.has(f.poliza._id)"
                           title="Exportar a CONTPAQ (una pestaña por banco)" (click)="descargar(f.poliza)">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -369,6 +381,34 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<!-- Modal: actualizar                                                        -->
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="actualizarModal.show" class="modal-backdrop" (click)="actualizarModal.show = false">
+  <div class="modal-box modal-md" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">Actualizar {{ actualizarModal.poliza?.tipo === 'reversion' ? 'reversión' : 'póliza DNI' }}</div>
+      <button class="modal-close" (click)="actualizarModal.show = false">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm">
+        {{ actualizarModal.poliza ? folios(actualizarModal.poliza) : '' }} — se rehace con lo que hoy hay en Bancos para
+        {{ actualizarModal.poliza?.fechaInicio | date:'dd/MM/yyyy':'UTC' }} – {{ actualizarModal.poliza?.fechaFin | date:'dd/MM/yyyy':'UTC' }}:
+        {{ actualizarModal.poliza?.tipo === 'reversion'
+            ? 'entran los depósitos de pólizas DNI identificados en el periodo.'
+            : 'entran los depósitos de estados de cuenta cargados después y salen los que ya se identificaron.' }}
+        Cada banco conserva su folio.
+      </p>
+      <p class="text-sm" style="color:#92400e">Si ya la importaste en CONTPAQ, bórrala allá y vuelve a importar el Excel nuevo.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" (click)="actualizarModal.show = false">Volver</button>
+      <button class="btn btn-primary btn-sm" (click)="confirmarActualizar()">Actualizar</button>
     </div>
   </div>
 </div>

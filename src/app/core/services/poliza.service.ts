@@ -430,6 +430,11 @@ export class PolizaService {
     return this.api.post(`/polizas/dni/${id}/cancelar`, { motivo });
   }
 
+  /** ↻ Rehace la póliza con lo que hoy hay en Bancos para su periodo (conserva folios). */
+  dniActualizar(id: string): Observable<{ poliza: PolizaDni; antes: { total: number; movimientos: number }; quitados: string[] }> {
+    return this.api.post(`/polizas/dni/${id}/actualizar`, {});
+  }
+
   dniDetalle(id: string): Observable<PolizaDniDetalle> {
     return this.api.get<PolizaDniDetalle>(`/polizas/dni/${id}`);
   }
@@ -501,6 +506,7 @@ export interface PolizaDni {
   total: number; movimientos: number; createdAt: string;
   generadoPor?: { userId?: string; nombre?: string | null } | null;
   canceladaPor?: { nombre?: string | null } | null; canceladaEn?: string | null; motivoCancelacion?: string | null;
+  actualizadaPor?: { nombre?: string | null } | null; actualizadaEn?: string | null;
   bancos: { banco: string; cuenta: string; folio: number; total: number; movimientos: number }[];
   identificadosDespues?: { movimientos: number; total: number; sinRevertir?: number; totalSinRevertir?: number; detalle: DniCambio[] } | null;
 }

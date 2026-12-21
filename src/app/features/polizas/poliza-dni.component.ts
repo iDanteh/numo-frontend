@@ -55,6 +55,8 @@ export class PolizaDniComponent implements OnInit {
   readonly pageSize = 25;
 
   exportando = new Set<string>();
+  actualizando = new Set<string>();
+  actualizarModal = { show: false, poliza: null as PolizaDni | null };
 
   // Ventana de revisión antes de generar
   prev = {
@@ -237,6 +239,30 @@ export class PolizaDniComponent implements OnInit {
         URL.revokeObjectURL(url);
       },
       error: () => { this.exportando.delete(p._id); this.toast.error('No se pudo descargar el Excel.'); },
+    });
+  }
+
+  /** ↻ Actualizar: pide confirmación (si ya se importó en CONTPAQ hay que volver a importarla). */
+  abrirActualizar(p: PolizaDni): void {
+    this.actualizarModal = { show: true, poliza: p };
+  }
+
+  confirmarActualizar(): void {
+    const p = this.actualizarModal.poliza;
+    if (!p || this.actualizando.size) return;
+    this.actualizarModal.show = false;
+    this.actualizando.add(p._id);
+    this.polizaSvc.dniActualizar(p._id).subscribe({
+      next: r => {
+        this.actualizando.delete(p._id);
+        const fmt = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+        const cambio = r.antes.total === r.poliza.total && r.antes.movimientos === r.poliza.movimientos
+          ? 'sin cambios'
+          : `${r.antes.movimientos} → ${r.poliza.movimientos} depósitos, ${fmt(r.antes.total)} → ${fmt(r.poliza.total)}`;
+        this.toast.success(`Póliza actualizada: ${cambio}.`);
+        this.cargarLista();
+      },
+      error: e => { this.actualizando.delete(p._id); this.toast.error(e?.error?.message ?? 'No se pudo actualizar la póliza.'); },
     });
   }
 
