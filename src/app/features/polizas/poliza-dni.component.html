@@ -1,185 +1,400 @@
-<div class="pol-page page">
+<div class="page pol-page">
 
-  <!-- ── Header — mismo patrón que las demás pólizas ── -->
+  <!-- ── Aviso de error ──────────────────────────────────────────────────── -->
+  <div *ngIf="error" class="pol-aviso-ignorados">
+    <div class="pol-aviso-icon">⚠</div>
+    <div class="pol-aviso-body">{{ error }}</div>
+    <button class="pol-aviso-close" (click)="error = null" title="Cerrar">✕</button>
+  </div>
+
+  <!-- ── Tabs ────────────────────────────────────────────────────────────── -->
+  <div class="page-tabs">
+    <button class="page-tab page-tab--active">Pólizas DNI</button>
+  </div>
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
   <div class="page-header">
     <div>
       <div class="page-title">Pólizas DNI</div>
-      <div class="page-subtitle">Depósitos no identificados del periodo → una póliza por banco (una pestaña por banco) para CONTPAQ · abono a 2103030001</div>
+      <div class="page-subtitle">Depósitos no identificados · una póliza por banco · abono a 2103030001</div>
     </div>
     <div class="flex items-center gap-2" style="flex-wrap:wrap; justify-content:flex-end;">
-      <button class="btn btn-secondary btn-sm" (click)="usarMes(-1)" [disabled]="buscando || generando">Mes anterior</button>
-      <button class="btn btn-secondary btn-sm" (click)="usarMes(0)" [disabled]="buscando || generando">Este mes</button>
-      <app-date-range-popover [fechaInicio]="fechaInicio" [fechaFin]="fechaFin" [disabled]="buscando || generando"
-        title="Periodo de la póliza (normalmente el mes completo)"
+      <select class="form-control form-control-sm" style="width:90px;" title="Ejercicio"
+              [(ngModel)]="ejercicio" (ngModelChange)="onPeriodoChange()">
+        <option *ngFor="let a of ejercicios" [ngValue]="a">{{ a }}</option>
+      </select>
+      <select class="form-control form-control-sm" style="width:140px;" title="Periodo"
+              [(ngModel)]="periodo" (ngModelChange)="onPeriodoChange()">
+        <option *ngFor="let m of meses" [ngValue]="m.value">{{ m.label }}</option>
+      </select>
+      <app-date-range-popover [fechaInicio]="rangoInicio" [fechaFin]="rangoFin"
+        placeholder="Mes completo"
+        title="Opcional: solo una parte del mes — vacío = mes completo"
         (rangeChange)="onRango($event)"></app-date-range-popover>
-      <button class="btn btn-primary btn-sm" [disabled]="!fechaInicio || !fechaFin || buscando || generando" (click)="buscar()">
-        <span *ngIf="buscando" class="spinner spinner-sm"></span>
-        {{ buscando ? 'Buscando…' : 'Buscar depósitos' }}
+      <button class="btn btn-secondary btn-sm" (click)="abrirRevision('dni')"
+              title="Depósitos que en Bancos siguen en No identificado dentro del periodo">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Desde Bancos
+      </button>
+      <button class="btn btn-secondary btn-sm" (click)="abrirRevision('reversion')"
+              title="Depósitos de pólizas DNI que se identificaron dentro del periodo: cargo 2103030001 / abono banco">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg>
+        Reversión
       </button>
     </div>
   </div>
 
-  <div *ngIf="error" class="pol-aviso-ignorados" style="background:#fef2f2; border-color:#fecaca;">
-    <div class="pol-aviso-icon" style="color:#dc2626;">⚠</div>
-    <div class="pol-aviso-body" style="color:#991b1b;">{{ error }}</div>
-    <button class="pol-aviso-close" style="color:#dc2626;" (click)="error = null" title="Cerrar">✕</button>
-  </div>
+  <!-- ── Filtros tipo como pills ─────────────────────────────────────────── -->
+  <div class="pol-type-bar">
+    <button class="pol-type-pill pol-type-pill--all" [class.active]="!filtroTipo" (click)="filtroTipo = ''; page = 1">
+      <span class="pol-type-pill__count">{{ cuenta('') | number }}</span>
+      <span class="pol-type-pill__label">Todas</span>
+    </button>
+    <button class="pol-type-pill pol-type-pill--d" [class.active]="filtroTipo === 'dni'" (click)="setTipo('dni')">
+      <span class="pol-type-pill__letter">D</span>
+      <span class="pol-type-pill__label">DNI</span>
+    </button>
+    <button class="pol-type-pill pol-type-pill--e" [class.active]="filtroTipo === 'reversion'" (click)="setTipo('reversion')">
+      <span class="pol-type-pill__letter">R</span>
+      <span class="pol-type-pill__label">Reversiones</span>
+    </button>
 
-  <!-- ── Depósitos no identificados del periodo ── -->
-  <div *ngIf="candidatos as c" class="table-card" style="margin-bottom:1rem;">
-    <div class="table-card-body" style="padding:1rem;">
-      <div class="flex items-center gap-2" style="flex-wrap:wrap; justify-content:space-between; margin-bottom:.75rem;">
-        <div>
-          <b>{{ c.fechaInicio | date:'dd/MM/yyyy':'UTC' }} – {{ c.fechaFin | date:'dd/MM/yyyy':'UTC' }}</b>:
-          {{ c.movimientos }} depósito(s) no identificado(s) por
-          <b>{{ c.total | currency:'MXN':'symbol-narrow' }}</b>
-        </div>
-        <div class="flex items-center gap-2" *ngIf="c.bancos.length">
-          <label class="text-sm text-subtle" title="Cada banco toma un folio consecutivo desde éste. Vacío = el siguiente después de la última póliza DNI.">Folio inicial</label>
-          <input type="number" min="1" class="form-control form-control-sm" style="width:110px" placeholder="siguiente"
-                 [(ngModel)]="folioInicial" [disabled]="generando">
-          <button class="btn btn-success btn-sm" (click)="generar()" [disabled]="generando">
-            <span *ngIf="generando" class="spinner spinner-sm"></span>
-            {{ generando ? 'Generando…' : 'Generar póliza y Excel' }}
-          </button>
-        </div>
-      </div>
+    <div class="pol-type-bar__spacer"></div>
 
-      <div *ngIf="c.yaEnPoliza.length" class="text-sm" style="color:#92400e; margin-bottom:.5rem;">
-        ⓘ {{ c.yaEnPoliza.length }} depósito(s) del periodo ya están en una póliza DNI vigente y no se vuelven a incluir.
+    <div class="flex items-center gap-1">
+      <select class="form-control form-control-sm" [(ngModel)]="filtroEstado" (ngModelChange)="page = 1">
+        <option value="">Todos los estados</option>
+        <option value="vigente">Vigente</option>
+        <option value="cancelada">Cancelada</option>
+      </select>
+      <button *ngIf="filtroEstado" type="button" class="btn btn-xs btn-secondary" (click)="filtroEstado = ''" title="Limpiar filtro">✕</button>
+      <div class="flex items-center gap-1" style="position:relative">
+        <span style="position:absolute;left:8px;top:50%;transform:translateY(-50%);color:#9ca3af;font-size:13px;pointer-events:none">🔍</span>
+        <input type="text" class="form-control form-control-sm" style="padding-left:26px;min-width:200px"
+               placeholder="Concepto, folio o banco…" [(ngModel)]="q" (ngModelChange)="page = 1" />
+        <button *ngIf="q" type="button" class="btn btn-xs btn-secondary" (click)="q = ''" title="Limpiar búsqueda">✕</button>
       </div>
-      <div *ngFor="let s of c.sinCuenta" class="text-sm" style="color:#991b1b; margin-bottom:.5rem;">
-        ⚠ {{ s.banco }}: {{ s.movimientos }} depósito(s) por {{ s.total | currency:'MXN':'symbol-narrow' }} no entran porque el banco no tiene cuenta contable asignada.
-      </div>
-      <div *ngIf="!c.bancos.length" class="pol-empty">
-        <div class="pol-empty__title">No hay depósitos no identificados pendientes de póliza en ese periodo.</div>
-      </div>
-
-      <table *ngIf="c.bancos.length" class="table" style="width:100%">
-        <thead>
-          <tr><th>Banco</th><th>Cuenta</th><th class="text-right">Depósitos</th><th class="text-right">Total</th><th></th></tr>
-        </thead>
-        <tbody>
-          <ng-container *ngFor="let b of c.bancos">
-            <tr style="cursor:pointer" (click)="alternar(abiertos, b.banco)">
-              <td><b>{{ b.banco }}</b></td>
-              <td class="font-mono">{{ b.cuenta }}</td>
-              <td class="text-right">{{ b.movimientos.length }}</td>
-              <td class="text-right">{{ b.total | currency:'MXN':'symbol-narrow' }}</td>
-              <td class="text-right text-subtle">{{ abiertos.has(b.banco) ? '▲ Ocultar' : '▼ Ver depósitos' }}</td>
-            </tr>
-            <tr *ngIf="abiertos.has(b.banco)">
-              <td colspan="5" style="padding:0 0 .75rem 1rem;">
-                <table class="table" style="width:100%; font-size:.85rem;">
-                  <thead>
-                    <tr><th>Fecha</th><th>Folio</th><th>Referencia</th><th>Concepto</th><th class="text-right">Depósito</th><th class="text-right" title="Depósito menos lo ya cubierto por CxC">No identificado</th></tr>
-                  </thead>
-                  <tbody>
-                    <tr *ngFor="let m of b.movimientos">
-                      <td class="font-mono">{{ m.dia | date:'dd/MM/yy':'UTC' }}</td>
-                      <td class="font-mono">{{ m.folio || '—' }}</td>
-                      <td class="font-mono">{{ m.referencia || '—' }}</td>
-                      <td style="max-width:520px; white-space:normal;">{{ m.concepto }}</td>
-                      <td class="text-right">{{ m.deposito | currency:'MXN':'symbol-narrow' }}</td>
-                      <td class="text-right">{{ m.monto | currency:'MXN':'symbol-narrow' }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </td>
-            </tr>
-          </ng-container>
-        </tbody>
-      </table>
     </div>
   </div>
 
-  <!-- ── Pólizas DNI registradas ── -->
+  <!-- ── Tabla ───────────────────────────────────────────────────────────── -->
   <div class="table-card">
     <div class="table-card-body">
-      <div *ngIf="cargandoLista" class="pol-loading">Cargando…</div>
 
-      <table *ngIf="!cargandoLista && polizas.length" class="table" style="width:100%">
-        <thead>
-          <tr>
-            <th>Periodo</th><th>Folios</th><th class="text-right">Depósitos</th><th class="text-right">Total</th>
-            <th>Generada</th><th>Estado</th><th>Identificados después</th><th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <ng-container *ngFor="let p of polizas">
-            <tr [style.opacity]="p.estado === 'cancelada' ? .55 : 1">
-              <td class="font-mono">{{ p.fechaInicio | date:'dd/MM/yy':'UTC' }} – {{ p.fechaFin | date:'dd/MM/yy':'UTC' }}</td>
-              <td>{{ folios(p) }}</td>
-              <td class="text-right">{{ p.movimientos }}</td>
-              <td class="text-right">{{ p.total | currency:'MXN':'symbol-narrow' }}</td>
-              <td class="text-sm">{{ p.createdAt | date:'dd/MM/yy HH:mm' }}<div class="text-subtle">{{ p.generadoPor?.nombre }}</div></td>
-              <td>
-                <span class="pol-estado pol-estado--{{ p.estado === 'vigente' ? 'contabilizada' : 'cancelada' }}"><span class="pol-estado__dot"></span>{{ p.estado }}</span>
-                <div *ngIf="p.estado === 'cancelada'" class="text-sm text-subtle">{{ p.canceladaPor?.nombre }}{{ p.motivoCancelacion ? ' · ' + p.motivoCancelacion : '' }}</div>
-              </td>
-              <td>
-                <ng-container *ngIf="p.identificadosDespues as idp">
-                  <span *ngIf="!idp.movimientos" class="text-subtle text-sm">Ninguno</span>
-                  <button *ngIf="idp.movimientos" class="btn btn-xs btn-secondary" style="color:#92400e"
-                          (click)="alternar(cambiosAbiertos, p._id)"
-                          title="Depósitos de esta póliza que después se identificaron, ocultaron o eliminaron en Bancos: hay que reclasificarlos en CONTPAQ">
-                    ⚠ {{ idp.movimientos }} · {{ idp.total | currency:'MXN':'symbol-narrow' }}
-                  </button>
-                </ng-container>
-              </td>
-              <td class="text-right" style="white-space:nowrap">
-                <button class="btn btn-xs btn-secondary" (click)="descargar(p)" [disabled]="exportando.has(p._id)">
-                  {{ exportando.has(p._id) ? 'Descargando…' : 'Excel' }}
-                </button>
-                <button *ngIf="p.estado === 'vigente'" class="btn btn-xs btn-danger" (click)="abrirCancelar(p)" style="margin-left:.25rem">Cancelar</button>
-              </td>
-            </tr>
-            <tr *ngIf="cambiosAbiertos.has(p._id) && p.identificadosDespues as idp">
-              <td colspan="8" style="padding:0 0 .75rem 1rem;">
-                <table class="table" style="width:100%; font-size:.85rem;">
-                  <thead><tr><th>Banco</th><th>Folio póliza</th><th>Fecha</th><th>Folio</th><th>Concepto</th><th class="text-right">Importe</th><th>Hoy en Bancos</th></tr></thead>
-                  <tbody>
-                    <tr *ngFor="let x of idp.detalle">
-                      <td>{{ x.banco }}</td>
-                      <td class="font-mono">{{ x.folioPoliza }}</td>
-                      <td class="font-mono">{{ x.fecha | date:'dd/MM/yy':'UTC' }}</td>
-                      <td class="font-mono">{{ x.folio || '—' }}</td>
-                      <td style="max-width:480px; white-space:normal;">{{ x.concepto }}</td>
-                      <td class="text-right">{{ x.monto | currency:'MXN':'symbol-narrow' }}</td>
-                      <td>{{ estadoActualLabel(x.estadoActual) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </td>
-            </tr>
-          </ng-container>
-        </tbody>
-      </table>
-
-      <div *ngIf="!cargandoLista && !polizas.length" class="pol-empty">
-        <div class="pol-empty__title">Todavía no hay pólizas DNI</div>
-        <div class="pol-empty__desc">Elige el periodo, busca los depósitos y genera la póliza.</div>
+      <div *ngIf="cargando" class="pol-loading">
+        <div class="spinner"></div>
+        <span>Cargando pólizas…</span>
       </div>
-    </div>
-  </div>
 
-  <!-- ── Cancelar ── -->
-  <div *ngIf="cancelarModal.show" class="modal-backdrop" (click)="cancelarModal.show = false">
-    <div class="modal-box modal-md" (click)="$event.stopPropagation()">
-      <div class="modal-body">
-        <div class="page-title" style="font-size:1.05rem; margin-bottom:.5rem;">Cancelar póliza DNI</div>
-        <p class="text-sm">
-          {{ cancelarModal.poliza ? folios(cancelarModal.poliza) : '' }} — sus depósitos que sigan sin identificar podrán entrar en otra póliza DNI.
-          Si ya la importaste en CONTPAQ, cancélala también allá.
-        </p>
-        <input class="form-control" placeholder="Motivo (opcional)" [(ngModel)]="cancelarModal.motivo" [disabled]="cancelarModal.enviando">
-        <div class="flex gap-2" style="justify-content:flex-end; margin-top:1rem;">
-          <button class="btn btn-secondary btn-sm" (click)="cancelarModal.show = false" [disabled]="cancelarModal.enviando">Volver</button>
-          <button class="btn btn-danger btn-sm" (click)="confirmarCancelar()" [disabled]="cancelarModal.enviando">
-            {{ cancelarModal.enviando ? 'Cancelando…' : 'Cancelar póliza' }}
+      <div *ngIf="!cargando && filasFiltradas().length === 0" class="pol-empty">
+        <div class="pol-empty__icon">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <div class="pol-empty__title">Sin pólizas DNI</div>
+        <div class="pol-empty__desc">Elige el periodo y genera la póliza con los depósitos no identificados de Bancos</div>
+        <div style="display:flex;gap:.75rem;margin-top:1rem;justify-content:center">
+          <button class="btn btn-primary btn-sm" (click)="abrirRevision('dni')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Desde Bancos
           </button>
         </div>
       </div>
+
+      <div *ngIf="!cargando && filasFiltradas().length > 0" class="pol-tabla-scroll">
+        <table class="data-table pol-tabla">
+          <thead>
+            <tr>
+              <th class="pol-th--num">Número</th>
+              <th>Tipo</th>
+              <th class="pol-th--date">Fecha</th>
+              <th class="pol-th--concepto">Concepto</th>
+              <th style="width:90px;">Cuenta</th>
+              <th class="text-right" style="width:80px;">Depósitos</th>
+              <th class="text-right" style="width:120px;">Importe</th>
+              <th class="pol-th--estado">Estado</th>
+              <th class="pol-th--actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let f of filasPagina(); trackBy: trackFila"
+                class="cfdi-row"
+                [class.pol-row--cancelada]="f.poliza.estado === 'cancelada'"
+                [class.pol-row--warn]="f.sinRevertir > 0 && f.poliza.estado === 'vigente'"
+                style="cursor:pointer"
+                (click)="$any($event.target).closest('button') === null && abrirDetalle(f)">
+
+              <td class="pol-td--num">
+                <span class="pol-num" [class.pol-num--d]="f.tipo === 'dni'" [class.pol-num--e]="f.tipo === 'reversion'">{{ numero(f) }}</span>
+              </td>
+
+              <td>
+                <span class="pol-tipo" [class.pol-tipo--d]="f.tipo === 'dni'" [class.pol-tipo--e]="f.tipo === 'reversion'">
+                  {{ f.tipo === 'reversion' ? 'Reversión' : 'DNI' }}
+                </span>
+              </td>
+
+              <td class="pol-td--date">{{ f.poliza.fecha | date:'dd MMM yy':'UTC' }}</td>
+
+              <td class="pol-td--concepto">
+                <span class="pol-concepto" [title]="f.concepto">{{ f.concepto }}</span>
+                <span *ngIf="f.sinRevertir > 0 && f.poliza.estado === 'vigente'"
+                      class="pol-cfdi-chip pol-cfdi-chip--warn"
+                      title="Depósitos de esta póliza que ya se identificaron en Bancos y faltan en una reversión">
+                  ⚠ {{ f.sinRevertir }} por revertir · {{ f.totalSinRevertir | currency:'MXN':'symbol-narrow' }}
+                </span>
+                <span *ngIf="f.identificados.length > 0 && f.sinRevertir === 0"
+                      class="pol-cfdi-chip pol-cfdi-chip--ok"
+                      title="Depósitos identificados después, ya revertidos">
+                  ↩ {{ f.identificados.length }} revertidos
+                </span>
+                <span *ngIf="f.poliza.estado === 'cancelada' && f.poliza.motivoCancelacion"
+                      class="pol-cfdi-chip" [title]="'Cancelada por ' + (f.poliza.canceladaPor?.nombre || '')">
+                  {{ f.poliza.motivoCancelacion }}
+                </span>
+              </td>
+
+              <td class="font-mono text-sm">{{ f.cuenta }}</td>
+              <td class="text-right">{{ f.movimientos }}</td>
+              <td class="text-right">{{ f.total | currency:'MXN':'symbol-narrow' }}</td>
+
+              <td>
+                <span class="pol-estado" [class.pol-estado--contabilizada]="f.poliza.estado === 'vigente'" [class.pol-estado--cancelada]="f.poliza.estado === 'cancelada'"
+                      [title]="'Generada ' + (f.poliza.createdAt | date:'dd/MM/yy HH:mm') + (f.poliza.generadoPor?.nombre ? ' por ' + f.poliza.generadoPor?.nombre : '')">
+                  <span class="pol-estado__dot"></span>
+                  {{ f.poliza.estado }}
+                </span>
+              </td>
+
+              <td class="pol-td--actions">
+                <div class="pol-actions">
+                  <button class="pol-act pol-act--edit" [disabled]="exportando.has(f.poliza._id)"
+                          title="Exportar a CONTPAQ (una pestaña por banco)" (click)="descargar(f.poliza)">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                    </svg>
+                  </button>
+                  <button class="pol-act pol-act--cancel" *ngIf="f.poliza.estado === 'vigente'"
+                          title="Cancelar póliza (todos sus bancos)" (click)="abrirCancelar(f.poliza)">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div><!-- /table-card-body -->
+
+    <!-- Paginación -->
+    <div *ngIf="pages() > 1" class="pagination-bar">
+      <button class="pagination-btn" [disabled]="page === 1" (click)="goPage(page - 1)">‹</button>
+      <span class="pagination-ellipsis">{{ page }} / {{ pages() }}</span>
+      <button class="pagination-btn" [disabled]="page === pages()" (click)="goPage(page + 1)">›</button>
+    </div>
+  </div>
+
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<!-- Modal: revisión antes de generar (DNI o reversión)                       -->
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="prev.show" class="modal-backdrop" (click)="!prev.generando && (prev.show = false)">
+  <div class="modal-box modal-xl" (click)="$event.stopPropagation()">
+
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="poliza-modal-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <div>
+          <div class="modal-title">{{ prev.modo === 'reversion' ? 'Reversión de DNI identificados' : 'Nueva póliza DNI' }}</div>
+          <div class="modal-subtitle" style="font-size:.78rem;color:var(--gray-500);margin-top:2px">
+            {{ fechaInicio | date:'dd/MM/yyyy':'UTC' }} – {{ fechaFin | date:'dd/MM/yyyy':'UTC' }} ·
+            {{ prev.modo === 'reversion' ? 'cargo 2103030001 / abono banco' : 'cargo banco / abono 2103030001' }}
+          </div>
+        </div>
+      </div>
+      <button class="modal-close" (click)="prev.show = false" [disabled]="prev.generando">✕</button>
+    </div>
+
+    <div class="modal-body" style="padding:0">
+
+      <div *ngIf="prev.cargando" style="padding:2rem;text-align:center;color:var(--gray-500)">
+        <div class="spinner" style="margin:0 auto .75rem"></div>
+        Buscando depósitos…
+      </div>
+
+      <ng-container *ngIf="!prev.cargando && prev.datos as c">
+        <div style="padding:.75rem 1rem; border-bottom:1px solid var(--gray-100);" class="text-sm">
+          <b>{{ c.movimientos }}</b> depósito(s) por <b>{{ c.total | currency:'MXN':'symbol-narrow' }}</b>
+          {{ prev.modo === 'reversion' ? 'de pólizas DNI identificados en el periodo' : 'en No identificado' }}.
+          <div *ngIf="c.yaEnPoliza?.length" style="color:#92400e;margin-top:.25rem">
+            ⓘ {{ c.yaEnPoliza?.length }} depósito(s) del periodo ya están en una póliza DNI vigente y no se vuelven a incluir.
+          </div>
+          <div *ngFor="let s of c.sinCuenta ?? []" style="color:#991b1b;margin-top:.25rem">
+            ⚠ {{ s.banco }}: {{ s.movimientos }} depósito(s) por {{ s.total | currency:'MXN':'symbol-narrow' }} no entran: el banco no tiene cuenta contable.
+          </div>
+          <div *ngIf="c.pendientesOtroPeriodo?.movimientos" style="color:var(--gray-500);margin-top:.25rem">
+            ⓘ {{ c.pendientesOtroPeriodo?.movimientos }} identificado(s) por {{ c.pendientesOtroPeriodo?.total | currency:'MXN':'symbol-narrow' }} en otro periodo: entran en la reversión de su mes.
+          </div>
+        </div>
+
+        <div *ngIf="!c.bancos.length" style="padding:2.5rem;text-align:center;color:var(--gray-400)">
+          {{ prev.modo === 'reversion' ? 'No hay depósitos de pólizas DNI identificados en este periodo pendientes de revertir.' : 'No hay depósitos no identificados pendientes de póliza en este periodo.' }}
+        </div>
+
+        <div *ngIf="c.bancos.length" class="pol-tabla-scroll" style="max-height:60vh">
+          <table class="data-table pol-tabla">
+            <thead>
+              <tr>
+                <th>Banco</th><th>Cuenta</th><th class="text-right">Depósitos</th><th class="text-right">Importe</th><th class="pol-th--actions"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <ng-container *ngFor="let b of c.bancos">
+                <tr class="cfdi-row" style="cursor:pointer" (click)="alternar(prev.abiertos, b.banco)">
+                  <td><b>{{ b.banco }}</b></td>
+                  <td class="font-mono">{{ b.cuenta }}</td>
+                  <td class="text-right">{{ b.movimientos.length }}</td>
+                  <td class="text-right">{{ b.total | currency:'MXN':'symbol-narrow' }}</td>
+                  <td class="text-right text-subtle text-sm">{{ prev.abiertos.has(b.banco) ? '▲ Ocultar' : '▼ Ver depósitos' }}</td>
+                </tr>
+                <tr *ngIf="prev.abiertos.has(b.banco)">
+                  <td colspan="5" style="padding:0 0 .5rem 1rem; background:var(--gray-50);">
+                    <table class="data-table pol-tabla" style="font-size:.82rem;">
+                      <thead>
+                        <tr>
+                          <th>Fecha</th><th>Folio</th><th>Referencia</th><th>Concepto</th>
+                          <th *ngIf="prev.modo === 'reversion'">DNI</th>
+                          <th *ngIf="prev.modo === 'reversion'">Identificado</th>
+                          <th class="text-right">Depósito</th><th class="text-right">Importe</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let m of b.movimientos">
+                          <td class="font-mono">{{ (m.dia || m.fecha) | date:'dd/MM/yy':'UTC' }}</td>
+                          <td class="font-mono">{{ m.folio || '—' }}</td>
+                          <td class="font-mono">{{ m.referencia || '—' }}</td>
+                          <td style="max-width:460px; white-space:normal;">{{ m.concepto }}</td>
+                          <td *ngIf="prev.modo === 'reversion'" class="font-mono">DNI-{{ m.folioPolizaDni }}</td>
+                          <td *ngIf="prev.modo === 'reversion'">{{ m.identificadoEn | date:'dd/MM/yy' }} · {{ estadoActualLabel(m.estadoAlRevertir) }}</td>
+                          <td class="text-right">{{ m.deposito | currency:'MXN':'symbol-narrow' }}</td>
+                          <td class="text-right">{{ m.monto | currency:'MXN':'symbol-narrow' }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </ng-container>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="modal-footer" *ngIf="!prev.cargando && prev.datos?.bancos?.length">
+      <label class="text-sm text-subtle" title="Cada banco toma un folio consecutivo desde éste. Vacío = el siguiente después del último.">Folio inicial</label>
+      <input type="number" min="1" class="form-control form-control-sm" style="width:110px" placeholder="siguiente"
+             [(ngModel)]="prev.folioInicial" [disabled]="prev.generando">
+      <button class="btn btn-secondary btn-sm" (click)="prev.show = false" [disabled]="prev.generando">Cerrar</button>
+      <button class="btn btn-primary btn-sm" (click)="generar()" [disabled]="prev.generando">
+        <span *ngIf="prev.generando" class="spinner spinner-sm"></span>
+        {{ prev.generando ? 'Generando…' : (prev.modo === 'reversion' ? 'Generar reversión y Excel' : 'Generar póliza y Excel') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<!-- Modal: detalle de un banco de la póliza                                  -->
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="det.show && det.fila as f" class="modal-backdrop" (click)="det.show = false">
+  <div class="modal-box modal-xl" (click)="$event.stopPropagation()">
+
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="poliza-modal-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <div>
+          <div class="modal-title">{{ numero(f) }} · {{ f.banco }}</div>
+          <div class="modal-subtitle" style="font-size:.78rem;color:var(--gray-500);margin-top:2px">
+            {{ f.concepto }} · {{ f.total | currency:'MXN':'symbol-narrow' }}
+          </div>
+        </div>
+      </div>
+      <button class="modal-close" (click)="det.show = false">✕</button>
+    </div>
+
+    <div class="modal-body" style="padding:0">
+      <div *ngIf="det.cargando" style="padding:2rem;text-align:center;color:var(--gray-500)">
+        <div class="spinner" style="margin:0 auto .75rem"></div>
+        Cargando depósitos…
+      </div>
+
+      <div *ngIf="!det.cargando && detalleBanco() as b" class="pol-tabla-scroll" style="max-height:65vh">
+        <table class="data-table pol-tabla">
+          <thead>
+            <tr>
+              <th>Fecha</th><th>Folio</th><th>Referencia</th><th>Concepto</th>
+              <th *ngIf="f.tipo === 'reversion'">DNI</th>
+              <th class="text-right">Importe</th>
+              <th>{{ f.tipo === 'reversion' ? 'Identificado' : 'Hoy en Bancos' }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let m of b.movimientos" class="cfdi-row">
+              <td class="font-mono">{{ m.fecha | date:'dd/MM/yy':'UTC' }}</td>
+              <td class="font-mono">{{ m.folio || '—' }}</td>
+              <td class="font-mono">{{ m.referencia || '—' }}</td>
+              <td style="max-width:480px; white-space:normal;">{{ m.concepto }}</td>
+              <td *ngIf="f.tipo === 'reversion'" class="font-mono">DNI-{{ m.folioPolizaDni }}</td>
+              <td class="text-right">{{ m.monto | currency:'MXN':'symbol-narrow' }}</td>
+              <td class="text-sm">
+                <ng-container *ngIf="f.tipo === 'reversion'">{{ m.identificadoEn | date:'dd/MM/yy' }} · {{ estadoActualLabel(m.estadoAlRevertir) }}</ng-container>
+                <ng-container *ngIf="f.tipo === 'dni'">
+                  <ng-container *ngIf="identificadoDe(m.folio) as x; else sigue">
+                    <span class="pol-cfdi-chip" [class.pol-cfdi-chip--warn]="x.revertidoEn == null" [class.pol-cfdi-chip--ok]="x.revertidoEn != null">
+                      {{ estadoActualLabel(x.estadoActual) }}{{ x.identificadoEn ? ' ' + (x.identificadoEn | date:'dd/MM/yy') : '' }}
+                      · {{ x.revertidoEn != null ? 'revertido RD-' + x.revertidoEn : 'por revertir' }}
+                    </span>
+                  </ng-container>
+                  <ng-template #sigue><span class="text-subtle">No identificado</span></ng-template>
+                </ng-container>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<!-- Modal: cancelar                                                          -->
+<!-- ════════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="cancelarModal.show" class="modal-backdrop" (click)="cancelarModal.show = false">
+  <div class="modal-box modal-md" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">Cancelar póliza</div>
+      <button class="modal-close" (click)="cancelarModal.show = false" [disabled]="cancelarModal.enviando">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm">
+        {{ cancelarModal.poliza ? folios(cancelarModal.poliza) : '' }} — se cancela con todos sus bancos y sus depósitos quedan libres para otra póliza.
+        Si ya la importaste en CONTPAQ, cancélala también allá.
+      </p>
+      <input class="form-control" placeholder="Motivo (opcional)" [(ngModel)]="cancelarModal.motivo" [disabled]="cancelarModal.enviando">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary btn-sm" (click)="cancelarModal.show = false" [disabled]="cancelarModal.enviando">Volver</button>
+      <button class="btn btn-danger btn-sm" (click)="confirmarCancelar()" [disabled]="cancelarModal.enviando">
+        {{ cancelarModal.enviando ? 'Cancelando…' : 'Cancelar póliza' }}
+      </button>
     </div>
   </div>
 </div>
