@@ -44,6 +44,8 @@ import { ConciliacionManualComponent }      from './components/conciliacion-manu
 import { ConciliacionManualTablaComponent } from './components/conciliacion-manual/conciliacion-manual-tabla.component';
 import { ConciliacionManualCruceDetalleComponent } from './components/conciliacion-manual/conciliacion-manual-cruce-detalle.component';
 import { ConciliacionManualDiferenciaModalComponent } from './components/conciliacion-manual/conciliacion-manual-diferencia-modal.component';
+import { BankSeccionNumeradaComponent } from './shared/components/bank-seccion-numerada/bank-seccion-numerada.component';
+import { BankPdfDropzoneComponent }     from './shared/components/bank-pdf-dropzone/bank-pdf-dropzone.component';
 
 @NgModule({
   declarations: [
@@ -75,6 +77,8 @@ import { ConciliacionManualDiferenciaModalComponent } from './components/concili
     ConciliacionManualTablaComponent,
     ConciliacionManualCruceDetalleComponent,
     ConciliacionManualDiferenciaModalComponent,
+    BankSeccionNumeradaComponent,
+    BankPdfDropzoneComponent,
   ],
   imports: [
     CommonModule,

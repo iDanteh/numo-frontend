@@ -1,6 +1,7 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of, throwError, Subject } from 'rxjs';
 
 import { ConciliacionRealPanelComponent } from './conciliacion-real-panel.component';
@@ -63,6 +64,10 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
         { provide: BankConciliacionRealService, useValue: serviceSpy },
         { provide: AuthService, useValue: authServiceSpy },
       ],
+      // Rediseño: la plantilla ahora usa app-bank-seccion-numerada/app-bank-pdf-dropzone
+      // (banks/shared/components) — mismo criterio que el resto de los specs de Bancos
+      // que aíslan el componente bajo prueba de sus hijos reales (ver banks.component.spec.ts).
+      schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ConciliacionRealPanelComponent);
@@ -145,22 +150,17 @@ describe('ConciliacionRealPanelComponent — Fase 6 (TestBed, Chrome real vía K
     expect(serviceSpy.listarCorridas).toHaveBeenCalledWith('Banamex', component.year, component.month);
   });
 
-  describe('onPdfSelected()', () => {
-    it('toma el primer archivo del input', () => {
+  // Rediseño (dropzone compartido app-bank-pdf-dropzone, banks/shared/components):
+  // unifica "elegir por click" y "arrastrar y soltar" en un solo evento de salida
+  // (archivoSeleccionado) — antes había 2 caminos de código (input nativo con
+  // (change) + lo que hubiera sido un 2do handler para drag&drop); ahora hay uno solo.
+  describe('onPdfSeleccionado()', () => {
+    it('guarda el archivo recibido del dropzone', () => {
       const file = new File(['%PDF-1.4'], 'estado.pdf', { type: 'application/pdf' });
-      const input = { files: [file] } as unknown as HTMLInputElement;
 
-      component.onPdfSelected({ target: input } as unknown as Event);
+      component.onPdfSeleccionado(file);
 
       expect(component.pdfFile).toBe(file);
-    });
-
-    it('sin archivos seleccionados: pdfFile queda null', () => {
-      const input = { files: null } as unknown as HTMLInputElement;
-
-      component.onPdfSelected({ target: input } as unknown as Event);
-
-      expect(component.pdfFile).toBeNull();
     });
   });
 

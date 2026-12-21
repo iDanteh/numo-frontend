@@ -3,47 +3,66 @@
   <!-- Head -->
   <div class="crp-sidebar-head">
     <div>
-      <div class="crp-eyebrow">Bancos</div>
+      <div class="crp-eyebrow">Bancos · Carga de estado de cuenta</div>
       <div class="crp-sidebar-title">Conciliación contra estado de cuenta real</div>
-      <div class="crp-sidebar-sub">Sube el PDF del banco (BBVA/Banamex) y compáralo contra los movimientos de Numo</div>
+      <div class="crp-sidebar-sub">Sube el PDF oficial del banco para cruzarlo contra los movimientos de Numo y continuar en Conciliación Manual.</div>
     </div>
     <button class="modal-close" (click)="cerrar()">✕</button>
   </div>
 
   <div class="crp-sidebar-body">
 
-    <!-- Selector banco/año/mes — gobierna tanto el historial como la corrida nueva.
-         Fix 4(a): deshabilitado mientras hay un request en vuelo (subiendo/detalleLoading/
-         revirtiendo) — mismo criterio que el botón "Correr conciliación" de abajo — para que
-         el usuario no pueda disparar una condición de carrera cambiando el filtro a mitad de
-         un request (la comparación de _sigueVigente() en el componente es la defensa en
-         profundidad para cuando esto igual ocurre, p.ej. un cambio ya en curso al hacer click). -->
-    <div class="crp-filtros">
-      <select class="crp-select" [(ngModel)]="banco" (ngModelChange)="onFiltroChange()"
-              [disabled]="subiendo || detalleLoading || revirtiendo">
-        <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
-      </select>
-      <input type="number" class="crp-input-year" [(ngModel)]="year" (ngModelChange)="onFiltroChange()" placeholder="Año"
-             [disabled]="subiendo || detalleLoading || revirtiendo" />
-      <select class="crp-select" [(ngModel)]="month" (ngModelChange)="onFiltroChange()"
-              [disabled]="subiendo || detalleLoading || revirtiendo">
-        <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
-      </select>
-    </div>
+    <!-- 01. Cuenta bancaria y periodo — gobierna tanto el historial como la corrida
+         nueva. Deshabilitado mientras hay un request en vuelo (subiendo/detalleLoading/
+         revirtiendo) para que el usuario no pueda disparar una condición de carrera
+         cambiando el filtro a mitad de un request (_sigueVigente() en el componente es
+         la defensa en profundidad para cuando esto igual ocurre). -->
+    <app-bank-seccion-numerada [numero]="1" titulo="Cuenta bancaria y periodo">
+      <div class="crp-filtros">
+        <label class="crp-campo">
+          <span class="crp-campo-label">Banco</span>
+          <select class="crp-select" [(ngModel)]="banco" (ngModelChange)="onFiltroChange()"
+                  [disabled]="subiendo || detalleLoading || revirtiendo">
+            <option *ngFor="let b of bancos" [value]="b">{{ b }}</option>
+          </select>
+        </label>
+        <label class="crp-campo">
+          <span class="crp-campo-label">Mes</span>
+          <select class="crp-select" [(ngModel)]="month" (ngModelChange)="onFiltroChange()"
+                  [disabled]="subiendo || detalleLoading || revirtiendo">
+            <option *ngFor="let m of MESES" [value]="m.value">{{ m.label }}</option>
+          </select>
+        </label>
+        <label class="crp-campo crp-campo-anio">
+          <span class="crp-campo-label">Año</span>
+          <input type="number" class="crp-input-year" [(ngModel)]="year" (ngModelChange)="onFiltroChange()"
+                 [disabled]="subiendo || detalleLoading || revirtiendo" />
+        </label>
+      </div>
+    </app-bank-seccion-numerada>
 
-    <!-- Subir estado de cuenta — banks:import -->
-    <div class="crp-upload" *ngIf="puedeSubir">
-      <input type="file" accept="application/pdf" (change)="onPdfSelected($event)" />
+    <!-- 02. Estado de cuenta en PDF -->
+    <app-bank-seccion-numerada *ngIf="puedeSubir" [numero]="2" titulo="Estado de cuenta en PDF">
+      <app-bank-pdf-dropzone
+        [disabled]="subiendo"
+        [archivo]="pdfFile"
+        hint="Formatos compatibles: estado de cuenta mensual BBVA / Banamex / Azteca / Santander (.pdf)"
+        (archivoSeleccionado)="onPdfSeleccionado($event)">
+      </app-bank-pdf-dropzone>
+
       <button class="btn-correr" [disabled]="subiendo || !pdfFile" (click)="correr()">
         <div *ngIf="subiendo" class="spinner spinner-sm"></div>
-        {{ subiendo ? 'Corriendo…' : 'Correr conciliación' }}
+        <span>{{ subiendo ? 'Corriendo…' : 'Correr conciliación' }}</span>
+        <svg *ngIf="!subiendo" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path d="M4 10h12M11 5l5 5-5 5"/>
+        </svg>
       </button>
       <div class="crp-error" *ngIf="correrError">{{ correrError }}</div>
       <div class="crp-aviso-duplicado" *ngIf="archivoDuplicadoAviso as dup">
         Este mismo archivo ya se había subido el {{ dup.fecha | date:'dd/MM/yyyy HH:mm' }}
         ({{ dup.banco }} {{ dup.month }}/{{ dup.year }}). La conciliación se corrió igual.
       </div>
-    </div>
+    </app-bank-seccion-numerada>
     <div class="crp-sin-permiso" *ngIf="!puedeSubir">
       No tienes permiso para subir un estado de cuenta (banks:import).
     </div>
@@ -57,8 +76,16 @@
         No hay corridas para este banco/año/mes todavía.
       </div>
       <div class="crp-historial-row" *ngFor="let item of historial" (click)="verCorrida(item)">
+        <span class="crp-historial-icono" [ngClass]="'crp-historial-icono--' + item.estado" aria-hidden="true">
+          <ng-container [ngSwitch]="historialIcono(item.estado)">
+            <svg *ngSwitchCase="'check'" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10" cy="10" r="8"/><path d="M6.5 10l2.3 2.3L14 7.8"/></svg>
+            <svg *ngSwitchCase="'reemplazada'" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10a7 7 0 1 1 2.5 5.4M3 10V5m0 5h5"/></svg>
+            <svg *ngSwitchCase="'error'" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10" cy="10" r="8"/><path d="M7 7l6 6M13 7l-6 6"/></svg>
+            <svg *ngSwitchDefault width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8"/><path d="M10 6v4l2.5 1.5"/></svg>
+          </ng-container>
+        </span>
+        <span class="crp-historial-estado-txt">{{ item.estado | titlecase }}</span>
         <span class="crp-historial-fecha">{{ item.createdAt | date:'dd/MM/yy HH:mm' }}</span>
-        <span class="crp-historial-estado" [ngClass]="'crp-estado-' + item.estado">{{ item.estado }}</span>
         <span class="crp-historial-usuario">{{ item.usuario.nombre || '—' }}</span>
       </div>
     </div>
@@ -73,7 +100,14 @@
         <!-- Fix 4: a qué banco/año/mes pertenece el run mostrado — el usuario puede
              verificarlo visualmente contra el filtro seleccionado arriba. -->
         <span class="crp-run-filtro">{{ run.banco }} · {{ mesLabel(run.month) }} {{ run.year }}</span>
-        <span class="crp-archivo" *ngIf="run.archivo?.nombre">{{ run.archivo.nombre }}</span>
+      </div>
+      <div class="crp-archivo" *ngIf="run.archivo?.nombre">{{ run.archivo.nombre }}</div>
+
+      <div class="crp-resultado-acciones">
+        <a class="btn-ver-manual" routerLink="/banks/conciliacion-manual" title="Abrir el cruce con pólizas CONTPAQ para esta corrida">
+          Ver en Conciliación Manual
+          <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+        </a>
         <button class="btn-exportar-no-matcheados"
                 [disabled]="exportandoNoConciliados"
                 (click)="exportarNoConciliados(run)">
@@ -89,29 +123,35 @@
       <div class="crp-error" *ngIf="revertError">{{ revertError }}</div>
       <div class="crp-error" *ngIf="exportNoConciliadosError">{{ exportNoConciliadosError }}</div>
 
-      <!-- Tabs de las 6 categorías -->
+      <!-- Pestañas: punto de color + etiqueta + conteo (clasificación real, Capa A/B) -->
       <div class="crp-tabs">
         <button *ngFor="let tab of TABS"
+                type="button"
                 class="crp-tab"
                 [class.crp-tab--active]="activeTab === tab.value"
                 (click)="activeTab = tab.value">
-          {{ tab.label }} ({{ countFor(tab.value) }})
+          <span class="crp-dot" [ngClass]="TAB_DOT_CLASS[tab.value]" aria-hidden="true"></span>
+          {{ tab.label }} <span class="crp-tab-count">{{ countFor(tab.value) }}</span>
         </button>
       </div>
 
-      <!-- Líneas de las 5 categorías de línea -->
+      <!-- Líneas de las 6 categorías de línea -->
       <ng-container *ngIf="activeTab !== 'sobra'">
         <div *ngIf="lineasActivas.length === 0" class="crp-empty">Sin líneas en esta categoría.</div>
         <div class="crp-linea" *ngFor="let linea of lineasActivas">
           <span class="crp-linea-fecha">{{ linea.fecha | date:'dd/MM/yy':'UTC' }}</span>
-          <span class="crp-linea-concepto" [title]="linea.concepto ?? ''">{{ linea.concepto }}</span>
-          <span class="crp-linea-monto">{{ (linea.deposito ?? linea.retiro) | number:'1.2-2' }}</span>
-          <span class="crp-linea-diferencia" *ngIf="linea.diferencia">Dif. {{ linea.diferencia | number:'1.2-2' }}</span>
-          <!-- WARNING de resiliencia (revisión 4R): Capa 1f es un match heurístico
-               (orden del día), no determinístico como 1a-1e — se distingue de un
-               vistazo para que un humano sepa que conviene revisarlo con más cuidado. -->
-          <span class="crp-linea-capa-heuristica" *ngIf="linea.capa === '1f'" title="Emparejado por orden de aparición (día+tipo+monto), no por un identificador real">
-            Match por orden
+          <span class="crp-linea-cuerpo">
+            <span class="crp-linea-concepto" [title]="linea.concepto ?? ''">{{ linea.concepto }}</span>
+            <!-- WARNING de resiliencia (revisión 4R): Capa 1f es un match heurístico
+                 (orden del día), no determinístico como 1a-1e — se distingue de un
+                 vistazo para que un humano sepa que conviene revisarlo con más cuidado. -->
+            <span class="crp-linea-capa-heuristica" *ngIf="linea.capa === '1f'" title="Emparejado por orden de aparición (día+tipo+monto), no por un identificador real">
+              Match por orden
+            </span>
+          </span>
+          <span class="crp-linea-monto">
+            {{ (linea.deposito ?? linea.retiro) | number:'1.2-2' }}
+            <span class="crp-linea-diferencia" *ngIf="linea.diferencia">Dif. {{ linea.diferencia | number:'1.2-2' }}</span>
           </span>
         </div>
       </ng-container>
