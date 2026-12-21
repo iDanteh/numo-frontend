@@ -409,6 +409,27 @@ export class PolizaService {
     });
   }
 
+  // ── Pólizas DNI — depósitos no identificados (2026-12-21) ─────────────────────
+  dniCandidatos(fechaInicio: string, fechaFin: string): Observable<DniCandidatos> {
+    return this.api.get<DniCandidatos>('/polizas/dni/candidatos', { fechaInicio, fechaFin });
+  }
+
+  dniListar(): Observable<PolizaDni[]> {
+    return this.api.get<PolizaDni[]>('/polizas/dni');
+  }
+
+  dniGenerar(params: { fechaInicio: string; fechaFin: string; folioInicial?: number | null }): Observable<{ poliza: PolizaDni; yaEnPoliza: number; sinCuenta: DniSinCuenta[] }> {
+    return this.api.post('/polizas/dni/generar', params);
+  }
+
+  dniExcel(id: string): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${environment.apiUrl}/polizas/dni/${id}/excel`, { responseType: 'blob', observe: 'response' });
+  }
+
+  dniCancelar(id: string, motivo: string): Observable<PolizaDni> {
+    return this.api.post(`/polizas/dni/${id}/cancelar`, { motivo });
+  }
+
   // ── Pólizas Compensaciones Bancarias / Intereses Ganados (2026-08-27) ─────────
   // Genera y PERSISTE hasta 2 pólizas (tipo='B' Compensaciones, tipo='G' Intereses
   // Ganados) con los BankMovement BBVA/Banamex candidatos del rango — mismo patrón
@@ -441,4 +462,26 @@ export class PolizaService {
   cancelarTodasCompensacionesIntereses(params: { rfc: string; motivo?: string; polizaIds?: number[] }): Observable<{ canceladas: number; total: number; errores: { polizaId: number; numero: number; tipo: string; error: string }[] }> {
     return this.api.post('/polizas/compensaciones-intereses/cancelar-todas', params);
   }
+}
+
+// ── Pólizas DNI (2026-12-21) ──────────────────────────────────────────────────
+export interface DniMovimiento {
+  movimientoId: string; fecha: string; dia?: string; folio: string | null; referencia: string | null;
+  concepto: string; deposito: number; monto: number;
+}
+export interface DniBanco { banco: string; cuenta: string; total: number; folio?: number; movimientos: DniMovimiento[]; }
+export interface DniSinCuenta { banco: string; movimientos: number; total: number; }
+export interface DniCandidatos {
+  fechaInicio: string; fechaFin: string; bancos: DniBanco[]; total: number; movimientos: number;
+  yaEnPoliza: (DniMovimiento & { banco: string; folio: number; polizaId: string; periodo: string })[];
+  sinCuenta: DniSinCuenta[];
+}
+export interface DniCambio { banco: string; folioPoliza: number; folio: string | null; fecha: string; monto: number; concepto: string; estadoActual: string; }
+export interface PolizaDni {
+  _id: string; fechaInicio: string; fechaFin: string; fecha: string; estado: 'vigente' | 'cancelada';
+  total: number; movimientos: number; createdAt: string;
+  generadoPor?: { userId?: string; nombre?: string | null } | null;
+  canceladaPor?: { nombre?: string | null } | null; canceladaEn?: string | null; motivoCancelacion?: string | null;
+  bancos: { banco: string; cuenta: string; folio: number; total: number; movimientos: number }[];
+  identificadosDespues?: { movimientos: number; total: number; detalle: DniCambio[] } | null;
 }

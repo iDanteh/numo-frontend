@@ -9,6 +9,7 @@ import { PolizaTraspasosComponent } from './poliza-traspasos.component';
 import { PolizaCompensacionesInteresesComponent } from './poliza-compensaciones-intereses.component';
 import { PolizaTablaComponent } from './poliza-tabla.component';
 import { PolizaSinTimbrarComponent } from './poliza-sin-timbrar.component';
+import { PolizaDniComponent } from './poliza-dni.component';
 
 @NgModule({
   declarations: [
@@ -20,7 +21,7 @@ import { PolizaSinTimbrarComponent } from './poliza-sin-timbrar.component';
     // vía SharedModule de abajo.
     PolizaListComponent, PolizaTraspasosComponent,
     PolizaCompensacionesInteresesComponent, PolizaTablaComponent,
-    PolizaSinTimbrarComponent,
+    PolizaSinTimbrarComponent, PolizaDniComponent,
   ],
   imports: [
     CommonModule,
@@ -32,6 +33,7 @@ import { PolizaSinTimbrarComponent } from './poliza-sin-timbrar.component';
       { path: 'cobranza',               component: PolizaListComponent,     data: { vista: 'cobranza' } },
       { path: 'traspasos-cp',           component: PolizaTraspasosComponent },
       { path: 'compensaciones-intereses', component: PolizaCompensacionesInteresesComponent },
+      { path: 'dni',                    component: PolizaDniComponent },
     ]),
   ],
 })

@@ -58,6 +58,7 @@ export class SidebarComponent {
             { label: 'Pólizas de Cobranza', icon: 'hand-coins',       route: '/polizas/cobranza', permissions: ['polizas:read'] },
             { label: 'Pólizas Traspasos C.P.', icon: 'arrow-left-right', route: '/polizas/traspasos-cp', permissions: ['polizas:read'] },
             { label: 'Pólizas Comp. / Int. Ganados', icon: 'percent', route: '/polizas/compensaciones-intereses', permissions: ['polizas:read'] },
+            { label: 'Pólizas DNI', icon: 'file-search', route: '/polizas/dni', permissions: ['polizas:read'] },
           ],
         },
         { label: 'Ejercicios',          icon: 'calendar-range', route: '/ejercicios', permissions: ['account-plan:read'] },
