@@ -17,7 +17,7 @@ import {
   templateUrl: './cuentas-clientes.component.html',
 })
 export class CuentasClientesComponent implements OnInit, OnDestroy {
-  vista: 'sugerencias' | 'cuentas' | 'catalogo' | 'proveedores' = 'sugerencias';
+  vista: 'sugerencias' | 'cuentas' | 'catalogo' | 'proveedores' | 'faltantes' = 'sugerencias';
   /** 2026-12-15 (pedido del usuario): los "Por conciliar" de Bancos en su propia pestaña, con las mismas sugerencias. */
   estatus: EstatusSugerencias = 'no_identificados';
   get txtEstatus(): string { return this.estatus === 'por_conciliar' ? 'por conciliar' : 'no identificados'; }
@@ -164,7 +164,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return `${c.depositos} pago${c.depositos === 1 ? '' : 's'} desde esa cuenta`;
   }
 
-  cambiar(v: 'sugerencias' | 'cuentas' | 'catalogo' | 'proveedores', estatus?: EstatusSugerencias): void {
+  cambiar(v: 'sugerencias' | 'cuentas' | 'catalogo' | 'proveedores' | 'faltantes', estatus?: EstatusSugerencias): void {
     this.vista = v;
     if (v === 'sugerencias' && estatus && estatus !== this.estatus) {
       this.estatus = estatus;
@@ -443,7 +443,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return this.depositos.filter(d => this.tieneVenta(d)).length;
   }
 
-  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', plataforma: 'venta en línea menos comisión' };
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', descuento_vencido: 'saldo con pronto pago a todas (incluye facturas que ya no lo tenían)', plataforma: 'venta en línea menos comisión' };
 
   /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
   aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {

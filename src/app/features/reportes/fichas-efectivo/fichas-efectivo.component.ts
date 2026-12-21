@@ -8,6 +8,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
+  FichaConDepositos, DepositoDeFicha,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -111,7 +112,7 @@ const CONCEPTOS_QUITABLES = new Set<string>(['efectivoFacturado', 'consignacionF
   encapsulation: ViewEncapsulation.None,
 })
 export class FichasEfectivoComponent implements OnInit, OnDestroy {
-  vistaActual: 'nueva' | 'historial' | 'fueraPlazo' = 'nueva';
+  vistaActual: 'nueva' | 'historial' | 'fueraPlazo' | 'depositos' = 'nueva';
 
   centros: CentroCosto[] = [];
   centroCostoId: number | null = null;
@@ -158,6 +159,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   readonly puedeVentas: boolean;
   /** Sección "Fuera de plazo" (autorizar / desbloquear): permiso reportes:fichas-efectivo:fuera-plazo (2026-12-17). */
   readonly puedeFueraPlazo: boolean;
+  /** Pestaña "Depósitos" (fichas con sus depósitos de Bancos): permiso reportes:fichas-efectivo:depositos (2026-12-18). */
+  readonly puedeDepositos: boolean;
   /** Mensaje de la sucursal bloqueada por ventas fuera de plazo al generar. */
   bloqueo: string | null = null;
 
@@ -217,6 +220,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
     this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
     this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
+    this.puedeDepositos = auth.hasPermission('reportes:fichas-efectivo:depositos');
   }
 
   ngOnInit(): void {
@@ -238,7 +242,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       error: () => this.toast.error('No se pudieron traer los bancos'),
     });
     this.entidadActiva.entidadActiva$.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.nuevaFicha(); this.historial = null; this.fp = null;
+      this.nuevaFicha(); this.historial = null; this.fp = null; this.dep = null;
       if (this.puedeFueraPlazo) this.cargarFueraPlazo();
     });
   }
@@ -305,6 +309,84 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   motivoFP = '';
   autorizandoFP = false;
 
+  // ── Depósitos de cada ficha (2026-12-18) ──────────────────────────────────
+  // Fichas guardadas con los movimientos de Bancos que tienen su folio en el campo Ficha o que se
+  // ligaron con "Ficha de efectivo +". Cubierto = depósitos + cargos (cheques pagados con el efectivo).
+  dep: FichaConDepositos[] | null = null;
+  depCentro: number | null = null;
+  depEstado: 'vigente' | 'cancelada' | null = 'vigente';
+  depRelacion: 'con' | 'sin' | 'todas' = 'con';
+  depCuadre: 'cuadra' | 'falta' | 'sobra' | null = null;
+  depQ = '';
+  depPagina = 1;
+  depPorPagina = 20;
+  depTotal = 0;
+  depConteo = { con: 0, sin: 0, cuadra: 0, falta: 0, sobra: 0 };
+  depTolerancia = 1;
+  cargandoDep = false;
+
+  verDepositos(): void {
+    this.vistaActual = 'depositos';
+    if (!this.dep) this.buscarDepositos();
+  }
+
+  get depPaginas(): number {
+    return Math.max(1, Math.ceil(this.depTotal / this.depPorPagina));
+  }
+
+  filtrarDep(campo: 'estado' | 'relacion' | 'cuadre', valor: any): void {
+    if (campo === 'estado') this.depEstado = valor;
+    if (campo === 'relacion') { this.depRelacion = valor; if (valor === 'sin') this.depCuadre = null; }
+    if (campo === 'cuadre') this.depCuadre = valor;
+    this.buscarDepositos();
+  }
+
+  buscarDepositos(pagina = 1): void {
+    const rfc = this.rfc;
+    if (!rfc) { this.toast.error('Selecciona una empresa'); return; }
+    this.cargandoDep = true;
+    this.svc.fichasDepositos({
+      rfc, centroCostoId: this.depCentro, q: this.depQ.trim(), estado: this.depEstado,
+      relacion: this.depRelacion, cuadre: this.depCuadre, pagina, porPagina: this.depPorPagina,
+    }).subscribe({
+      next: r => {
+        this.cargandoDep = false;
+        this.dep = r.items; this.depTotal = r.total; this.depPagina = r.pagina;
+        this.depConteo = r.conteo; this.depTolerancia = r.tolerancia;
+      },
+      error: err => { this.cargandoDep = false; this.toast.error(err?.error?.message || 'No se pudieron traer los depósitos de las fichas'); },
+    });
+  }
+
+  irPaginaDep(p: number): void {
+    const destino = Math.min(Math.max(p, 1), this.depPaginas);
+    if (destino !== this.depPagina) this.buscarDepositos(destino);
+  }
+
+  cambiarPorPaginaDep(n: number): void {
+    this.depPorPagina = Number(n) || 20;
+    this.buscarDepositos();
+  }
+
+  /** Ficha abierta en la ventana del desglose (pestaña Depósitos). */
+  depVer: FichaConDepositos | null = null;
+
+  verDesgloseDep(f: FichaConDepositos): void {
+    this.depVer = f;
+  }
+
+  porIdFicha(_: number, f: FichaConDepositos): string {
+    return f.id;
+  }
+
+  comoTexto(d: DepositoDeFicha): string {
+    return d.como === 'ligado' ? 'Ligado (Ficha de efectivo +)' : d.como === 'ambos' ? 'Folio escrito y ligado' : 'Folio escrito en Ficha';
+  }
+
+  cuadreTexto(f: FichaConDepositos): string {
+    return { cuadra: 'Cuadra', falta: 'Falta', sobra: 'Sobra', sin: 'Sin depósitos' }[f.cuadre];
+  }
+
   verFueraPlazo(): void {
     this.vistaActual = 'fueraPlazo';
     this.cargarFueraPlazo();
@@ -316,7 +398,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.cargandoFP = true;
     this.svc.fueraPlazo(rfc).subscribe({
       next: r => {
-        this.cargandoFP = false; this.fp = r.ventas ?? []; this.fpDesde = r.desde ?? null; this.fpLiberadas = r.liberadas ?? [];
+        this.cargandoFP = false; this.fp = r.ventas ?? []; this.fpDesde = r.desde ?? null; this.fpLiberadas = r.liberadas ?? []; this.agruparLiberaciones();
         const vivas = new Set(this.fp.filter(v => !v.autorizada).map(v => v.id));
         this.selFP = new Set([...this.selFP].filter(id => vivas.has(id)));
       },
@@ -399,8 +481,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   cerrarLiberar(): void {
-    if (this.liberandoFP) return;
+    if (this.liberandoFP || this.revirtiendoLib) return;
     this.libVentana = null;
+    this.libDesdeVer = false;
+    this.pidiendoRevertir = false;
   }
 
   get libTotal(): number {
@@ -428,6 +512,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.svc.liberarFueraPlazo(rfc, v.ventas.map(x => x.id), this.motivoFP.trim(), f).subscribe({
       next: r => {
         this.liberandoFP = false;
+        this.libDesdeVer = false;
         this.libVentana = { ...v, numero: r.numero, ventas: r.liberadas, guardada: true, siguenBloqueadas: r.siguenBloqueadas, en: r.liberadas[0]?.liberacion?.en ?? new Date().toISOString() };
         this.toast.success(`Autorización ${r.numero} guardada: ${r.siguenBloqueadas ? 'la sucursal sigue bloqueada por otras ventas' : 'sucursal desbloqueada'}`);
         this.selFP = new Set();
@@ -439,19 +524,58 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Liberadas agrupadas por autorización (tabla de la sección). */
-  get fpLiberacionesAgrupadas(): { numero: string; ventas: VentaFueraPlazo[]; total: number }[] {
+  /**
+   * Liberadas agrupadas por autorización (tabla de la sección). Se calcula UNA vez al cargar: antes era
+   * un getter que armaba objetos nuevos en cada revisión de Angular, la tabla se volvía a dibujar al
+   * presionar el botón y el clic de "👁 Ver" se perdía (2026-12-18, "no abre nada").
+   */
+  fpLiberacionesAgrupadas: { numero: string; ventas: VentaFueraPlazo[]; total: number }[] = [];
+
+  private agruparLiberaciones(): void {
     const m = new Map<string, VentaFueraPlazo[]>();
     for (const v of this.fpLiberadas) {
       const k = v.liberacion?.numero ?? '—';
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(v);
     }
-    return [...m.entries()].map(([numero, ventas]) => ({ numero, ventas, total: Math.round(ventas.reduce((s, x) => s + x.importe, 0) * 100) / 100 }));
+    this.fpLiberacionesAgrupadas = [...m.entries()].map(([numero, ventas]) => ({ numero, ventas, total: Math.round(ventas.reduce((s, x) => s + x.importe, 0) * 100) / 100 }));
   }
 
+  porNumero(_: number, g: { numero: string }): string {
+    return g.numero;
+  }
+
+  /** true = la ventana se abrió desde "👁 Ver" (no recién guardada): no se muestra el aviso de guardado. */
+  libDesdeVer = false;
+  /** Revertir la autorización abierta (2026-12-18). */
+  revirtiendoLib = false;
+  pidiendoRevertir = false;
+  motivoRevertir = '';
+
   verLiberacion(g: { numero: string; ventas: VentaFueraPlazo[] }): void {
+    this.libDesdeVer = true;
+    this.pidiendoRevertir = false;
+    this.motivoRevertir = '';
     this.libVentana = { numero: g.numero, ventas: g.ventas, guardada: true, siguenBloqueadas: 0, en: g.ventas[0]?.liberacion?.en ?? null };
+  }
+
+  revertirLiberacion(): void {
+    const rfc = this.rfc;
+    const v = this.libVentana;
+    if (!rfc || !v?.guardada) return;
+    const motivo = this.motivoRevertir.trim();
+    if (motivo.length < 10) { this.toast.error('Escribe por qué se revierte (al menos 10 letras)'); return; }
+    this.revirtiendoLib = true;
+    this.svc.revertirLiberacion(rfc, v.numero, motivo).subscribe({
+      next: r => {
+        this.revirtiendoLib = false;
+        this.pidiendoRevertir = false;
+        this.libVentana = null;
+        this.toast.success(`Autorización ${r.numero} revertida: ${r.revertidas} ventas regresaron a Por autorizar${r.bloqueada ? ` y ${r.sucursal || 'la sucursal'} quedó bloqueada otra vez` : ''}`);
+        this.cargarFueraPlazo();
+      },
+      error: err => { this.revirtiendoLib = false; this.toast.error(err?.error?.error || err?.error?.message || 'No se pudo revertir la autorización'); },
+    });
   }
 
   /** Imprime la autorización (formato en una ventana aparte). */
@@ -972,6 +1096,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const por = new Map<string, number>();
     for (const d of f.detalle ?? []) {
       if (!d.cobradoEl || d.saldoFavorDe || !suman.has(d.concepto as string)) continue;
+      // Venta agregada (botón Ventas): no es "facturado hoy"; ya va en Cobranza de Recibí efectivo (2026-12-21).
+      if (d.concepto === 'ventaAgregada') continue;
       por.set(d.cobradoEl, (por.get(d.cobradoEl) ?? 0) + (d.importe ?? 0));
     }
     const r = [...por.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, importe]) => ({ dia, importe }));

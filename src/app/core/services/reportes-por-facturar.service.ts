@@ -274,6 +274,10 @@ export class ReportesPorFacturarService {
   liberarFueraPlazo(rfc: string, ids: string[], motivo: string, formato: FormatoLiberacion): Observable<{ numero: string; liberadas: VentaFueraPlazo[]; siguenBloqueadas: number }> {
     return this.api.post<{ numero: string; liberadas: VentaFueraPlazo[]; siguenBloqueadas: number }>(`${this.path}/fichas/fuera-plazo/liberar`, { rfc, ids, motivo, formato });
   }
+  /** Revierte una autorización de liberación (2026-12-18): sus ventas vuelven a "Por autorizar" y la sucursal se puede volver a bloquear. */
+  revertirLiberacion(rfc: string, numero: string, motivo: string): Observable<{ numero: string; revertidas: number; sucursal: string | null; bloqueada: boolean; bloqueantes: number }> {
+    return this.api.post<{ numero: string; revertidas: number; sucursal: string | null; bloqueada: boolean; bloqueantes: number }>(`${this.path}/fichas/fuera-plazo/liberar/revertir`, { rfc, numero, motivo });
+  }
   /** Autoriza (desbloquea) ventas fuera de plazo con el motivo; van obligatorias en la siguiente ficha. */
   autorizarFueraPlazo(rfc: string, ids: string[], motivo: string): Observable<{ autorizadas: VentaFueraPlazo[] }> {
     return this.api.post<{ autorizadas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo/autorizar`, { rfc, ids, motivo });
@@ -295,6 +299,12 @@ export class ReportesPorFacturarService {
   }
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
+  /** Pestaña Depósitos (2026-12-18): fichas con sus movimientos de Bancos. Permiso reportes:fichas-efectivo:depositos. */
+  fichasDepositos(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null; relacion: 'con' | 'sin' | 'todas'; cuadre?: 'cuadra' | 'falta' | 'sobra' | null; pagina: number; porPagina: number }): Observable<PaginaFichasDepositos> {
+    const { rfc, centroCostoId, q, estado, relacion, cuadre, pagina, porPagina } = params;
+    return this.api.get<PaginaFichasDepositos>(`${this.path}/fichas/depositos`, { rfc, relacion, pagina, porPagina, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}), ...(estado ? { estado } : {}), ...(cuadre ? { cuadre } : {}) });
+  }
+
   fichasGuardadas(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null; pagina: number; porPagina: number }): Observable<PaginaFichasGuardadas> {
     const { centroCostoId, q, rfc, estado, pagina, porPagina } = params;
     return this.api.get<PaginaFichasGuardadas>(`${this.path}/fichas/guardadas`, { rfc, pagina, porPagina, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}), ...(estado ? { estado } : {}) });
@@ -522,6 +532,57 @@ export interface DenominacionFicha {
 export interface BancoFichaImporte extends BancoFicha { importe: number | null }
 
 export interface UsuarioFicha { id: string | null; nombre: string | null }
+
+/** Movimiento de Bancos relacionado con una ficha (pestaña Depósitos, 2026-12-18). */
+export interface DepositoDeFicha {
+  id: string;
+  banco: string;
+  fecha: string;
+  /** Folio / número del movimiento en Bancos (p. ej. 065639). */
+  folio: string | null;
+  concepto: string;
+  deposito: number | null;
+  /** Cargo (p. ej. cheque pagado con el efectivo de la ficha). */
+  retiro: number | null;
+  status: string;
+  /** campo = folio escrito en el campo Ficha; ligado = "Ficha de efectivo +"; ambos. */
+  como: 'campo' | 'ligado' | 'ambos';
+  campoFicha: string | null;
+  capturadoPor: string | null;
+  capturadoEn: string | null;
+}
+
+export interface FichaConDepositos {
+  id: string;
+  folio: number;
+  anio: number;
+  sucursal: string | null;
+  fechaInicio: string;
+  fechaFin: string;
+  estado: 'vigente' | 'cancelada';
+  creadoPor: UsuarioFicha | null;
+  createdAt: string;
+  total: number;
+  sumaDepositos: number;
+  sumaCargos: number;
+  /** depósitos + cargos */
+  cubierto: number;
+  /** total − cubierto (positivo = falta) */
+  diferencia: number;
+  cuadre: 'cuadra' | 'falta' | 'sobra' | 'sin';
+  numDepositos: number;
+  numCargos: number;
+  depositos: DepositoDeFicha[];
+}
+
+export interface PaginaFichasDepositos {
+  items: FichaConDepositos[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+  conteo: { con: number; sin: number; cuadra: number; falta: number; sobra: number };
+  tolerancia: number;
+}
 
 /** Página de Fichas guardadas (2026-12-17). */
 export interface PaginaFichasGuardadas {
