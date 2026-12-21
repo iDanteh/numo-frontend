@@ -49,7 +49,7 @@ export class PolizaDniComponent implements OnInit {
 
   // Filtros (pills + estado + búsqueda), paginación local
   filtroTipo: '' | Modo = '';
-  filtroEstado: '' | 'vigente' | 'cancelada' = '';
+  filtroEstado: '' | 'vigente' | 'cancelada' = 'vigente'; // por defecto solo vigentes (pedido del usuario)
   q = '';
   page = 1;
   readonly pageSize = 25;
@@ -142,7 +142,7 @@ export class PolizaDniComponent implements OnInit {
   }
 
   cuenta(tipo: '' | Modo): number {
-    return tipo ? this.filas.filter(f => f.tipo === tipo).length : this.filas.length;
+    return this.filas.filter(f => (!tipo || f.tipo === tipo) && (!this.filtroEstado || f.poliza.estado === this.filtroEstado)).length;
   }
 
   setTipo(t: '' | Modo): void {
