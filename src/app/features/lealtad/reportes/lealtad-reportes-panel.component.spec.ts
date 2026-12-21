@@ -1,6 +1,7 @@
 import { of, throwError, Subject } from 'rxjs';
 import { LealtadReportesPanelComponent } from './lealtad-reportes-panel.component';
-import { LoyaltyService, LoyaltyAdjustmentReason } from '../../../core/services/loyalty.service';
+import { LoyaltyService, LoyaltyAdjustmentReason, LoyaltyAnomaliaRow } from '../../../core/services/loyalty.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 function reason(overrides: Partial<LoyaltyAdjustmentReason> = {}): LoyaltyAdjustmentReason {
   return { id: 1, clave: 'bono', nombre: 'Bono', activo: true, puntosFijos: 100, categoria: 'bonificacion', ...overrides };
@@ -8,11 +9,12 @@ function reason(overrides: Partial<LoyaltyAdjustmentReason> = {}): LoyaltyAdjust
 
 describe('LealtadReportesPanelComponent', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
+  let auth: jasmine.SpyObj<AuthService>;
   let comp: LealtadReportesPanelComponent;
 
   beforeEach(() => {
     loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', [
-      'listarReasons', 'exportarTarjetas', 'exportarMovimientos', 'listarNivelesKore',
+      'listarReasons', 'exportarTarjetas', 'exportarMovimientos', 'listarNivelesKore', 'generarReporteAnomalias',
     ]);
     loyalty.listarReasons.and.returnValue(of([reason()]));
     // Catálogo real de niveles de Kore (2026-11-17) — reemplaza el array fijo Bronce/Plata/Oro/Azul
@@ -26,7 +28,10 @@ describe('LealtadReportesPanelComponent', () => {
     // lo pedido (armado de filtros + manejo de error), se evita por completo ese efecto secundario.
     loyalty.exportarTarjetas.and.returnValue(new Subject());
     loyalty.exportarMovimientos.and.returnValue(new Subject());
-    comp = new LealtadReportesPanelComponent(loyalty);
+    loyalty.generarReporteAnomalias.and.returnValue(new Subject());
+    auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
+    auth.hasPermission.and.returnValue(true); // default: todos los permisos, como admin
+    comp = new LealtadReportesPanelComponent(loyalty, auth);
   });
 
   afterEach(() => {
@@ -43,6 +48,27 @@ describe('LealtadReportesPanelComponent', () => {
       expect(comp.reportTipo).toBe('tarjetas');
       comp.selectReportTipo('movimientos');
       expect(comp.reportTipo).toBe('movimientos');
+    });
+  });
+
+  describe('reportTiposVisibles — "Anomalías" gateado por permiso propio (2026-12-21)', () => {
+    it('con permiso loyalty:reportes:anomalias: aparece en la lista', () => {
+      auth.hasPermission.and.returnValue(true);
+      expect(comp.reportTiposVisibles.some((rt) => rt.value === 'anomalias')).toBe(true);
+    });
+
+    it('sin el permiso: NO aparece, aunque el resto siga igual', () => {
+      auth.hasPermission.and.returnValue(false);
+      const valores = comp.reportTiposVisibles.map((rt) => rt.value);
+      expect(valores).not.toContain('anomalias');
+      expect(valores).toContain('movimientos');
+      expect(valores.length).toBe(comp.REPORT_TIPOS.length - 1);
+    });
+
+    it('consulta exactamente el permiso loyalty:reportes:anomalias (nunca loyalty:read)', () => {
+      auth.hasPermission.and.returnValue(true);
+      void comp.reportTiposVisibles;
+      expect(auth.hasPermission).toHaveBeenCalledWith('loyalty:reportes:anomalias');
     });
   });
 
@@ -573,6 +599,58 @@ describe('LealtadReportesPanelComponent', () => {
       expect(comp.digestText).toContain('todos los niveles');
       comp.selectTarNivel('Oro');
       expect(comp.digestIsCustom).toBe(true);
+    });
+  });
+
+  describe('"Anomalías" (2026-12-21) — desde/hasta OBLIGATORIOS, detección 100% server-side', () => {
+    beforeEach(() => comp.selectReportTipo('anomalias'));
+
+    it('digestText: sin rango, pide elegir fechas y digestIsCustom es false', () => {
+      expect(comp.digestText).toContain('obligatorio');
+      expect(comp.digestIsCustom).toBe(false);
+    });
+
+    it('digestText: con rango, lo refleja y digestIsCustom es true', () => {
+      comp.anomDesde = '2026-01-01';
+      comp.anomHasta = '2026-01-31';
+      expect(comp.digestText).toContain('01/01/2026');
+      expect(comp.digestIsCustom).toBe(true);
+    });
+
+    it('no llama al servicio si falta `desde` o `hasta`', () => {
+      comp.anomHasta = '2026-01-31';
+      comp.exportarExcel();
+      expect(loyalty.generarReporteAnomalias).not.toHaveBeenCalled();
+
+      comp.anomDesde = '2026-01-01';
+      comp.anomHasta = '';
+      comp.exportarExcel();
+      expect(loyalty.generarReporteAnomalias).not.toHaveBeenCalled();
+    });
+
+    it('con el rango completo: llama a generarReporteAnomalias con desde/hasta', () => {
+      comp.anomDesde = '2026-01-01';
+      comp.anomHasta = '2026-01-31';
+      comp.exportarExcel();
+      expect(loyalty.generarReporteAnomalias).toHaveBeenCalledWith({ desde: '2026-01-01', hasta: '2026-01-31' });
+    });
+
+    it('en error: limpia el loading y muestra el mensaje del backend', () => {
+      comp.anomDesde = '2026-01-01';
+      comp.anomHasta = '2026-01-31';
+      loyalty.generarReporteAnomalias.and.returnValue(throwError(() => ({ error: { error: '"desde" no puede ser posterior a "hasta".' } })));
+      comp.exportarExcel();
+      expect(comp.exportando).toBe(false);
+      expect(comp.errorExportar).toBe('"desde" no puede ser posterior a "hasta".');
+    });
+
+    it('ANOMALIA_TIPO_LABELS: trae una etiqueta legible para los 4 tipos del backend', () => {
+      const tipos: LoyaltyAnomaliaRow['tipo'][] = [
+        'ajuste_libre_grande', 'churning', 'saldo_negativo_reincidente', 'correlacion_ip',
+      ];
+      for (const t of tipos) {
+        expect(comp.ANOMALIA_TIPO_LABELS[t]).toBeTruthy();
+      }
     });
   });
 });
