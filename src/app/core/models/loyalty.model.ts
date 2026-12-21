@@ -332,6 +332,31 @@ export interface LoyaltyLedgerExportResult {
   movimientos: LoyaltyLedgerExportRow[];
 }
 
+// ── Reporte "Anomalías" (2026-12-21, pedido explícito del usuario, Reportes de Tuberos) ────────
+// A diferencia del resto de los reportes de esta pantalla (agregan/filtran en memoria sobre
+// /ledger/export y /cards/export), este cruza varias tablas con ventanas de tiempo del lado del
+// backend — ver loyalty-anomalias.service.js. `desde`/`hasta` son OBLIGATORIOS (contrato del
+// backend, nunca se permite un query sin rango de fecha sobre el ledger).
+export type LoyaltyAnomaliaTipo =
+  | 'ajuste_libre_grande'
+  | 'churning'
+  | 'saldo_negativo_reincidente'
+  | 'correlacion_ip';
+
+export interface LoyaltyAnomaliaRow {
+  tipo: LoyaltyAnomaliaTipo;
+  cardId: string | null;
+  telefono: string | null;
+  fecha: string; // ISO 8601
+  detalle: string; // texto humano ya armado por el backend, listo para mostrar/exportar
+  datos: Record<string, unknown>; // campos crudos específicos del criterio (debugging/export)
+}
+
+export interface LoyaltyAnomaliasFilter {
+  desde: string; // YYYY-MM-DD
+  hasta: string; // YYYY-MM-DD
+}
+
 export interface LoyaltyCrearTarjetaPayload extends LoyaltyCardDatosAdicionales {
   telefono: string;
   nombre: string;

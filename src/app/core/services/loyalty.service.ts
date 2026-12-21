@@ -32,6 +32,7 @@ import {
   LoyaltyCardPendienteRevisionKoreListResult,
   LoyaltyCardsExportFilter, LoyaltyCardsExportResult,
   LoyaltyLedgerExportFilter, LoyaltyLedgerExportResult,
+  LoyaltyAnomaliasFilter, LoyaltyAnomaliaRow,
 } from '../models/loyalty.model';
 
 export * from '../models/loyalty.model';
@@ -677,5 +678,14 @@ export class LoyaltyService {
     if (filtros.puntosMin != null)     params['puntosMin']     = filtros.puntosMin;
     if (filtros.puntosMax != null)     params['puntosMax']     = filtros.puntosMax;
     return this.api.get<LoyaltyLedgerExportResult>('/loyalty/ledger/export', params);
+  }
+
+  /** GET /loyalty/reportes/anomalias (2026-12-21) — a diferencia de exportarMovimientos/
+   *  exportarTarjetas (agregan en memoria del lado del cliente), la detección corre 100% en el
+   *  backend (ver loyalty-anomalias.service.js). `desde`/`hasta` son obligatorios. */
+  generarReporteAnomalias(filtros: LoyaltyAnomaliasFilter): Observable<LoyaltyAnomaliaRow[]> {
+    return this.api.get<LoyaltyAnomaliaRow[]>('/loyalty/reportes/anomalias', {
+      desde: filtros.desde, hasta: filtros.hasta,
+    });
   }
 }
