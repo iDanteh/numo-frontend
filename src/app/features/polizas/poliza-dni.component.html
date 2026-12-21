@@ -108,7 +108,7 @@
               <th>Tipo</th>
               <th class="pol-th--date">Fecha</th>
               <th class="pol-th--concepto">Concepto</th>
-              <th style="width:90px;">Cuenta</th>
+              <th>Bancos</th>
               <th class="text-right" style="width:80px;">Depósitos</th>
               <th class="text-right" style="width:120px;">Importe</th>
               <th class="pol-th--estado">Estado</th>
@@ -158,7 +158,12 @@
                 </span>
               </td>
 
-              <td class="font-mono text-sm">{{ f.cuenta }}</td>
+              <td>
+                <span *ngFor="let b of f.bancos" class="pol-cfdi-chip" style="margin:1px 2px 1px 0"
+                      [title]="b.cuenta + ' · ' + b.movimientos + ' depósito(s) · ' + (b.total | currency:'MXN':'symbol-narrow')">
+                  {{ b.banco }} {{ b.folio }}
+                </span>
+              </td>
               <td class="text-right">{{ f.movimientos }}</td>
               <td class="text-right">{{ f.total | currency:'MXN':'symbol-narrow' }}</td>
 
@@ -332,7 +337,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         </div>
         <div>
-          <div class="modal-title">{{ numero(f) }} · {{ f.banco }}</div>
+          <div class="modal-title">{{ numero(f) }}</div>
           <div class="modal-subtitle" style="font-size:.78rem;color:var(--gray-500);margin-top:2px">
             {{ f.concepto }} · {{ f.total | currency:'MXN':'symbol-narrow' }}
           </div>
@@ -345,6 +350,16 @@
       <div *ngIf="det.cargando" style="padding:2rem;text-align:center;color:var(--gray-500)">
         <div class="spinner" style="margin:0 auto .75rem"></div>
         Cargando depósitos…
+      </div>
+
+      <!-- Una pestaña por banco, como en el Excel -->
+      <div *ngIf="!det.cargando && f.bancos.length" class="pol-type-bar" style="padding:.6rem 1rem; margin:0; border-bottom:1px solid var(--gray-100);">
+        <button *ngFor="let b of f.bancos" class="pol-type-pill" [class.pol-type-pill--all]="true"
+                [class.active]="det.banco === b.banco" (click)="det.banco = b.banco"
+                [title]="'Cuenta ' + b.cuenta">
+          <span class="pol-type-pill__count">{{ b.folio }}</span>
+          <span class="pol-type-pill__label">{{ b.banco }} · {{ b.movimientos }} · {{ b.total | currency:'MXN':'symbol-narrow' }}</span>
+        </button>
       </div>
 
       <div *ngIf="!det.cargando && detalleBanco() as b" class="pol-tabla-scroll" style="max-height:65vh">

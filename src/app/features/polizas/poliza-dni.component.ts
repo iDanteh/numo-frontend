@@ -4,13 +4,16 @@ import { ToastService } from '../../core/services/toast.service';
 
 type Modo = 'dni' | 'reversion';
 
-/** Un renglón de la tabla = un banco de una póliza (cada banco lleva su folio, como en Ingreso). */
+/**
+ * Un renglón de la tabla = una póliza generada (un Excel). Cada banco es una pestaña con su folio;
+ * en la ventana de detalle se ven por banco.
+ */
 interface FilaDni {
   poliza: PolizaDni;
   tipo: Modo;
-  banco: string;
-  cuenta: string;
+  bancos: { banco: string; cuenta: string; folio: number; total: number; movimientos: number }[];
   folio: number;
+  folioFin: number;
   total: number;
   movimientos: number;
   concepto: string;
@@ -65,7 +68,7 @@ export class PolizaDniComponent implements OnInit {
   };
 
   // Ventana de detalle (depósitos de un banco de la póliza)
-  det = { show: false, cargando: false, fila: null as FilaDni | null, datos: null as PolizaDniDetalle | null };
+  det = { show: false, cargando: false, fila: null as FilaDni | null, datos: null as PolizaDniDetalle | null, banco: '' };
 
   cancelarModal = { show: false, poliza: null as PolizaDni | null, motivo: '', enviando: false };
 
@@ -113,15 +116,16 @@ export class PolizaDniComponent implements OnInit {
     const res: FilaDni[] = [];
     for (const p of polizas) {
       const tipo: Modo = p.tipo === 'reversion' ? 'reversion' : 'dni';
-      for (const b of p.bancos) {
-        const ids = (p.identificadosDespues?.detalle ?? []).filter(x => x.banco === b.banco && x.folioPoliza === b.folio);
-        const sinRev = ids.filter(x => x.revertidoEn == null);
-        res.push({
-          poliza: p, tipo, banco: b.banco, cuenta: b.cuenta, folio: b.folio, total: b.total, movimientos: b.movimientos,
-          concepto: this.conceptoDe(tipo, b.banco, p.fechaInicio, p.fechaFin),
-          identificados: ids, sinRevertir: sinRev.length, totalSinRevertir: sinRev.reduce((s, x) => s + x.monto, 0),
-        });
-      }
+      const folios = p.bancos.map(b => b.folio);
+      const ids = p.identificadosDespues?.detalle ?? [];
+      const sinRev = ids.filter(x => x.revertidoEn == null);
+      res.push({
+        poliza: p, tipo, bancos: p.bancos,
+        folio: folios.length ? Math.min(...folios) : 0, folioFin: folios.length ? Math.max(...folios) : 0,
+        total: p.total, movimientos: p.movimientos,
+        concepto: this.conceptoDe(tipo, p.bancos.length === 1 ? p.bancos[0].banco : '', p.fechaInicio, p.fechaFin),
+        identificados: ids, sinRevertir: sinRev.length, totalSinRevertir: sinRev.reduce((s, x) => s + x.monto, 0),
+      });
     }
     return res;
   }
@@ -137,7 +141,7 @@ export class PolizaDniComponent implements OnInit {
       this.enPeriodo(f)
       && (!this.filtroTipo || f.tipo === this.filtroTipo)
       && (!this.filtroEstado || f.poliza.estado === this.filtroEstado)
-      && (!q || `${this.numero(f)} ${f.concepto} ${f.cuenta}`.toLowerCase().includes(q)));
+      && (!q || `${this.numero(f)} ${f.concepto} ${f.bancos.map(b => `${b.banco} ${b.cuenta} ${b.folio}`).join(' ')}`.toLowerCase().includes(q)));
   }
 
   filasPagina(): FilaDni[] {
@@ -163,11 +167,12 @@ export class PolizaDniComponent implements OnInit {
   }
 
   numero(f: FilaDni): string {
-    return `${f.tipo === 'reversion' ? 'RD' : 'DNI'}-${f.folio}`;
+    const pre = f.tipo === 'reversion' ? 'RD' : 'DNI';
+    return f.folioFin > f.folio ? `${pre}-${f.folio} a ${f.folioFin}` : `${pre}-${f.folio}`;
   }
 
   trackFila(_: number, f: FilaDni): string {
-    return `${f.poliza._id}-${f.banco}`;
+    return f.poliza._id;
   }
 
   conceptoDe(tipo: Modo, banco: string, ini: string, fin: string): string {
@@ -177,7 +182,7 @@ export class PolizaDniComponent implements OnInit {
     const mesCompleto = a === a2 && m === m2 && d === 1 && d2 === ultimo;
     const dd = (s: string) => s.split('-').reverse().join('/');
     const per = mesCompleto ? `${MESES[m - 1]} ${a}` : `DEL ${dd(ini)} AL ${dd(fin)}`;
-    return `${tipo === 'reversion' ? 'REVERSION ' : ''}DEPOSITOS NO IDENTIFICADOS ${banco.toUpperCase()} ${per}`;
+    return `${tipo === 'reversion' ? 'REVERSION ' : ''}DEPOSITOS NO IDENTIFICADOS ${banco ? banco.toUpperCase() + ' ' : ''}${per}`;
   }
 
   // ── Revisión y generación ────────────────────────────────────────────────────
@@ -213,7 +218,7 @@ export class PolizaDniComponent implements OnInit {
 
   // ── Detalle ──────────────────────────────────────────────────────────────────
   abrirDetalle(f: FilaDni): void {
-    this.det = { show: true, cargando: true, fila: f, datos: null };
+    this.det = { show: true, cargando: true, fila: f, datos: null, banco: f.bancos[0]?.banco ?? '' };
     this.polizaSvc.dniDetalle(f.poliza._id).subscribe({
       next: r => { this.det.datos = r; this.det.cargando = false; },
       error: () => { this.det.cargando = false; this.toast.error('No se pudo abrir la póliza.'); },
@@ -221,12 +226,11 @@ export class PolizaDniComponent implements OnInit {
   }
 
   detalleBanco() {
-    const f = this.det.fila;
-    return this.det.datos?.bancos.find(b => b.banco === f?.banco && b.folio === f?.folio) ?? null;
+    return this.det.datos?.bancos.find(b => b.banco === this.det.banco) ?? null;
   }
 
   identificadoDe(movFolio: string | null): DniCambio | undefined {
-    return this.det.fila?.identificados.find(x => x.folio === movFolio);
+    return this.det.fila?.identificados.find(x => x.folio === movFolio && x.banco === this.det.banco);
   }
 
   // ── Excel / cancelar ─────────────────────────────────────────────────────────
