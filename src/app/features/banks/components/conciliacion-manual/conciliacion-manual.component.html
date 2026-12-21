@@ -104,9 +104,6 @@
           <div class="cm-metrica">
             <span class="cm-metrica-label">Total retiros</span>
             <span class="cm-metrica-valor">{{ m.totalRetiros | number:'1.2-2' }}</span>
-            <span class="cm-metrica-sub" [class.cm-metrica-sub--neg]="m.flujoNeto < 0">
-              Flujo neto {{ m.flujoNeto | number:'1.2-2' }}
-            </span>
           </div>
 
           <div class="cm-metrica">

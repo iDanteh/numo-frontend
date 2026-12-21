@@ -7,6 +7,10 @@
 
 .cmdm-modal {
   background: var(--cm-surface, #fff); border-radius: 12px; padding: 1.2rem 1.3rem; width: 100%; max-width: 560px;
+  /* Bug real: sin esto, un movimiento con varias CxCs/pólizas puede crecer más alto
+     que el viewport -- .cmdm-backdrop lo centra con flex pero no recorta ni da scroll
+     propio, así que la parte de arriba quedaba inaccesible (ningún scroll la revela). */
+  max-height: 90vh; overflow-y: auto;
   box-shadow: 0 16px 48px rgba(0,0,0,.2); font-family: 'DM Sans', inherit;
   animation: cmdm-modal-in .18s cubic-bezier(.16,1,.3,1);
 }

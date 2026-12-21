@@ -11,7 +11,7 @@
    hay panel abierto. */
 .cmt-root { display: grid; grid-template-columns: 1fr; gap: 1rem; align-items: start; }
 .cmt-root:has(.cmt-panel-lateral) { grid-template-columns: 1fr 360px; }
-.cmt-col-tabla { min-width: 0; }
+.cmt-col-tabla { min-width: 0; align-self: start; }
 
 /* ── Toolbar: pestañas Fase A + búsqueda + modo, y fila secundaria de filtros ─── */
 .cmt-toolbar {
@@ -58,10 +58,19 @@
 .cmt-expandir-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
 
 .cmt-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: var(--cm-ink-subtle, #64748B); font-weight: 600; }
+/* `<select>` nativo (semántica intacta, sin reemplazarlo por un dropdown custom) con
+   el mismo lenguaje visual --cm-* que el resto de la vista (botones/inputs ya
+   estilizados arriba) -- `appearance: none` quita el chrome del navegador y la
+   flecha se repone a mano vía SVG embebido (mismo trazo/color que .cmt-busqueda-ico). */
 .cmt-campo select {
-  border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .4rem .6rem; font-size: 12.5px;
+  border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .4rem 1.8rem .4rem .6rem; font-size: 12.5px;
   color: var(--cm-ink, #0F172A); font-family: inherit; min-width: 140px;
+  background: var(--cm-surface, #fff)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l5 5 5-5'/%3E%3C/svg%3E")
+    no-repeat right .6rem center/10px 10px;
+  appearance: none; cursor: pointer; transition: border-color .12s;
 }
+.cmt-campo select:hover { border-color: var(--cm-accent, #1D4ED8); }
 
 .cmt-busqueda-wrap {
   display: flex; align-items: center; gap: .35rem; flex: 1; min-width: 220px; max-width: 360px;
@@ -187,10 +196,23 @@
 .cmt-etapa-diferencia { font-weight: 700; color: var(--cm-rose, #B91C1C); }
 
 /* ── Panel lateral (modo "Panel lateral") ──────────────────────────────────────── */
+/* `max-height` usa EL MISMO cálculo dinámico que .cmt-tabla-scroll (no un "75vh" fijo
+   e independiente): ambas cajas viven en la misma fila de grid, lado a lado -- con
+   presupuestos de altura DISTINTOS, esta caja podía terminar más alta que el espacio
+   real disponible debajo de los sticky de arriba (--cm-top-sticky-h/--cmt-toolbar-h,
+   que crecen con el banner "reemplazada" o un toolbar que envuelve a 2 líneas),
+   estirando la fila del grid más de lo necesario. `align-self: start` explícito
+   (no solo heredado de `.cmt-root { align-items: start }`) y `overflow-x: hidden`
+   explícito (si no, por spec CSS, overflow-y:auto por sí solo fuerza a overflow-x a
+   resolver "auto" también -- mismo bug ya corregido en .cmt-tabla-scroll, ver abajo,
+   aplicado aquí de forma preventiva aunque esta caja no necesite scroll horizontal). */
 .cmt-panel-lateral {
   position: sticky; top: calc(var(--cm-top-sticky-h, 0px) + var(--cmt-toolbar-h, 5.5rem));
+  align-self: start;
   border: 1px solid var(--cm-line, #E2E8F0); border-radius: 10px;
-  background: var(--cm-surface, #fff); max-height: 75vh; overflow-y: auto; display: flex; flex-direction: column;
+  background: var(--cm-surface, #fff);
+  max-height: calc(100vh - var(--cm-top-sticky-h, 0px) - var(--cmt-toolbar-h, 5.5rem) - 2rem);
+  overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
 }
 .cmt-panel-lateral-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem;

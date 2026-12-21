@@ -50,6 +50,10 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       'listarCorridas', 'obtenerCrucePolizas',
     ]);
     serviceSpy.listarCorridas.and.returnValue(of([fakeItem()]));
+    // Default: cualquier auto-selección de la corrida más reciente (ver
+    // `_cargarHistorial`) que dispare `fixture.detectChanges()` tiene una
+    // respuesta real con la que trabajar, sin que cada test deba configurarla.
+    serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
 
     await TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule],
@@ -68,11 +72,13 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     expect(component.historial.length).toBe(1);
   });
 
-  it('historial vacío: no es error, solo lista vacía', () => {
+  it('historial vacío: no es error, solo lista vacía (y no intenta auto-seleccionar nada)', () => {
     serviceSpy.listarCorridas.and.returnValue(of([]));
     fixture.detectChanges();
     expect(component.historial).toEqual([]);
     expect(component.historialError).toBeNull();
+    expect(component.runIdSeleccionado).toBeNull();
+    expect(serviceSpy.obtenerCrucePolizas).not.toHaveBeenCalled();
   });
 
   it('error al cargar historial: setea historialError con el mensaje del backend', () => {
@@ -81,17 +87,48 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     expect(component.historialError).toBe('boom');
   });
 
-  it('onFiltroChange: limpia la corrida/cruce seleccionados y recarga el historial', () => {
+  it('ngOnInit: con historial existente, auto-selecciona la corrida más reciente (mismo flujo que verCruce)', () => {
     fixture.detectChanges();
-    component.runIdSeleccionado = 'run-1';
-    component.cruce = FAKE_CRUCE;
+
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-1');
+    expect(component.runIdSeleccionado).toBe('run-1');
+    expect(component.cruce).toEqual(FAKE_CRUCE);
+  });
+
+  it('auto-selección: prefiere la corrida "aplicada" aunque no sea la primera del array (más reciente por createdAt desc)', () => {
+    serviceSpy.listarCorridas.and.returnValue(of([
+      fakeItem({ runId: 'run-mas-nueva-pero-fallida', estado: 'fallida' }),
+      fakeItem({ runId: 'run-aplicada', estado: 'aplicada' }),
+    ]));
+
+    fixture.detectChanges();
+
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-aplicada');
+    expect(component.runIdSeleccionado).toBe('run-aplicada');
+  });
+
+  it('onFiltroChange: limpia la corrida/cruce/historial seleccionados sincrónicamente (condición de carrera: ' +
+     'un ítem del banco/mes anterior no debe quedar clickeable mientras carga el nuevo), y al llegar la ' +
+     'respuesta auto-selecciona la corrida más reciente', () => {
+    fixture.detectChanges();
+    expect(component.runIdSeleccionado).toBe('run-1'); // ya auto-seleccionada por ngOnInit
+
+    const historial$ = new Subject<ConciliacionRealRunListItem[]>();
+    serviceSpy.listarCorridas.and.returnValue(historial$.asObservable());
 
     component.banco = 'Banamex';
     component.onFiltroChange();
 
+    // Sincrónico, ANTES de que responda el historial del nuevo filtro.
     expect(component.runIdSeleccionado).toBeNull();
     expect(component.cruce).toBeNull();
+    expect(component.historial).toEqual([]);
     expect(serviceSpy.listarCorridas).toHaveBeenCalledWith('Banamex', component.year, component.month);
+
+    historial$.next([fakeItem({ runId: 'run-2' })]);
+
+    expect(component.runIdSeleccionado).toBe('run-2');
+    expect(component.cruce).toEqual(FAKE_CRUCE);
   });
 
   it('verCruce: pide el cruce con pólizas del runId elegido y lo expone', () => {
