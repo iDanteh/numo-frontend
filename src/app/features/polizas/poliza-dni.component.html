@@ -90,7 +90,7 @@
         <div class="pol-empty__icon">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         </div>
-        <div class="pol-empty__title">Sin pólizas DNI</div>
+        <div class="pol-empty__title">Sin pólizas DNI en {{ fechaInicio | date:'MMMM yyyy':'UTC' }}</div>
         <div class="pol-empty__desc">Elige el periodo y genera la póliza con los depósitos no identificados de Bancos</div>
         <div style="display:flex;gap:.75rem;margin-top:1rem;justify-content:center">
           <button class="btn btn-primary btn-sm" (click)="abrirRevision('dni')">

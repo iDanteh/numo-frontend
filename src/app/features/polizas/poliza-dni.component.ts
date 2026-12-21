@@ -90,11 +90,13 @@ export class PolizaDniComponent implements OnInit {
   onPeriodoChange(): void {
     this.rangoInicio = '';
     this.rangoFin = '';
+    this.page = 1;
   }
 
   onRango(e: { fechaInicio: string; fechaFin: string }): void {
     this.rangoInicio = e.fechaInicio || '';
     this.rangoFin = e.fechaFin || e.fechaInicio || '';
+    this.page = 1;
   }
 
   // ── Lista ──────────────────────────────────────────────────────────────────
@@ -124,10 +126,16 @@ export class PolizaDniComponent implements OnInit {
     return res;
   }
 
+  /** La póliza cae en el mes (o rango) seleccionado: su periodo se cruza con él. */
+  private enPeriodo(f: FilaDni): boolean {
+    return f.poliza.fechaInicio <= this.fechaFin && f.poliza.fechaFin >= this.fechaInicio;
+  }
+
   filasFiltradas(): FilaDni[] {
     const q = this.q.trim().toLowerCase();
     return this.filas.filter(f =>
-      (!this.filtroTipo || f.tipo === this.filtroTipo)
+      this.enPeriodo(f)
+      && (!this.filtroTipo || f.tipo === this.filtroTipo)
       && (!this.filtroEstado || f.poliza.estado === this.filtroEstado)
       && (!q || `${this.numero(f)} ${f.concepto} ${f.cuenta}`.toLowerCase().includes(q)));
   }
@@ -142,7 +150,7 @@ export class PolizaDniComponent implements OnInit {
   }
 
   cuenta(tipo: '' | Modo): number {
-    return this.filas.filter(f => (!tipo || f.tipo === tipo) && (!this.filtroEstado || f.poliza.estado === this.filtroEstado)).length;
+    return this.filas.filter(f => this.enPeriodo(f) && (!tipo || f.tipo === tipo) && (!this.filtroEstado || f.poliza.estado === this.filtroEstado)).length;
   }
 
   setTipo(t: '' | Modo): void {
