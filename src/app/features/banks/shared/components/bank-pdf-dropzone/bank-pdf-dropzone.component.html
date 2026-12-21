@@ -1,0 +1,32 @@
+<div class="bk-dz"
+     [class.bk-dz--over]="dragOver"
+     [class.bk-dz--disabled]="disabled"
+     role="button"
+     tabindex="0"
+     [attr.aria-disabled]="disabled"
+     (click)="abrirSelector(fileInput)"
+     (keydown.enter)="abrirSelector(fileInput)"
+     (keydown.space)="$event.preventDefault(); abrirSelector(fileInput)"
+     (dragover)="onDragOver($event)"
+     (dragleave)="onDragLeave()"
+     (drop)="onDrop($event)">
+
+  <input #fileInput type="file" accept="application/pdf" class="bk-dz-input"
+         [disabled]="disabled" (click)="$event.stopPropagation()" (change)="onInputChange($event)" />
+
+  <div class="bk-dz-icon" aria-hidden="true">
+    <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+      <path d="M10 13V4M6.5 7.5L10 4l3.5 3.5"/>
+      <path d="M4 13v2a1 1 0 001 1h10a1 1 0 001-1v-2"/>
+    </svg>
+  </div>
+
+  <div class="bk-dz-texto">
+    <ng-container *ngIf="!archivo">
+      Arrastra tu archivo PDF aquí o <span class="bk-dz-link">selecciónalo</span>
+    </ng-container>
+    <span class="bk-dz-archivo" *ngIf="archivo" [title]="archivo.name">{{ archivo.name }}</span>
+  </div>
+
+  <div class="bk-dz-hint" *ngIf="hint">{{ hint }}</div>
+</div>

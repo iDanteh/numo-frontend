@@ -5,7 +5,7 @@ import { BankConciliacionRealService } from '../../../../core/services/bank-conc
 import { AuthService } from '../../../../core/services/auth.service';
 import {
   ConciliacionRealRun, ConciliacionRealRunListItem, ConciliacionRealLinea, ConciliacionRealTab,
-  ConciliacionRealArchivoDuplicado,
+  ConciliacionRealArchivoDuplicado, ConciliacionRealEstado,
 } from '../../../../core/models/conciliacion-real.model';
 
 // Fix 1 (BLOCKER, review 4R sdd/conciliacion-bancaria-estado-cuenta-real): ApiService.uploadFiles()
@@ -23,8 +23,8 @@ const TIMEOUT_CORRER_MS = 300000;
  * transferencias-caja-panel/report-panel/netpay-panel (banks.component.ts/.html):
  * [visible] + (closed), se recarga cada vez que se vuelve a abrir.
  *
- * Solo BBVA/Banamex: son los únicos bancos cuyo parser de PDF existe (Fase 3) — cualquier
- * otro valor de `banco` que el backend reciba en /correr responde 400 BANCO_NO_SOPORTADO.
+ * Solo BBVA/Banamex/Azteca/Santander: son los únicos bancos cuyo parser de PDF existe (Fase 3) —
+ * cualquier otro valor de `banco` que el backend reciba en /correr responde 400 BANCO_NO_SOPORTADO.
  */
 @Component({
   standalone: false,
@@ -36,7 +36,7 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
   @Input() visible = false;
   @Output() closed = new EventEmitter<void>();
 
-  readonly bancos: string[] = ['BBVA', 'Banamex'];
+  readonly bancos: string[] = ['BBVA', 'Banamex', 'Azteca', 'Santander'];
 
   readonly MESES = [
     { value: 1, label: 'Enero' }, { value: 2, label: 'Febrero' }, { value: 3, label: 'Marzo' },
@@ -58,6 +58,18 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
     { value: 'fuera_mes',  label: 'Fuera de mes' },
     { value: 'sobra',      label: 'Extra en Numo' },
   ];
+
+  /** Color del punto de cada pestaña (rediseño, inspirado en la referencia visual) —
+   *  puramente de presentación, no afecta el filtrado real (activeTab/countFor). */
+  readonly TAB_DOT_CLASS: Record<ConciliacionRealTab, string> = {
+    conciliado: 'crp-dot--ink',
+    registrado: 'crp-dot--accent',
+    diferencia: 'crp-dot--amber',
+    ambiguo:    'crp-dot--violet',
+    falta:      'crp-dot--rose',
+    fuera_mes:  'crp-dot--slate',
+    sobra:      'crp-dot--slate-dark',
+  };
 
   banco = 'BBVA';
   year  = new Date().getFullYear();
@@ -141,9 +153,12 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
     return this.auth.hasPermission('banks:import');
   }
 
-  onPdfSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.pdfFile = input.files && input.files.length > 0 ? input.files[0] : null;
+  /** Único punto de entrada de la selección de archivo — llamado por
+   *  app-bank-pdf-dropzone tanto si el usuario arrastra el PDF como si lo elige por
+   *  click (antes existían 2 caminos de código para esto; el dropzone unifica
+   *  ambos en un solo evento de salida, ver bank-pdf-dropzone.component.ts). */
+  onPdfSeleccionado(file: File): void {
+    this.pdfFile = file;
   }
 
   /** Cambiar banco/año/mes invalida el detalle mostrado (pertenece a OTRA combinación)
@@ -242,6 +257,17 @@ export class ConciliacionRealPanelComponent implements OnChanges, OnDestroy {
   /** Label del mes para mostrar en el header del resultado (Fix 4). */
   mesLabel(month: number): string {
     return this.MESES.find(m => m.value === month)?.label ?? String(month);
+  }
+
+  /** Ícono del historial de corridas (✓/↻/✕/reloj) — puramente de presentación,
+   *  agrupa los 5 estados reales (ConciliacionRealEstado) en 4 formas de ícono. */
+  historialIcono(estado: ConciliacionRealEstado): 'check' | 'reemplazada' | 'error' | 'procesando' {
+    switch (estado) {
+      case 'aplicada':    return 'check';
+      case 'reemplazada': return 'reemplazada';
+      case 'fallida':     return 'error';
+      default:            return 'procesando'; // 'procesando' | 'revertida'
+    }
   }
 
   get lineasActivas(): ConciliacionRealLinea[] {

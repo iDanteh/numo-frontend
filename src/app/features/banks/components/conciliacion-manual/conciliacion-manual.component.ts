@@ -14,7 +14,6 @@ import { FASE_A_GRUPO, calcularFaseB } from './conciliacion-manual-ui.util';
 interface MetricasCruceUi {
   totalDepositos: number;
   totalRetiros: number;
-  flujoNeto: number;
   faseA: { conciliado: number; pendiente: number; sinConciliar: number; total: number };
   faseB: { contabilizadas: number; aplicables: number; porcentaje: number };
 }
@@ -183,7 +182,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     }
 
     return {
-      totalDepositos, totalRetiros, flujoNeto: totalDepositos - totalRetiros,
+      totalDepositos, totalRetiros,
       faseA,
       faseB: {
         contabilizadas: faseBContabilizadas,
@@ -198,6 +197,12 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     this.runIdSeleccionado = null;
     this.cruce = null;
     this.cruceError = null;
+    // Limpia también el historial ya mostrado (no solo el cruce): mientras la
+    // corrida nueva carga, el drawer no debe seguir ofreciendo ítems del
+    // banco/mes anterior -- clickearlos ahí seleccionaría una corrida que ya
+    // no corresponde al filtro vigente (condición de carrera real, detectada
+    // al implementar la auto-selección de la corrida más reciente, debajo).
+    this.historial = [];
     this._cargarHistorial();
   }
 
@@ -214,6 +219,14 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
           this.historialLoading = false;
           if (!this._sigueVigente(filtroSolicitado)) return;
           this.historial = lista;
+          // Auto-selecciona la corrida más reciente del mes (prefiriendo
+          // 'aplicada' sobre una posible 'reemplazada'/'procesando'/'fallida' más
+          // nueva) si el usuario no eligió ya una manualmente -- mismo flujo que
+          // un click manual en el historial (verCruce), no uno paralelo.
+          if (!this.runIdSeleccionado && lista.length > 0) {
+            const masReciente = lista.find((h) => h.estado === 'aplicada') ?? lista[0];
+            this.verCruce(masReciente);
+          }
         },
         error: (err) => {
           this.historialLoading = false;

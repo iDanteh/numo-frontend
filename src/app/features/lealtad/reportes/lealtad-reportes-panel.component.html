@@ -17,7 +17,7 @@
       <div class="fgroup-lbl">Tipo de reporte</div>
       <div class="ffield">
         <div class="chips">
-          <button *ngFor="let rt of REPORT_TIPOS" class="chip" [class.on]="reportTipo === rt.value" (click)="selectReportTipo(rt.value)">
+          <button *ngFor="let rt of reportTiposVisibles" class="chip" [class.on]="reportTipo === rt.value" (click)="selectReportTipo(rt.value)">
             {{ rt.label }}
           </button>
         </div>
@@ -175,6 +175,23 @@
     <!-- "Puntos que se vencieron" no tiene filtros propios — siempre es el universo completo de
          movimientos de AJUSTE con el motivo de congelamiento por inactividad. -->
 
+    <!-- ── Filtros: Anomalías — desde/hasta OBLIGATORIOS (contrato del backend) ───────────── -->
+    <ng-container *ngIf="usaFiltrosAnomalias">
+      <div class="fgroup">
+        <div class="fgroup-lbl">Filtros</div>
+        <div class="ffield">
+          <span class="ffield-lbl">Período (obligatorio)</span>
+          <app-date-range-popover
+            [fechaInicio]="anomDesde"
+            [fechaFin]="anomHasta"
+            placeholder="Elegí un rango de fechas"
+            variant="field"
+            (rangeChange)="anomDesde = $event.fechaInicio; anomHasta = $event.fechaFin">
+          </app-date-range-popover>
+        </div>
+      </div>
+    </ng-container>
+
     <p *ngIf="errorExportar" class="edit-mov-error" style="margin-top:.5rem">{{ errorExportar }}</p>
 
   </div><!-- /report-sidebar-body -->
@@ -193,7 +210,7 @@
     <button class="btn-ghost" (click)="closed.emit()" [disabled]="exportando">Cancelar</button>
     <button class="btn-import"
             (click)="exportarExcel()"
-            [disabled]="exportando || (usaFiltrosMovimientos && !movTipos.length)">
+            [disabled]="exportando || (usaFiltrosMovimientos && !movTipos.length) || (usaFiltrosAnomalias && (!anomDesde || !anomHasta))">
       <div *ngIf="exportando" class="spinner spinner-sm"></div>
       <svg *ngIf="!exportando" width="13" height="13" viewBox="0 0 20 20" fill="none"
            stroke="currentColor" stroke-width="2.2">

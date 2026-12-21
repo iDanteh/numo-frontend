@@ -4,9 +4,10 @@ import { takeUntil } from 'rxjs/operators';
 import {
   LoyaltyService, LoyaltyAdjustmentReason, LoyaltyCard, LoyaltyKoreNivel,
   LoyaltyMovimientoTipo, LoyaltyLedgerExportRow, LoyaltyLedgerExportFilter,
-  LoyaltyCardsExportFilter,
+  LoyaltyCardsExportFilter, LoyaltyAnomaliaRow, LoyaltyAnomaliaTipo,
 } from '../../../core/services/loyalty.service';
 import { insertarLogoExcel } from '../../../shared/utils/excel-logo.util';
+import { AuthService } from '../../../core/services/auth.service';
 
 type ReportTipo =
   | 'movimientos'
@@ -15,7 +16,8 @@ type ReportTipo =
   | 'saldos-totales'
   | 'saldo-cero'
   | 'puntos-vencidos'
-  | 'por-centro';
+  | 'por-centro'
+  | 'anomalias';
 type TriValor = '' | 'true' | 'false';
 
 const REASON_CLAVE_CONGELAMIENTO = 'congelamiento_inactividad';
@@ -99,9 +101,23 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
     { value: 'saldo-cero', label: 'Clientes con saldo 0' },
     { value: 'puntos-vencidos', label: 'Puntos que se vencieron' },
     { value: 'por-centro', label: 'Movimientos por centro' },
+    { value: 'anomalias', label: 'Anomalías' },
   ];
 
+  readonly ANOMALIA_TIPO_LABELS: Record<LoyaltyAnomaliaTipo, string> = {
+    ajuste_libre_grande: 'Ajuste libre grande',
+    churning: 'Acumula y canjea rápido',
+    saldo_negativo_reincidente: 'Saldo negativo reincidente',
+    correlacion_ip: 'Correlación de IP',
+  };
+
   reportTipo: ReportTipo = 'movimientos';
+
+  // ── Filtros de "Anomalías" (2026-12-21, pedido explícito del usuario) — desde/hasta
+  // OBLIGATORIOS (contrato del backend, ver loyalty-anomalias.service.js): a diferencia del resto
+  // de los reportes de esta pantalla, acá no hay un estado "sin filtro" válido.
+  anomDesde = '';
+  anomHasta = '';
 
   // ── Filtros de "Movimientos" (reusados también por "Transacciones por tarjeta") ────────────
   movFechaInicio = '';
@@ -135,7 +151,16 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private loyalty: LoyaltyService) {}
+  constructor(private loyalty: LoyaltyService, public auth: AuthService) {}
+
+  // Permiso propio (loyalty:reportes:anomalias, nunca loyalty:read) — ver rbac.js. El resto de
+  // REPORT_TIPOS no está gateado acá porque todos comparten loyalty:read, ya exigido para abrir
+  // esta pantalla desde el padre; Anomalías es el único con un permiso MÁS estricto.
+  get reportTiposVisibles(): { value: ReportTipo; label: string }[] {
+    return this.REPORT_TIPOS.filter(
+      (rt) => rt.value !== 'anomalias' || this.auth.hasPermission('loyalty:reportes:anomalias'),
+    );
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && this.visible) {
@@ -183,6 +208,10 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
   // Filtros de Tarjetas visibles para "tarjetas", "saldos-totales" Y "saldo-cero" (misma fuente).
   get usaFiltrosTarjetas(): boolean {
     return this.reportTipo === 'tarjetas' || this.reportTipo === 'saldos-totales' || this.reportTipo === 'saldo-cero';
+  }
+
+  get usaFiltrosAnomalias(): boolean {
+    return this.reportTipo === 'anomalias';
   }
 
   // ── Tipo de reporte ──────────────────────────────────────────────────────
@@ -255,9 +284,16 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
         return this._digestTarjetas();
       case 'puntos-vencidos':
         return 'Movimientos de AJUSTE con el motivo "Congelamiento por inactividad"';
+      case 'anomalias':
+        return this._digestAnomalias();
       default:
         return this._digestMovimientos();
     }
+  }
+
+  private _digestAnomalias(): string {
+    if (!this.anomDesde || !this.anomHasta) return 'Elegí un rango de fechas (desde/hasta) — es obligatorio';
+    return `${this._rangoTexto(this.anomDesde, this.anomHasta)} · ajustes libres grandes, churning, saldo negativo reincidente y correlación de IP`;
   }
 
   private _digestMovimientos(): string {
@@ -350,6 +386,8 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
         return this._tarjetasFiltrosActivos();
       case 'puntos-vencidos':
         return false; // sin filtros propios — siempre el mismo universo (motivo fijo)
+      case 'anomalias':
+        return !!(this.anomDesde && this.anomHasta);
       default:
         return this._movimientosFiltrosActivos();
     }
@@ -387,6 +425,7 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
   exportarExcel(): void {
     if (this.exportando) return;
     if (this.usaFiltrosMovimientos && !this.movTipos.length) return;
+    if (this.reportTipo === 'anomalias' && (!this.anomDesde || !this.anomHasta)) return;
 
     this.exportando = true;
     this.errorExportar = '';
@@ -410,9 +449,35 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
       case 'por-centro':
         this._exportarPorCentro();
         return;
+      case 'anomalias':
+        this._exportarAnomalias();
+        return;
       default:
         this._exportarMovimientosReporte();
     }
+  }
+
+  // "Anomalías" (2026-12-21, pedido explícito del usuario) — a diferencia del resto, la detección
+  // corre 100% server-side (ver loyalty-anomalias.service.js); acá solo se renderiza lo que vuelve.
+  private _exportarAnomalias(): void {
+    this.loyalty.generarReporteAnomalias({ desde: this.anomDesde, hasta: this.anomHasta })
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: async (anomalias) => {
+          try {
+            await this._generarExcelAnomalias(anomalias);
+          } catch (err) {
+            this.errorExportar = 'No se pudo generar el Excel.';
+            // eslint-disable-next-line no-console
+            console.error('[LealtadReportes] Falló la generación del Excel de Anomalías:', err);
+          } finally {
+            this.exportando = false;
+          }
+        },
+        error: (err) => {
+          this.exportando = false;
+          this.errorExportar = err?.error?.error || 'No se pudo generar el reporte de Anomalías.';
+        },
+      });
   }
 
   private _exportarTarjetasReporte(): void {
@@ -1000,6 +1065,35 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
     filaTotal.font = { bold: true };
 
     this._descargar(await wb.xlsx.writeBuffer(), `tuberos-saldos-totales-${this._fechaHoy()}.xlsx`);
+  }
+
+  private async _generarExcelAnomalias(anomalias: LoyaltyAnomaliaRow[]): Promise<void> {
+    const ExcelJS = await import('exceljs').then((m) => m.default ?? m);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Anomalías');
+    await insertarLogoExcel(wb, ws);
+
+    const FILA_HEADER = 4;
+    ws.columns = [
+      { key: 'tipo', width: 26 },
+      { key: 'telefono', width: 16 },
+      { key: 'fecha', width: 18 },
+      { key: 'detalle', width: 60 },
+    ];
+    const header = ws.getRow(FILA_HEADER);
+    header.values = ['Tipo', 'Tarjeta/Teléfono', 'Fecha', 'Detalle'];
+    header.font = { bold: true };
+
+    for (const a of anomalias) {
+      ws.addRow({
+        tipo: this.ANOMALIA_TIPO_LABELS[a.tipo] ?? a.tipo,
+        telefono: a.telefono ?? '—',
+        fecha: a.fecha ? a.fecha.slice(0, 10) : '',
+        detalle: a.detalle,
+      });
+    }
+
+    this._descargar(await wb.xlsx.writeBuffer(), `tuberos-anomalias-${this._fechaHoy()}.xlsx`);
   }
 
   private _fechaHoy(): string {

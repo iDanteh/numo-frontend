@@ -1,0 +1,27 @@
+/* Hereda los tokens de quien lo envuelve (--crp-*/--cm-*, custom properties SÍ
+   atraviesan el encapsulamiento de Angular) — con fallback propio para poder
+   renderizarse razonablemente incluso fuera de ese contexto. */
+.bk-sec-num-head {
+  display: flex;
+  align-items: baseline;
+  gap: .35rem;
+  margin-bottom: .55rem;
+}
+.bk-sec-num-n,
+.bk-sec-num-t {
+  font-family: var(--crp-font-display, inherit);
+  font-weight: 700;
+}
+.bk-sec-num-n {
+  font-size: .78rem;
+  color: var(--crp-ink-subtle, #94A3B8);
+}
+.bk-sec-num-t {
+  font-size: .82rem;
+  color: var(--crp-ink, #0F172A);
+}
+.bk-sec-num-body {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
