@@ -1096,6 +1096,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const por = new Map<string, number>();
     for (const d of f.detalle ?? []) {
       if (!d.cobradoEl || d.saldoFavorDe || !suman.has(d.concepto as string)) continue;
+      // Venta agregada (botón Ventas): no es "facturado hoy"; ya va en Cobranza de Recibí efectivo (2026-12-21).
+      if (d.concepto === 'ventaAgregada') continue;
       por.set(d.cobradoEl, (por.get(d.cobradoEl) ?? 0) + (d.importe ?? 0));
     }
     const r = [...por.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, importe]) => ({ dia, importe }));
