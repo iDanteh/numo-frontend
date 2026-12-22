@@ -721,7 +721,7 @@
           <!-- 2026-11-27 (pedido del usuario): cobrado antes que suma hoy porque hoy se timbró su global; solo referencia. -->
           <ng-container *ngIf="f.totales.recibidoDiasAnteriores != null">
             <tr>
-              <td>Cobrado en días anteriores, facturado hoy <span class="fe-subtotal__nota">(referencia, no suma arriba)</span></td>
+              <td>Cobrado en días anteriores, facturado hoy <span class="fe-subtotal__nota">(referencia, no suma arriba<ng-container *ngIf="anterioresEnContado(f) as ac">; excepto {{ ac | currency:'MXN':'symbol-narrow' }} de factura individual, que ya están en Contado facturado</ng-container>)</span></td>
               <td class="num">{{ f.totales.recibidoDiasAnteriores | currency:'MXN':'symbol-narrow' }}</td>
             </tr>
             <tr *ngFor="let a of anterioresPorDia(f)" class="fe-recibi__det">
