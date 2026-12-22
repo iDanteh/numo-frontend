@@ -4,171 +4,194 @@
       <h2 class="al-title">Auditoría de Lealtad</h2>
       <p class="al-sub">Concentrado de los aspectos de auditoría del módulo — eventos OTP, ventas fallidas y retiros con depósito.</p>
     </div>
-  </div>
-
-  <div class="al-tabs" role="tablist">
-    <button type="button" role="tab" class="al-tab" *ngIf="canVerEventos()"
-            [class.al-tab--active]="pestana === 'eventos'" (click)="cambiarPestana('eventos')">
-      Eventos OTP
+    <button type="button" class="al-export-btn" *ngIf="pestana === 'eventos'" [disabled]="!eventos.length" (click)="exportarEventosCsv()">
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13V3M5 8l5 6 5-6"/><path d="M3 17h14"/></svg>
+      Exportar CSV
     </button>
-    <button type="button" role="tab" class="al-tab" *ngIf="canVerVentasFallidas()"
-            [class.al-tab--active]="pestana === 'ventas-fallidas'" (click)="cambiarPestana('ventas-fallidas')">
-      Ventas fallidas
+    <button type="button" class="al-export-btn" *ngIf="pestana === 'pagos-kore'" [disabled]="!pagosKore.length" (click)="exportarPagosCsv()">
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13V3M5 8l5 6 5-6"/><path d="M3 17h14"/></svg>
+      Exportar CSV
     </button>
-    <button type="button" role="tab" class="al-tab" *ngIf="canVerRetiros()"
-            [class.al-tab--active]="pestana === 'retiros'" (click)="cambiarPestana('retiros')">
-      Retiros
-    </button>
-    <button type="button" role="tab" class="al-tab" *ngIf="canVerPagosKore()"
-            [class.al-tab--active]="pestana === 'pagos-kore'" (click)="cambiarPestana('pagos-kore')">
-      Pagos Kore
-    </button>
-    <button type="button" role="tab" class="al-tab" *ngIf="canVerCongelamientoKore()"
-            [class.al-tab--active]="pestana === 'congelamiento-kore'" (click)="cambiarPestana('congelamiento-kore')">
-      Congelamiento Kore
+    <button type="button" class="al-export-btn" *ngIf="pestana === 'congelamiento-kore'" [disabled]="!eventosCongelamiento.length" (click)="exportarCongelamientoCsv()">
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13V3M5 8l5 6 5-6"/><path d="M3 17h14"/></svg>
+      Exportar CSV
     </button>
   </div>
 
-  <!-- ═══════════════════ EVENTOS OTP ═══════════════════ -->
-  <ng-container *ngIf="pestana === 'eventos' && canVerEventos()">
-    <div class="al-filters">
-      <input class="al-input" type="tel" placeholder="Teléfono (10 dígitos)" maxlength="10"
-             [(ngModel)]="telefono" (keyup.enter)="aplicarFiltros()">
-
-      <select class="al-select" [(ngModel)]="tipo">
-        <option value="">Todos los tipos</option>
-        <optgroup label="Consulta pública">
-          <option *ngFor="let t of TIPOS" [value]="t.value" [hidden]="t.grupo !== 'Consulta pública'">{{ t.label }}</option>
-        </optgroup>
-        <optgroup label="Canje (Kore)">
-          <option *ngFor="let t of TIPOS" [value]="t.value" [hidden]="t.grupo !== 'Canje (Kore)'">{{ t.label }}</option>
-        </optgroup>
-      </select>
-
-      <select class="al-select" [(ngModel)]="resultado">
-        <option value="">Éxito y fallo</option>
-        <option value="exito">Solo éxito</option>
-        <option value="fallo">Solo fallo</option>
-      </select>
-
-      <app-date-range-popover variant="field" [fechaInicio]="desde" [fechaFin]="hasta" (rangeChange)="onRango($event)"></app-date-range-popover>
-
-      <button type="button" class="btn btn-primary btn-sm" (click)="aplicarFiltros()">Filtrar</button>
-      <button type="button" class="al-link-btn" (click)="limpiarFiltros()">Limpiar filtros</button>
+  <div class="al-panel">
+    <div class="al-tabs" role="tablist">
+      <button type="button" role="tab" class="al-tab" *ngIf="canVerEventos()"
+              [class.al-tab--active]="pestana === 'eventos'" (click)="cambiarPestana('eventos')">
+        Eventos OTP
+      </button>
+      <button type="button" role="tab" class="al-tab" *ngIf="canVerVentasFallidas()"
+              [class.al-tab--active]="pestana === 'ventas-fallidas'" (click)="cambiarPestana('ventas-fallidas')">
+        Ventas fallidas
+      </button>
+      <button type="button" role="tab" class="al-tab" *ngIf="canVerRetiros()"
+              [class.al-tab--active]="pestana === 'retiros'" (click)="cambiarPestana('retiros')">
+        Retiros
+      </button>
+      <button type="button" role="tab" class="al-tab" *ngIf="canVerPagosKore()"
+              [class.al-tab--active]="pestana === 'pagos-kore'" (click)="cambiarPestana('pagos-kore')">
+        Pagos Kore
+      </button>
+      <button type="button" role="tab" class="al-tab" *ngIf="canVerCongelamientoKore()"
+              [class.al-tab--active]="pestana === 'congelamiento-kore'" (click)="cambiarPestana('congelamiento-kore')">
+        Congelamiento Kore
+      </button>
     </div>
 
-    <p class="al-note">Nunca se muestra el código generado — solo quién lo pidió/validó, cuándo y con qué resultado.</p>
+    <!-- ═══════════════════ EVENTOS OTP ═══════════════════ -->
+    <ng-container *ngIf="pestana === 'eventos' && canVerEventos()">
+      <div class="al-filters">
+        <input class="al-input" type="tel" placeholder="Teléfono (10 dígitos)" maxlength="10"
+               [(ngModel)]="telefono" (keyup.enter)="aplicarFiltros()">
 
-    <p *ngIf="error" class="form-error">{{ error }}</p>
+        <select class="al-select" [(ngModel)]="tipo">
+          <option value="">Todos los tipos</option>
+          <optgroup label="Consulta pública">
+            <option *ngFor="let t of TIPOS" [value]="t.value" [hidden]="t.grupo !== 'Consulta pública'">{{ t.label }}</option>
+          </optgroup>
+          <optgroup label="Canje (Kore)">
+            <option *ngFor="let t of TIPOS" [value]="t.value" [hidden]="t.grupo !== 'Canje (Kore)'">{{ t.label }}</option>
+          </optgroup>
+        </select>
 
-    <div class="al-skeleton" *ngIf="loading && !eventos.length">
-      <div class="spinner"></div>
-      <span>Cargando eventos…</span>
-    </div>
+        <select class="al-select" [(ngModel)]="resultado">
+          <option value="">Éxito y fallo</option>
+          <option value="exito">Solo éxito</option>
+          <option value="fallo">Solo fallo</option>
+        </select>
 
-    <table class="al-table" *ngIf="!loading || eventos.length">
-      <thead>
-        <tr>
-          <th>Fecha</th>
-          <th>Teléfono</th>
-          <th>Tipo</th>
-          <th>Resultado</th>
-          <th>Motivo</th>
-          <th>Entrega WhatsApp</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let ev of eventos">
-          <td class="al-fecha">{{ ev.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
-          <td class="al-telefono">{{ ev.telefono || '—' }}</td>
-          <td>{{ tipoLabel(ev.tipo) }}</td>
-          <td>
-            <span class="al-badge" [class.al-badge--fallo]="ev.resultado === 'fallo'">
-              {{ ev.resultado === 'exito' ? 'Éxito' : 'Fallo' }}
-            </span>
-          </td>
-          <td class="al-motivo">{{ ev.motivo || '—' }}</td>
-          <td>
-            <span *ngIf="ev.estadoEntrega as est; else sinEntrega" class="al-badge"
-                  [ngClass]="estadoEntregaClase(est)"
-                  [attr.title]="est === 'failed' && ev.codigoErrorEntrega ? ('Código de error: ' + ev.codigoErrorEntrega) : null">
-              {{ estadoEntregaLabel(est) }}
-            </span>
-            <ng-template #sinEntrega>—</ng-template>
-          </td>
-        </tr>
-        <tr *ngIf="!loading && !eventos.length">
-          <td colspan="6" class="al-empty">Sin eventos para estos filtros.</td>
-        </tr>
-      </tbody>
-    </table>
+        <app-date-range-popover variant="field" [fechaInicio]="desde" [fechaFin]="hasta" (rangeChange)="onRango($event)"></app-date-range-popover>
 
-    <div class="al-pager" *ngIf="total > LIMIT">
-      <button type="button" class="btn-ghost" [disabled]="offset === 0" (click)="paginaAnterior()">Anterior</button>
-      <span class="al-pager-info">{{ offset + 1 }}–{{ Math.min(offset + LIMIT, total) }} de {{ total }}</span>
-      <button type="button" class="btn-ghost" [disabled]="offset + LIMIT >= total" (click)="paginaSiguiente()">Siguiente</button>
-    </div>
-  </ng-container>
+        <button type="button" class="al-filter-btn" (click)="aplicarFiltros()">Filtrar</button>
+        <button type="button" class="al-link-btn" *ngIf="filtrosEventosActivos" (click)="limpiarFiltros()">Limpiar filtros</button>
+      </div>
 
-  <!-- ═══════════════════ VENTAS FALLIDAS (reusa el componente ya existente) ═══════════════════ -->
-  <ng-container *ngIf="pestana === 'ventas-fallidas' && canVerVentasFallidas()">
-    <app-ventas-fallidas-lealtad></app-ventas-fallidas-lealtad>
-  </ng-container>
+      <p class="al-note">Nunca se muestra el código generado — solo quién lo pidió/validó, cuándo y con qué resultado.</p>
 
-  <!-- ═══════════════════ RETIROS (reusa el componente ya existente) ═══════════════════ -->
-  <ng-container *ngIf="pestana === 'retiros' && canVerRetiros()">
-    <app-retiros-auditoria-lealtad></app-retiros-auditoria-lealtad>
-  </ng-container>
+      <p *ngIf="error" class="form-error">{{ error }}</p>
 
-  <!-- ═══════════════════ PAGOS KORE: /venta y /ventas ═══════════════════ -->
-  <ng-container *ngIf="pestana === 'pagos-kore' && canVerPagosKore()">
-    <div class="al-filters">
-      <input class="al-input" type="tel" placeholder="Teléfono" maxlength="10"
-             [(ngModel)]="telefonoPagos" (keyup.enter)="aplicarFiltrosPagos()">
-      <input class="al-input" type="text" placeholder="Serie-Folio"
-             [(ngModel)]="serieFolioPagos" (keyup.enter)="aplicarFiltrosPagos()">
-      <input class="al-input" type="text" placeholder="Puntos abonados (ej. 8.69)"
-             [(ngModel)]="puntosAbonadosPagos" (keyup.enter)="aplicarFiltrosPagos()">
+      <div class="al-skeleton" *ngIf="loading && !eventos.length">
+        <div class="spinner"></div>
+        <span>Cargando eventos…</span>
+      </div>
 
-      <select class="al-select" [(ngModel)]="endpointPagos">
-        <option value="">/venta y /ventas</option>
-        <option value="venta">Solo /venta</option>
-        <option value="ventas">Solo /ventas (lote)</option>
-      </select>
+      <table class="al-table" *ngIf="!loading || eventos.length">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Teléfono</th>
+            <th>Tipo</th>
+            <th>Resultado</th>
+            <th>Motivo</th>
+            <th>Entrega WhatsApp</th>
+            <th class="al-th-chevron"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let ev of eventos">
+            <td class="al-fecha">{{ ev.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td class="al-telefono">
+              <span *ngIf="ev.telefono; else sinTelefono" class="al-telefono-link" role="link" tabindex="0"
+                    title="Ver tarjeta con este teléfono"
+                    (click)="irATarjetaPorTelefono(ev.telefono, $event)"
+                    (keyup.enter)="irATarjetaPorTelefono(ev.telefono, $event)">{{ ev.telefono }}</span>
+              <ng-template #sinTelefono>—</ng-template>
+            </td>
+            <td>{{ tipoLabel(ev.tipo) }}</td>
+            <td>
+              <span class="al-badge" [class.al-badge--fallo]="ev.resultado === 'fallo'">
+                {{ ev.resultado === 'exito' ? 'Éxito' : 'Fallo' }}
+              </span>
+            </td>
+            <td class="al-motivo">{{ ev.motivo || '—' }}</td>
+            <td>
+              <span *ngIf="ev.estadoEntrega as est; else sinEntrega" class="al-badge"
+                    [ngClass]="estadoEntregaClase(est)"
+                    [attr.title]="est === 'failed' && ev.codigoErrorEntrega ? ('Código de error: ' + ev.codigoErrorEntrega) : null">
+                {{ estadoEntregaLabel(est) }}
+              </span>
+              <ng-template #sinEntrega>—</ng-template>
+            </td>
+            <td class="al-row-chevron">›</td>
+          </tr>
+          <tr *ngIf="!loading && !eventos.length">
+            <td colspan="7" class="al-empty">Sin eventos para estos filtros.</td>
+          </tr>
+        </tbody>
+      </table>
 
-      <select class="al-select" [(ngModel)]="resultadoPagos">
-        <option value="">Éxito y error</option>
-        <option value="exito">Solo éxito</option>
-        <option value="error">Solo error</option>
-      </select>
+      <div class="al-pager" *ngIf="eventos.length">
+        <span class="al-pager-info">{{ offset + 1 }}–{{ Math.min(offset + LIMIT, total) }} de {{ total }} eventos</span>
+        <div class="al-pager-nav" *ngIf="total > LIMIT">
+          <button type="button" class="btn-ghost" [disabled]="offset === 0" (click)="paginaAnterior()">Anterior</button>
+          <button type="button" class="btn-ghost" [disabled]="offset + LIMIT >= total" (click)="paginaSiguiente()">Siguiente</button>
+        </div>
+      </div>
+    </ng-container>
 
-      <app-date-range-popover variant="field" [fechaInicio]="desdePagos" [fechaFin]="hastaPagos" (rangeChange)="onRangoPagos($event)"></app-date-range-popover>
+    <!-- ═══════════════════ VENTAS FALLIDAS (reusa el componente ya existente) ═══════════════════ -->
+    <ng-container *ngIf="pestana === 'ventas-fallidas' && canVerVentasFallidas()">
+      <app-ventas-fallidas-lealtad></app-ventas-fallidas-lealtad>
+    </ng-container>
 
-      <button type="button" class="btn btn-primary btn-sm" (click)="aplicarFiltrosPagos()">Filtrar</button>
-      <button type="button" class="al-link-btn" (click)="limpiarFiltrosPagos()">Limpiar filtros</button>
-    </div>
+    <!-- ═══════════════════ RETIROS (reusa el componente ya existente) ═══════════════════ -->
+    <ng-container *ngIf="pestana === 'retiros' && canVerRetiros()">
+      <app-retiros-auditoria-lealtad></app-retiros-auditoria-lealtad>
+    </ng-container>
 
-    <p class="al-note">Payload crudo tal cual lo manda Kore — hacé clic en una fila para ver el detalle completo.</p>
+    <!-- ═══════════════════ PAGOS KORE: /venta y /ventas ═══════════════════ -->
+    <ng-container *ngIf="pestana === 'pagos-kore' && canVerPagosKore()">
+      <div class="al-filters">
+        <input class="al-input" type="tel" placeholder="Teléfono" maxlength="10"
+               [(ngModel)]="telefonoPagos" (keyup.enter)="aplicarFiltrosPagos()">
+        <input class="al-input" type="text" placeholder="Serie-Folio"
+               [(ngModel)]="serieFolioPagos" (keyup.enter)="aplicarFiltrosPagos()">
+        <input class="al-input" type="text" placeholder="Puntos abonados (ej. 8.69)"
+               [(ngModel)]="puntosAbonadosPagos" (keyup.enter)="aplicarFiltrosPagos()">
 
-    <p *ngIf="errorPagos" class="form-error">{{ errorPagos }}</p>
+        <select class="al-select" [(ngModel)]="endpointPagos">
+          <option value="">/venta y /ventas</option>
+          <option value="venta">Solo /venta</option>
+          <option value="ventas">Solo /ventas (lote)</option>
+        </select>
 
-    <div class="al-skeleton" *ngIf="loadingPagos && !pagosKore.length">
-      <div class="spinner"></div>
-      <span>Cargando pagos…</span>
-    </div>
+        <select class="al-select" [(ngModel)]="resultadoPagos">
+          <option value="">Éxito y error</option>
+          <option value="exito">Solo éxito</option>
+          <option value="error">Solo error</option>
+        </select>
 
-    <table class="al-table" *ngIf="!loadingPagos || pagosKore.length">
-      <thead>
-        <tr>
-          <th>Fecha</th>
-          <th>Endpoint</th>
-          <th>Resultado</th>
-          <th>Detalle</th>
-        </tr>
-      </thead>
-      <tbody>
-        <ng-container *ngFor="let log of pagosKore">
-          <tr class="al-row-clickable" (click)="toggleExpandirPago(log.id)">
+        <app-date-range-popover variant="field" [fechaInicio]="desdePagos" [fechaFin]="hastaPagos" (rangeChange)="onRangoPagos($event)"></app-date-range-popover>
+
+        <button type="button" class="al-filter-btn" (click)="aplicarFiltrosPagos()">Filtrar</button>
+        <button type="button" class="al-link-btn" *ngIf="filtrosPagosActivos" (click)="limpiarFiltrosPagos()">Limpiar filtros</button>
+      </div>
+
+      <p class="al-note">Payload crudo tal cual lo manda Kore — hacé clic en una fila para ver el detalle completo.</p>
+
+      <p *ngIf="errorPagos" class="form-error">{{ errorPagos }}</p>
+
+      <div class="al-skeleton" *ngIf="loadingPagos && !pagosKore.length">
+        <div class="spinner"></div>
+        <span>Cargando pagos…</span>
+      </div>
+
+      <table class="al-table" *ngIf="!loadingPagos || pagosKore.length">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Endpoint</th>
+            <th>Resultado</th>
+            <th>Detalle</th>
+            <th class="al-th-chevron"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="al-row-clickable" *ngFor="let log of pagosKore" (click)="toggleExpandirPago(log.id)">
             <td class="al-fecha">{{ log.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td>{{ log.endpoint === 'venta' ? '/venta' : '/ventas (lote)' }}</td>
             <td>
@@ -177,72 +200,98 @@
               </span>
             </td>
             <td class="al-motivo">{{ log.detalle || '—' }}</td>
+            <td class="al-row-chevron">›</td>
           </tr>
-          <tr *ngIf="pagosExpandidos.has(log.id)">
-            <td colspan="4"><pre class="al-payload">{{ payloadFormateado(log.payload) }}</pre></td>
+          <tr *ngIf="!loadingPagos && !pagosKore.length">
+            <td colspan="5" class="al-empty">Sin pagos para estos filtros.</td>
           </tr>
-        </ng-container>
-        <tr *ngIf="!loadingPagos && !pagosKore.length">
-          <td colspan="4" class="al-empty">Sin pagos para estos filtros.</td>
-        </tr>
-      </tbody>
-    </table>
+        </tbody>
+      </table>
 
-    <div class="al-pager" *ngIf="totalPagos > LIMIT">
-      <button type="button" class="btn-ghost" [disabled]="offsetPagos === 0" (click)="paginaAnteriorPagos()">Anterior</button>
-      <span class="al-pager-info">{{ offsetPagos + 1 }}–{{ Math.min(offsetPagos + LIMIT, totalPagos) }} de {{ totalPagos }}</span>
-      <button type="button" class="btn-ghost" [disabled]="offsetPagos + LIMIT >= totalPagos" (click)="paginaSiguientePagos()">Siguiente</button>
-    </div>
-  </ng-container>
+      <div class="al-pager" *ngIf="pagosKore.length">
+        <span class="al-pager-info">{{ offsetPagos + 1 }}–{{ Math.min(offsetPagos + LIMIT, totalPagos) }} de {{ totalPagos }} pagos</span>
+        <div class="al-pager-nav" *ngIf="totalPagos > LIMIT">
+          <button type="button" class="btn-ghost" [disabled]="offsetPagos === 0" (click)="paginaAnteriorPagos()">Anterior</button>
+          <button type="button" class="btn-ghost" [disabled]="offsetPagos + LIMIT >= totalPagos" (click)="paginaSiguientePagos()">Siguiente</button>
+        </div>
+      </div>
+    </ng-container>
 
-  <!-- ═══════════════════ CONGELAMIENTO KORE: desactivacion_tarjeta + cancelacion_puntos ═══════════════════ -->
-  <ng-container *ngIf="pestana === 'congelamiento-kore' && canVerCongelamientoKore()">
-    <div class="al-filters">
-      <app-date-range-popover variant="field" [fechaInicio]="desdeCongelamiento" [fechaFin]="hastaCongelamiento" (rangeChange)="onRangoCongelamiento($event)"></app-date-range-popover>
+    <!-- ═══════════════════ CONGELAMIENTO KORE: desactivacion_tarjeta + cancelacion_puntos ═══════════════════ -->
+    <ng-container *ngIf="pestana === 'congelamiento-kore' && canVerCongelamientoKore()">
+      <div class="al-filters">
+        <app-date-range-popover variant="field" [fechaInicio]="desdeCongelamiento" [fechaFin]="hastaCongelamiento" (rangeChange)="onRangoCongelamiento($event)"></app-date-range-popover>
 
-      <button type="button" class="btn btn-primary btn-sm" (click)="aplicarFiltrosCongelamiento()">Filtrar</button>
-      <button type="button" class="al-link-btn" (click)="limpiarFiltrosCongelamiento()">Limpiar filtros</button>
-    </div>
+        <button type="button" class="al-filter-btn" (click)="aplicarFiltrosCongelamiento()">Filtrar</button>
+        <button type="button" class="al-link-btn" *ngIf="filtrosCongelamientoActivos" (click)="limpiarFiltrosCongelamiento()">Limpiar filtros</button>
+      </div>
 
-    <p class="al-note">Webhook de congelamiento por inactividad de Kore — desactivación de tarjeta y cancelación de puntos.</p>
+      <p class="al-note">Webhook de congelamiento por inactividad de Kore — desactivación de tarjeta y cancelación de puntos.</p>
 
-    <p *ngIf="errorCongelamiento" class="form-error">{{ errorCongelamiento }}</p>
+      <p *ngIf="errorCongelamiento" class="form-error">{{ errorCongelamiento }}</p>
 
-    <div class="al-skeleton" *ngIf="loadingCongelamiento && !eventosCongelamiento.length">
-      <div class="spinner"></div>
-      <span>Cargando auditoría…</span>
-    </div>
+      <div class="al-skeleton" *ngIf="loadingCongelamiento && !eventosCongelamiento.length">
+        <div class="spinner"></div>
+        <span>Cargando auditoría…</span>
+      </div>
 
-    <table class="al-table" *ngIf="!loadingCongelamiento || eventosCongelamiento.length">
-      <thead>
-        <tr>
-          <th>Fecha</th>
-          <th>Tarjeta</th>
-          <th>Evento</th>
-          <th>Detalle</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let ev of eventosCongelamiento">
-          <td class="al-fecha">{{ ev.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
-          <td class="al-telefono">{{ ev.cardId }}</td>
-          <td>
-            <span class="al-badge" [class.al-badge--fallo]="ev.tipoEvento === 'cancelacion_puntos'">
-              {{ tipoEventoCongelamientoLabel(ev.tipoEvento) }}
-            </span>
-          </td>
-          <td class="al-motivo">{{ detalleCongelamiento(ev) }}</td>
-        </tr>
-        <tr *ngIf="!loadingCongelamiento && !eventosCongelamiento.length">
-          <td colspan="4" class="al-empty">Sin eventos para estos filtros.</td>
-        </tr>
-      </tbody>
-    </table>
+      <table class="al-table" *ngIf="!loadingCongelamiento || eventosCongelamiento.length">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Tarjeta</th>
+            <th>Evento</th>
+            <th>Detalle</th>
+            <th class="al-th-chevron"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let ev of eventosCongelamiento">
+            <td class="al-fecha">{{ ev.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td class="al-telefono">{{ ev.cardId }}</td>
+            <td>
+              <span class="al-badge" [class.al-badge--fallo]="ev.tipoEvento === 'cancelacion_puntos'">
+                {{ tipoEventoCongelamientoLabel(ev.tipoEvento) }}
+              </span>
+            </td>
+            <td class="al-motivo">{{ detalleCongelamiento(ev) }}</td>
+            <td class="al-row-chevron"></td>
+          </tr>
+          <tr *ngIf="!loadingCongelamiento && !eventosCongelamiento.length">
+            <td colspan="5" class="al-empty">Sin eventos para estos filtros.</td>
+          </tr>
+        </tbody>
+      </table>
 
-    <div class="al-pager" *ngIf="totalCongelamiento > LIMIT">
-      <button type="button" class="btn-ghost" [disabled]="offsetCongelamiento === 0" (click)="paginaAnteriorCongelamiento()">Anterior</button>
-      <span class="al-pager-info">{{ offsetCongelamiento + 1 }}–{{ Math.min(offsetCongelamiento + LIMIT, totalCongelamiento) }} de {{ totalCongelamiento }}</span>
-      <button type="button" class="btn-ghost" [disabled]="offsetCongelamiento + LIMIT >= totalCongelamiento" (click)="paginaSiguienteCongelamiento()">Siguiente</button>
-    </div>
-  </ng-container>
+      <div class="al-pager" *ngIf="eventosCongelamiento.length">
+        <span class="al-pager-info">{{ offsetCongelamiento + 1 }}–{{ Math.min(offsetCongelamiento + LIMIT, totalCongelamiento) }} de {{ totalCongelamiento }} eventos</span>
+        <div class="al-pager-nav" *ngIf="totalCongelamiento > LIMIT">
+          <button type="button" class="btn-ghost" [disabled]="offsetCongelamiento === 0" (click)="paginaAnteriorCongelamiento()">Anterior</button>
+          <button type="button" class="btn-ghost" [disabled]="offsetCongelamiento + LIMIT >= totalCongelamiento" (click)="paginaSiguienteCongelamiento()">Siguiente</button>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+
+  <!-- ═══════════════════ Bloque 3: Drawer de detalle (Pagos Kore) ═══════════════════ -->
+  <div class="report-sidebar-backdrop" *ngIf="pagoDrawerAbierto" (click)="cerrarDrawerPago()"></div>
+  <div class="al-drawer" [class.al-drawer-open]="!!pagoDrawerAbierto" (click)="$event.stopPropagation()">
+    <ng-container *ngIf="pagoDrawerAbierto as log">
+      <div class="al-drawer-head">
+        <div>
+          <div class="al-drawer-title">{{ log.endpoint === 'venta' ? '/venta' : '/ventas (lote)' }} — {{ log.resultado === 'exito' ? 'Éxito' : 'Error' }}</div>
+          <div class="al-drawer-sub">{{ log.createdAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+        </div>
+        <button class="modal-close" (click)="cerrarDrawerPago()">✕</button>
+      </div>
+      <div class="al-drawer-body">
+        <p class="al-note" style="padding: 0 0 .75rem;" *ngIf="log.detalle">{{ log.detalle }}</p>
+        <pre class="al-payload">{{ payloadFormateado(log.payload) }}</pre>
+      </div>
+      <div class="al-drawer-foot">
+        <button class="btn-ghost" (click)="cerrarDrawerPago()">Cerrar</button>
+        <button class="btn btn-primary" (click)="copiarJsonPago(log.payload)">Copiar JSON</button>
+      </div>
+    </ng-container>
+  </div>
 </div>

@@ -6,6 +6,7 @@ import {
   LoyaltyService, LoyaltySecurityEvent, LoyaltyKoreVentaLog, LoyaltyCongelamientoKoreEvento,
 } from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { Router } from '@angular/router';
 
 function evento(overrides: Partial<LoyaltySecurityEvent> = {}): LoyaltySecurityEvent {
   return {
@@ -47,16 +48,18 @@ function eventoCongelamiento(overrides: Partial<LoyaltyCongelamientoKoreEvento> 
 describe('AuditoriaLealtadComponent', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
   let auth: jasmine.SpyObj<AuthService>;
+  let router: jasmine.SpyObj<Router>;
   let comp: AuditoriaLealtadComponent;
 
   beforeEach(() => {
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore', 'listar']);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     loyalty.listarEventosSeguridad.and.returnValue(of({ total: 0, eventos: [] }));
     loyalty.listarVentasLogKore.and.returnValue(of({ total: 0, logs: [] }));
     loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 0, eventos: [] }));
     auth.hasPermission.and.returnValue(true); // default: todos los permisos, como admin
-    comp = new AuditoriaLealtadComponent(loyalty, auth);
+    comp = new AuditoriaLealtadComponent(loyalty, auth, router);
   });
 
   describe('ngOnInit() — arranca en la pestaña correcta según permisos', () => {
@@ -184,6 +187,45 @@ describe('AuditoriaLealtadComponent', () => {
   describe('tipoLabel()', () => {
     it('devuelve la etiqueta amigable de un tipo conocido', () => {
       expect(comp.tipoLabel('solicitud_codigo_canje')).toBe('Solicitud de código de canje');
+    });
+  });
+
+  describe('irATarjetaPorTelefono() — resuelve la tarjeta real por teléfono (spec de diseño, teléfono clickable)', () => {
+    it('si encuentra una tarjeta con ESE teléfono exacto, navega a su detalle', () => {
+      loyalty.listar.and.returnValue(of({
+        cards: [{ id: 'card-9', telefono: '5512345678' } as any, { id: 'card-9999', telefono: '5590009999' } as any],
+        total: 2, page: 1, limit: 5, pages: 1,
+      }));
+      const ev = jasmine.createSpyObj('Event', ['stopPropagation']);
+
+      comp.irATarjetaPorTelefono('5512345678', ev);
+
+      expect(ev.stopPropagation).toHaveBeenCalled();
+      expect(loyalty.listar).toHaveBeenCalledWith({ search: '5512345678', limit: 5 });
+      expect(router.navigate).toHaveBeenCalledWith(['/lealtad/tarjetas', 'card-9']);
+    });
+
+    it('si `search` trae resultados pero NINGUNO con ese teléfono exacto, informa el error en vez de navegar', () => {
+      loyalty.listar.and.returnValue(of({
+        cards: [{ id: 'card-x', telefono: '5500000000' } as any],
+        total: 1, page: 1, limit: 5, pages: 1,
+      }));
+      const ev = jasmine.createSpyObj('Event', ['stopPropagation']);
+
+      comp.irATarjetaPorTelefono('5512345678', ev);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(comp.error).toBe('No se encontró una tarjeta con ese teléfono.');
+    });
+
+    it('si la búsqueda falla, informa el error sin navegar', () => {
+      loyalty.listar.and.returnValue(throwError(() => ({ error: {} })));
+      const ev = jasmine.createSpyObj('Event', ['stopPropagation']);
+
+      comp.irATarjetaPorTelefono('5512345678', ev);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(comp.error).toBe('No se pudo buscar la tarjeta asociada a ese teléfono.');
     });
   });
 
@@ -426,9 +468,12 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
   let auth: jasmine.SpyObj<AuthService>;
 
+  let router: jasmine.SpyObj<Router>;
+
   async function montar(permisos: string[]): Promise<void> {
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore', 'listar']);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     loyalty.listarEventosSeguridad.and.returnValue(of({ total: 0, eventos: [] }));
     loyalty.listarVentasLogKore.and.returnValue(of({ total: 0, logs: [] }));
     loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 0, eventos: [] }));
@@ -439,6 +484,7 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
       providers: [
         { provide: LoyaltyService, useValue: loyalty },
         { provide: AuthService, useValue: auth },
+        { provide: Router, useValue: router },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -535,6 +581,35 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     await montar(['loyalty:auditoria']);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sin eventos para estos filtros.');
+  });
+
+  describe('columna "Teléfono" clickable (spec de diseño: "Teléfonos vinculados a tarjetas existentes son clicables")', () => {
+    it('renderiza el teléfono como link clickable que navega a la tarjeta encontrada (compilador real)', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({ total: 1, eventos: [evento({ telefono: '5512345678' })] }));
+      loyalty.listar.and.returnValue(of({
+        cards: [{ id: 'card-9', telefono: '5512345678' } as any], total: 1, page: 1, limit: 5, pages: 1,
+      }));
+      fixture.detectChanges();
+
+      const link: HTMLElement = fixture.nativeElement.querySelector('.al-telefono-link');
+      expect(link).not.toBeNull();
+      expect(link.textContent).toContain('5512345678');
+      link.click();
+
+      expect(loyalty.listar).toHaveBeenCalledWith({ search: '5512345678', limit: 5 });
+      expect(router.navigate).toHaveBeenCalledWith(['/lealtad/tarjetas', 'card-9']);
+    });
+
+    it('sin teléfono en el evento, muestra el placeholder "—" sin link', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({ total: 1, eventos: [evento({ telefono: null })] }));
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.al-telefono-link')).toBeNull();
+      const celda = fixture.nativeElement.querySelector('td.al-telefono');
+      expect(celda.textContent.trim()).toBe('—');
+    });
   });
 
   describe('columna "Entrega WhatsApp" (webhook de estado de Meta, 2026-11-30)', () => {

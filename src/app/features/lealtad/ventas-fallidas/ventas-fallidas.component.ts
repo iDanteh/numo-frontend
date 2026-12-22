@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { LoyaltyService, LoyaltyKoreVentaFallida } from '../../../core/services/loyalty.service';
-import { escapeHtml } from '../lealtad.constants';
+import { escapeHtml, exportarCsv } from '../lealtad.constants';
 
 /**
  * Ventas de Kore que fallaron al procesar (webhook de venta: acumulación/canje de puntos) —
@@ -138,5 +138,17 @@ export class VentasFallidasLealtadComponent implements OnInit, OnDestroy {
         this.error = err?.error?.error || 'No se pudo marcar la venta como resuelta.';
       },
     });
+  }
+
+  /** "Exportar CSV" (spec Bloque 1) — 100% client-side del universo ya cargado (`ventas` no está
+   *  paginada, ver cargar()), ningún endpoint nuevo. */
+  exportarCsv(): void {
+    exportarCsv(
+      `lealtad-ventas-fallidas-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Serie-Folio', 'Motivo', 'Intentos', 'Fecha', 'Estado'],
+      this.ventas.map((v) => [
+        v.serieFolio, v.motivo, v.intentos, v.createdAt, v.resuelto ? 'Resuelto' : 'Pendiente',
+      ]),
+    );
   }
 }

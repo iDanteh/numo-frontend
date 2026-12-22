@@ -27,3 +27,27 @@ export function escapeHtml(valor: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+// Export a CSV 100% client-side (rediseño 2026-12-22, DESIGN_SPEC_AUDITORIA_UNIVERSAL.md) — usado
+// por auditoria-lealtad/ventas-fallidas/retiros-auditoria. Nunca llama al backend: solo serializa
+// filas que el componente YA tiene cargadas (en las pestañas paginadas de Auditoría, eso es la
+// página visible, no el universo filtrado completo — ninguna de esas 3 pestañas tiene un endpoint
+// de exportación propio, así que no se inventa uno acá).
+function escapeCsvField(valor: string | number): string {
+  const texto = String(valor ?? '');
+  return /[",\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+}
+
+export function exportarCsv(filename: string, headers: string[], filas: (string | number)[][]): void {
+  const lineas = [headers, ...filas].map((fila) => fila.map(escapeCsvField).join(','));
+  // BOM UTF-8 (\uFEFF) — sin esto, Excel en Windows (el cliente real de este CSV) interpreta
+  // acentos/ñ como mojibake al abrir el archivo directo (doble clic), mismo fix ya conocido del
+  // ecosistema CSV+Excel.
+  const blob = new Blob(['\uFEFF' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

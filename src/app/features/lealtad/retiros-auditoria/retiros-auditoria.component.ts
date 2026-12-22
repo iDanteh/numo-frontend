@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { LoyaltyService, LoyaltyKoreVentaRetiroConDeposito } from '../../../core/services/loyalty.service';
+import { exportarCsv } from '../lealtad.constants';
 
 /**
  * Bandeja de SOLO LECTURA (auditoría) — reversiones de puntos de Lealtad por retiros de ventas de
@@ -57,5 +58,18 @@ export class RetirosAuditoriaLealtadComponent implements OnInit, OnDestroy {
   verTarjeta(venta: LoyaltyKoreVentaRetiroConDeposito): void {
     if (!venta.cardId) return; // tarjeta ya no existe / card.id no vino en la respuesta
     this.router.navigate(['/lealtad/tarjetas', venta.cardId]);
+  }
+
+  /** "Exportar CSV" (spec Bloque 1) — 100% client-side del universo ya cargado (`ventas` no está
+   *  paginada, ver cargar()), ningún endpoint nuevo. */
+  exportarCsv(): void {
+    exportarCsv(
+      `lealtad-retiros-con-deposito-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Tarjeta', 'Teléfono', 'Serie-Folio', 'Serie-Folio retiro', 'Puntos revertidos', 'Fecha', 'Solicitud', 'Movimiento'],
+      this.ventas.map((v) => [
+        v.nombre ?? '', v.telefono ?? '', v.serieFolio, v.serieFolioRetiro, v.puntosRevertidos, v.fecha,
+        v.collectionRequestId, v.bankMovementId,
+      ]),
+    );
   }
 }

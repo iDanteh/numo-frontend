@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { AuthService } from '../../../core/services/auth.service';
@@ -6,6 +7,7 @@ import {
   LoyaltyService, LoyaltySecurityEvent, LoyaltySecurityEventTipo, LoyaltyKoreVentaLog,
   LoyaltyCongelamientoKoreEvento,
 } from '../../../core/services/loyalty.service';
+import { exportarCsv } from '../lealtad.constants';
 
 /**
  * Concentrado de auditoría de Lealtad (2026-11-13, pedido explícito del usuario) — una sola
@@ -95,7 +97,7 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private loyalty: LoyaltyService, public auth: AuthService) {}
+  constructor(private loyalty: LoyaltyService, public auth: AuthService, private router: Router) {}
 
   ngOnInit(): void {
     // canVerPagosKore() usa el MISMO permiso que canVerEventos() (loyalty:auditoria) a propósito
@@ -172,6 +174,11 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
     this.aplicarFiltros();
   }
 
+  /** Spec (regla anti-clutter): "Limpiar filtros" solo visible con al menos un filtro activo. */
+  get filtrosEventosActivos(): boolean {
+    return !!(this.telefono.trim() || this.tipo || this.resultado || this.desde || this.hasta);
+  }
+
   onRango(rango: { fechaInicio: string; fechaFin: string }): void {
     this.desde = rango.fechaInicio;
     this.hasta = rango.fechaFin;
@@ -192,6 +199,30 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
 
   tipoLabel(tipo: LoyaltySecurityEventTipo): string {
     return this.TIPOS.find(t => t.value === tipo)?.label ?? tipo;
+  }
+
+  /** Teléfono clickable (spec de diseño, Bloque 2/Nivel 3: "Teléfonos vinculados a tarjetas
+   *  existentes son clicables") — no hay endpoint "buscar tarjeta por teléfono" dedicado
+   *  (LoyaltySecurityEvent no guarda cardId, solo el teléfono crudo), así que se reusa
+   *  GET /loyalty/cards?search= (mismo que tarjetas-list.component.ts), filtrando match EXACTO
+   *  de teléfono porque `search` también matchea por nombre. Si no hay tarjeta, se informa en
+   *  vez de navegar a un detalle inexistente. */
+  irATarjetaPorTelefono(telefono: string, event: Event): void {
+    event.stopPropagation();
+    this.error = '';
+    this.loyalty.listar({ search: telefono, limit: 5 }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res) => {
+        const card = res.cards.find((c) => c.telefono === telefono);
+        if (card) {
+          this.router.navigate(['/lealtad/tarjetas', card.id]);
+        } else {
+          this.error = 'No se encontró una tarjeta con ese teléfono.';
+        }
+      },
+      error: () => {
+        this.error = 'No se pudo buscar la tarjeta asociada a ese teléfono.';
+      },
+    });
   }
 
   // Webhook de estado de entrega de Meta (2026-11-30) — 'enviado' es el estado inicial propio
@@ -256,6 +287,11 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
     this.aplicarFiltrosPagos();
   }
 
+  get filtrosPagosActivos(): boolean {
+    return !!(this.resultadoPagos || this.endpointPagos || this.desdePagos || this.hastaPagos
+      || this.serieFolioPagos.trim() || this.telefonoPagos.trim() || this.puntosAbonadosPagos.trim());
+  }
+
   onRangoPagos(rango: { fechaInicio: string; fechaFin: string }): void {
     this.desdePagos = rango.fechaInicio;
     this.hastaPagos = rango.fechaFin;
@@ -274,14 +310,31 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
     this.cargarPagosKore();
   }
 
-  /** El payload puede ser grande (sobre todo /ventas con varias ventas) — colapsado por default. */
+  /** Abre/cierra el Drawer de detalle (spec de diseño 2026-12-22: Bloque 3) — antes expandía la
+   *  fila inline, ahora abre el payload crudo en el panel lateral. Mismo Set/método que antes (los
+   *  tests unitarios lo llaman directo) — en la práctica solo contiene 0 o 1 id a la vez, porque
+   *  el Drawer muestra un pago por vez. */
   toggleExpandirPago(id: number): void {
     if (this.pagosExpandidos.has(id)) this.pagosExpandidos.delete(id);
     else this.pagosExpandidos.add(id);
   }
 
+  /** El pago actualmente abierto en el Drawer, o null — getter derivado en vez de estado propio
+   *  para no duplicar la fuente de verdad (pagosExpandidos). */
+  get pagoDrawerAbierto(): LoyaltyKoreVentaLog | null {
+    return this.pagosKore.find((p) => this.pagosExpandidos.has(p.id)) ?? null;
+  }
+
+  cerrarDrawerPago(): void {
+    this.pagosExpandidos.clear();
+  }
+
   payloadFormateado(payload: Record<string, unknown>): string {
     return JSON.stringify(payload, null, 2);
+  }
+
+  copiarJsonPago(payload: Record<string, unknown>): void {
+    navigator.clipboard?.writeText(this.payloadFormateado(payload));
   }
 
   // ── Congelamiento Kore: desactivacion_tarjeta + cancelacion_puntos ────────────────────────────
@@ -317,6 +370,10 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
     this.aplicarFiltrosCongelamiento();
   }
 
+  get filtrosCongelamientoActivos(): boolean {
+    return !!(this.desdeCongelamiento || this.hastaCongelamiento);
+  }
+
   onRangoCongelamiento(rango: { fechaInicio: string; fechaFin: string }): void {
     this.desdeCongelamiento = rango.fechaInicio;
     this.hastaCongelamiento = rango.fechaFin;
@@ -343,5 +400,46 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
   detalleCongelamiento(ev: LoyaltyCongelamientoKoreEvento): string {
     if (ev.tipoEvento === 'desactivacion_tarjeta') return 'activa: true → false';
     return `${ev.puntos ?? '—'} pts (saldo resultante: ${ev.saldoResultante ?? '—'})`;
+  }
+
+  // ── "Exportar CSV" (spec Bloque 1) — 100% client-side de lo ya cargado en pantalla, ver
+  // exportarCsv() en lealtad.constants.ts. En las 3 pestañas de acá (paginadas, LIMIT=50) exporta
+  // solo la página visible, no el universo filtrado completo: ninguna tiene endpoint de
+  // exportación propio, así que no se inventa uno nuevo para esto.
+  exportarEventosCsv(): void {
+    exportarCsv(
+      `lealtad-eventos-otp-${this._fechaHoy()}.csv`,
+      ['Fecha', 'Teléfono', 'Tipo', 'Resultado', 'Motivo', 'Entrega WhatsApp'],
+      this.eventos.map((ev) => [
+        ev.createdAt, ev.telefono ?? '', this.tipoLabel(ev.tipo),
+        ev.resultado === 'exito' ? 'Éxito' : 'Fallo', ev.motivo ?? '',
+        ev.estadoEntrega ? this.estadoEntregaLabel(ev.estadoEntrega) : '',
+      ]),
+    );
+  }
+
+  exportarPagosCsv(): void {
+    exportarCsv(
+      `lealtad-pagos-kore-${this._fechaHoy()}.csv`,
+      ['Fecha', 'Endpoint', 'Resultado', 'Detalle'],
+      this.pagosKore.map((log) => [
+        log.createdAt, log.endpoint === 'venta' ? '/venta' : '/ventas (lote)',
+        log.resultado === 'exito' ? 'Éxito' : 'Error', log.detalle ?? '',
+      ]),
+    );
+  }
+
+  exportarCongelamientoCsv(): void {
+    exportarCsv(
+      `lealtad-congelamiento-kore-${this._fechaHoy()}.csv`,
+      ['Fecha', 'Tarjeta', 'Evento', 'Detalle'],
+      this.eventosCongelamiento.map((ev) => [
+        ev.fecha, ev.cardId, this.tipoEventoCongelamientoLabel(ev.tipoEvento), this.detalleCongelamiento(ev),
+      ]),
+    );
+  }
+
+  private _fechaHoy(): string {
+    return new Date().toISOString().slice(0, 10);
   }
 }
