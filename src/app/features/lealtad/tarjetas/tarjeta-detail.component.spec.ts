@@ -320,17 +320,23 @@ describe('TarjetaDetailComponent — template real (TestBed)', () => {
     }, LOTTIE_MIN_MS + 200);
   });
 
-  // Mismo criterio aplicado a los encabezados de sección colapsables.
-  it('encabezado de sección abierto: agrega td-section-header--open', (done) => {
+  // HistoryWorkspace (rediseño 2026-12-22): los 3 acordeones colapsables pasaron a pestañas con
+  // subrayado — "Historial de movimientos" queda SELECCIONADA desde que carga la pantalla (nunca
+  // hay que abrir nada a mano), y cambiar de pestaña agrega td-tab--active a la pestaña clickeada.
+  it('pestaña de historial: "movimientos" activa por defecto, click cambia la pestaña activa', (done) => {
     fixture.detectChanges();
     setTimeout(() => {
       fixture.detectChanges();
-      const header: HTMLElement = fixture.nativeElement.querySelector('.td-section-header');
-      expect(header.classList.contains('td-section-header--open')).toBe(false);
+      const tabs: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.td-tab'));
+      const movimientosTab = tabs[0];
+      const nivelesTab = tabs[1];
+      expect(movimientosTab.classList.contains('td-tab--active')).toBe(true);
+      expect(nivelesTab.classList.contains('td-tab--active')).toBe(false);
 
-      fixture.componentInstance.toggleHistorialMov();
+      fixture.componentInstance.seleccionarHistorialTab('niveles');
       fixture.detectChanges();
-      expect(header.classList.contains('td-section-header--open')).toBe(true);
+      expect(movimientosTab.classList.contains('td-tab--active')).toBe(false);
+      expect(nivelesTab.classList.contains('td-tab--active')).toBe(true);
       done();
     }, LOTTIE_MIN_MS + 200);
   });
@@ -366,8 +372,10 @@ describe('TarjetaDetailComponent — template real (TestBed)', () => {
     }, LOTTIE_MIN_MS + 200);
   });
 
-  // Chip de nivel + select "Cambiar categoría" con catálogo real de Kore (2026-11-17, compilador real).
-  it('el chip de nivel toma el color real de Kore y el select de "Cambiar categoría" sale del catálogo real', (done) => {
+  // Nivel (texto, sin pill) + grid de "Cambiar categoría" con catálogo real de Kore
+  // (2026-11-17, compilador real; rediseño 2026-12-22 cambió el chip por texto plano y el
+  // <select> por un grid de tarjetas, ver DESIGN_SPEC_DETALLE_TARJETA.md).
+  it('el nivel toma el color real de Kore y el grid de "Cambiar categoría" sale del catálogo real', (done) => {
     loyalty.listarNivelesKore.and.returnValue(of([
       { id: 1, koreId: 'k1', nombre: 'Plata', porcentaje: 2, color: '#C0C0C0', esInicial: false, activo: true },
       { id: 2, koreId: 'k2', nombre: 'Esmeralda', porcentaje: 3, color: '#7CDFA2', esInicial: false, activo: true },
@@ -375,15 +383,15 @@ describe('TarjetaDetailComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     setTimeout(() => {
       fixture.detectChanges();
-      const chip: HTMLElement = fixture.nativeElement.querySelector('.td-chip-tier');
+      const nivel: HTMLElement = fixture.nativeElement.querySelector('.td-nivel-btn, .td-nivel-text');
       // CARD.nivel === 'Plata' → color conocido del catálogo
-      expect(chip.style.background.toLowerCase()).toContain('192, 192, 192'); // #C0C0C0
+      expect(nivel.style.color.toLowerCase()).toContain('192, 192, 192'); // #C0C0C0
 
       fixture.componentInstance.iniciarCambioNivel();
       fixture.detectChanges();
-      const options: HTMLOptionElement[] = Array.from(fixture.nativeElement.querySelectorAll('.td-edit-box option'));
-      const valores = options.map((o) => o.value);
-      expect(valores).toEqual(['Plata', 'Esmeralda']);
+      const cards: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.td-nivel-card'));
+      const nombres = cards.map((c) => c.querySelector('.td-nivel-card-nombre')?.textContent?.trim());
+      expect(nombres).toEqual(['Plata', 'Esmeralda']);
       done();
     }, LOTTIE_MIN_MS + 200);
   });
@@ -644,12 +652,14 @@ describe('TarjetaDetailComponent (lógica directa)', () => {
     });
   });
 
-  it('historial de cambios (2026-11-06): arranca cerrado y togglea', () => {
-    expect(comp.historialCambiosAbierto).toBe(false);
-    comp.toggleHistorialCambios();
-    expect(comp.historialCambiosAbierto).toBe(true);
-    comp.toggleHistorialCambios();
-    expect(comp.historialCambiosAbierto).toBe(false);
+  // Rediseño 2026-12-22: los 3 booleans de acordeón (incl. historialCambiosAbierto) se
+  // reemplazaron por un solo historialTab + seleccionarHistorialTab(), ver test de pestañas.
+  it('historial de cambios (2026-11-06): pestaña "cambios" seleccionable vía seleccionarHistorialTab()', () => {
+    expect(comp.historialTab).toBe('movimientos');
+    comp.seleccionarHistorialTab('cambios');
+    expect(comp.historialTab).toBe('cambios');
+    comp.seleccionarHistorialTab('movimientos');
+    expect(comp.historialTab).toBe('movimientos');
   });
 
   it('accionLabel()/campoLabel(): traducen los valores crudos del backend a labels legibles', () => {
@@ -703,19 +713,21 @@ describe('TarjetaDetailComponent (lógica directa)', () => {
     expect(comp.autorHistorialCambios({ ...AUDIT_LOG[0], usuarioNombre: null, origen: 'cliente' })).toBe('Cliente (consulta pública)');
   });
 
-  it('historial plegable (2026-10-20): ambas secciones arrancan cerradas', () => {
-    expect(comp.historialMovAbierto).toBe(false);
-    expect(comp.historialNivelesAbierto).toBe(false);
+  // Rediseño 2026-12-22 (spec de diseño, principio #2 "sin acordeones colapsados por
+  // default"): reemplaza el viejo par de booleans historialMovAbierto/historialNivelesAbierto
+  // (ambos arrancaban en false) por historialTab, que arranca en 'movimientos' — la pestaña
+  // de movimientos queda VISIBLE desde que carga la pantalla, nunca hay que abrirla a mano.
+  it('historial por pestañas (rediseño 2026-12-22): "movimientos" visible por defecto, seleccionarHistorialTab() cambia entre las 3', () => {
+    expect(comp.historialTab).toBe('movimientos');
 
-    comp.toggleHistorialMov();
-    expect(comp.historialMovAbierto).toBe(true);
-    comp.toggleHistorialMov();
-    expect(comp.historialMovAbierto).toBe(false);
+    comp.seleccionarHistorialTab('niveles');
+    expect(comp.historialTab).toBe('niveles');
 
-    comp.toggleHistorialNiveles();
-    expect(comp.historialNivelesAbierto).toBe(true);
-    comp.toggleHistorialNiveles();
-    expect(comp.historialNivelesAbierto).toBe(false);
+    comp.seleccionarHistorialTab('cambios');
+    expect(comp.historialTab).toBe('cambios');
+
+    comp.seleccionarHistorialTab('movimientos');
+    expect(comp.historialTab).toBe('movimientos');
   });
 
   // Reimpresión manual del comprobante (2026-12-04, pedido explícito del usuario) — ruta PROPIA,

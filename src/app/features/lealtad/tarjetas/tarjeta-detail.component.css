@@ -1,14 +1,27 @@
 .td-wrap {
   padding: 1.5rem;
   /* Azul fijo (2026-11-03, pedido explícito del usuario) — antes ámbar, mismo tono
-     navy del logo usado en .td-card-face. Cascada: botones (.btn-primary,
-     .td-card-btn--secondary), el texto del saldo (.td-balance-value) y el resto de
-     acentos de esta pantalla toman esto automáticamente, no hubo que tocar cada regla. */
+     navy del logo usado antes en .td-card-face (ahora eliminada, ver .td-card-topbar/.td-nivel-*).
+     Cascada: botones (.btn-primary, .td-card-btn--secondary), chips y acentos de esta pantalla
+     toman esto automáticamente, no hubo que tocar cada regla. */
   --ly-amber: #3c4eaa;
   --ly-amber-deep: #232e64;
   --ly-sky-tint: #f0f9ff;
   --ly-sky-tint-strong: #e0f2fe;
   --ly-sky-deep: #0284c7;
+
+  /* Tokens de rediseño (2026-12-22, spec de diseño) — acotados a esta pantalla, mismo patrón que
+     --ly-amber de arriba. "Pase digital de saldo" (fondo oscuro) y superficies planas blancas. */
+  --td-navy-950: #0a1328;
+  --td-navy-900: #0f1c3d;
+  --td-line: #e3e8f0;
+  --td-line-subtle: #edf1f6;
+  --td-ink-soft: #64748b;
+  --td-ink-faint: #94a3b8;
+  --td-acumulacion: #047857;
+  --td-canje: #4338ca;
+  --td-bonificacion: #b45309;
+  --td-ajuste: #475569;
 }
 
 /* Carga con Lottie (2026-10-19) en vez de un texto plano "Cargando tarjeta…". */
@@ -47,127 +60,142 @@
    columna por debajo de 880px. ────────────────────────────────────────── */
 .td-layout { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 1.75rem; align-items: start; }
 .td-left { position: sticky; top: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
-.td-right { min-width: 0; }
+.td-right { min-width: 0; display: flex; flex-direction: column; gap: 1.25rem; }
 @media (max-width: 880px) {
   .td-layout { grid-template-columns: 1fr; }
   .td-left { position: static; }
 }
 
-/* ── Tarjeta: una "cara" tintada por nivel (identidad) sobre un cuerpo
-   neutro (saldo, acciones) — dos tonos en un mismo contenedor, en vez de
-   una caja uniforme con un borde de color apenas visible. ──────────────── */
+/* ── MemberCardPanel (rediseño 2026-12-22, spec de diseño, principio #1: "Separar Identidad de
+   Billetera") — una sola superficie plana blanca (elevación única, spec #5), sin tarjetas
+   anidadas: barra de categoría fina, panel de identidad blanco, pase de saldo oscuro, acciones,
+   barra de gestión, pie de auditoría. ─────────────────────────────────────────────────────── */
 .td-card {
   background: #fff;
-  border: 1px solid var(--line, #e7e5e4);
+  border: 1px solid var(--td-line);
   border-radius: 16px;
   overflow: hidden;
 }
 
-/* Color fijo (2026-11-03, pedido explícito del usuario): antes variaba por nivel
-   (bronce/plata/oro), ahora es un único azul marino tomado del logo de Tubos y
-   Conexiones (#232e64) — la tarjeta ya no cambia de color según el nivel del
-   cliente, queda estandarizada en toda la pantalla sin importar `.td-card--*`. */
-.td-card-face {
-  position: relative;
-  overflow: hidden;
-  padding: 1.5rem 1.75rem 1.35rem;
-  background: #232e64;
+.td-card-topbar { height: 3px; width: 100%; }
+
+.td-card-identity-panel { padding: 1.25rem 1.5rem 1.4rem; }
+
+.td-card-top-row { display: flex; align-items: center; justify-content: space-between; }
+
+/* Nivel: texto plano de color (NO pill — anti-clutter, spec #4/#6), también botón cuando el
+   permiso de cambiar categoría está otorgado (spec 4.A.2: segunda entrada a la misma acción que
+   ya existe en la barra de gestión de abajo). */
+.td-nivel-btn, .td-nivel-text {
+  display: inline-flex; align-items: center; gap: .3rem;
+  font-family: 'Outfit', sans-serif; font-weight: 700; font-size: .82rem;
 }
+.td-nivel-btn { background: none; border: none; padding: 0; cursor: pointer; }
+.td-nivel-btn:hover { opacity: .8; }
+.td-estado-text { font-family: 'Outfit', sans-serif; font-size: .8rem; font-weight: 600; color: var(--td-acumulacion); }
+.td-estado-text--off { color: var(--td-ink-faint); }
 
-/* Textura de rayas diagonales muy tenue — guiño al rubro ferretero/tubos
-   (mismo vocabulario que el overol de la mascota de Lealtad), no un
-   gradiente decorativo genérico. Único gesto de la pantalla, por eso queda
-   en opacidad baja y detrás del contenido (z-index 0). */
-.td-card-face::after {
-  content: "";
-  position: absolute; top: -60%; right: -20%; width: 65%; height: 220%; z-index: 0;
-  background: repeating-linear-gradient(135deg, #fff 0 2px, transparent 2px 15px);
-  opacity: .12;
-  pointer-events: none;
-}
-
-.td-card-body { padding: 1.5rem 1.75rem 1.5rem; display: flex; flex-direction: column; gap: 1.1rem; }
-
-.td-card-top-row { display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 1; }
-
-.td-chip {
-  display: inline-flex; align-items: center; gap: .35rem;
-  font-family: 'Outfit', sans-serif; font-weight: 600; font-size: .72rem;
-  padding: .28rem .65rem; border-radius: 999px;
-  background: rgba(255, 255, 255, .6);
-}
-/* .td-chip-tier ya NO fija background/color acá (2026-11-17, pedido explícito del usuario):
-   antes siempre navy fijo sobre blanco translúcido, sin importar el nivel — funcionalidad
-   nueva, nunca varió antes (a diferencia de `.td-card-face`, que SÍ dejó de variar a propósito,
-   ver comentario arriba — NO confundir ambos rediseños). Ahora el fondo+texto vienen inline
-   desde `colorDeNivel()` (component.ts): el hex real de Kore (tenue) + texto por contraste, con
-   el mismo look de antes (blanco translúcido + navy) como fallback si el nivel no tiene color. */
-.td-chip-status { color: #166534; }
-.td-chip-status--off { color: #78716c; }
-.td-chip-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
-
-.td-card-identity { position: relative; z-index: 1; display: flex; flex-direction: column; gap: .35rem; min-width: 0; margin-top: 1.1rem; }
-
-/* Avatar del cliente en la tarjeta principal (2026-10-29) — fila junto al nombre/teléfono, sin
-   pisar los chips de nivel/estatus (arriba, en .td-card-top-row) ni la textura de rayas
-   diagonales (detrás, z-index 0; esta fila hereda el z-index 1 de .td-card-identity). */
-.td-card-identity-row { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.td-card-identity-text { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+.td-card-identity-centered { margin-top: 1.1rem; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; }
 
 .td-card-avatar {
   position: relative;
-  width: 52px; height: 52px; flex-shrink: 0;
+  width: 76px; height: 76px; flex-shrink: 0;
   border-radius: 50%;
   overflow: hidden;
-  background: rgba(255, 255, 255, .55);
-  border: 1px solid rgba(255, 255, 255, .85);
+  background: var(--td-line-subtle);
+  border: 1px solid var(--td-line);
   display: flex; align-items: center; justify-content: center;
-  color: #232e64;
+  color: var(--td-navy-900);
+  margin-bottom: .3rem;
 }
-.td-card-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.td-card-avatar-icon { opacity: .55; }
+.td-card-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.td-card-avatar-icon { opacity: .45; }
 /* Discreto a propósito (hallazgo de diagnóstico 2026-10-29): antes un fallo real al traer el
    binario (permisos, Drive caído, etc.) era indistinguible de "esta tarjeta no tiene foto" —
    ahora se avisa con un ícono chico + title, nunca un banner grande. */
 .td-card-avatar-error {
   position: absolute; bottom: -2px; right: -2px;
   width: 17px; height: 17px; border-radius: 50%;
-  background: #fff; border: 1px solid var(--line, #e7e5e4);
+  background: #fff; border: 1px solid var(--td-line);
   display: flex; align-items: center; justify-content: center;
   color: #b45309;
 }
 
-/* Blanco fijo (2026-11-03): la cara de la tarjeta ya no es un fondo claro por
-   nivel, es navy fijo — el nombre/teléfono necesitan texto claro, no el
-   --ink oscuro pensado para los fondos pastel de antes. */
-.td-card-name { font-family: 'Outfit', sans-serif; font-size: 1.4rem; font-weight: 700; color: #fff; letter-spacing: -.01em; }
-/* Mismo dato de siempre (telefono), con guiones reales "XXX-XXX-XX-XX" (3-3-2-2,
-   pedido explícito del usuario) — un solo nodo de texto, ya no hace falta
-   display:flex/gap entre spans (el agrupado visual ahora lo dan los guiones mismos). */
-.td-card-phone {
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace;
-  font-size: .88rem; color: rgba(255, 255, 255, .75); letter-spacing: .04em;
-}
+.td-card-name { font-family: 'Outfit', sans-serif; font-size: 1.3rem; font-weight: 700; color: var(--td-navy-900); letter-spacing: -.01em; max-width: 280px; }
 
-.td-card-balance { padding-bottom: 1.1rem; border-bottom: 1px solid var(--line-soft, #f5f5f4); }
-.td-balance-label { display: block; font-family: 'Outfit', sans-serif; font-size: .78rem; font-weight: 600; color: var(--ink-soft, #57534e); margin-bottom: .3rem; }
-.td-balance-value {
-  font-size: 2.6rem; font-weight: 700; line-height: 1;
-  color: var(--ly-amber-deep, #b45309);
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace;
+/* Teléfono: ahora un <button> (copiar al portapapeles, 2026-12-22, spec de diseño — nunca
+   existió antes). Mismo dato de siempre, con guiones reales "XXX-XXX-XX-XX" (3-3-2-2). */
+.td-card-phone {
+  display: inline-flex; align-items: center; gap: .4rem;
+  background: none; border: none; cursor: pointer; padding: .15rem .3rem; border-radius: 6px;
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace;
+  font-size: .9rem; font-weight: 600; color: var(--td-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.td-card-phone:hover { background: var(--td-line-subtle); color: var(--td-navy-900); }
+.td-card-phone svg { flex-shrink: 0; opacity: .7; }
+.td-copied-tag { font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 700; color: var(--td-acumulacion); }
+
+.td-card-meta { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: .74rem; color: var(--td-ink-faint); margin-top: .1rem; }
+
+/* ── Pase digital de saldo (rediseño 2026-12-22, spec de diseño): gradiente por categoría
+   calculado en línea desde colorDeNivel() (component.ts, hex real de Kore) — nunca un set fijo
+   de 4 gradientes, ver comentario del HTML. Textura de rayas diagonales muy tenue — guiño al
+   rubro ferretero/tubos, mismo vocabulario que el overol de la mascota de Lealtad, único gesto
+   decorativo de la pantalla. ──────────────────────────────────────────────────────────────── */
+.td-card-pass {
+  position: relative;
+  overflow: hidden;
+  margin: 0 1.25rem 1.25rem;
+  padding: 1.1rem 1.3rem;
+  border-radius: 14px;
+  color: #fff;
+}
+.td-card-pass::after {
+  content: "";
+  position: absolute; top: -60%; right: -20%; width: 65%; height: 220%; z-index: 0;
+  background: repeating-linear-gradient(135deg, #fff 0 2px, transparent 2px 15px);
+  opacity: .1;
+  pointer-events: none;
+}
+.td-pass-top-row { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
+.td-pass-label { font-family: 'Outfit', sans-serif; font-size: .78rem; font-weight: 600; color: rgba(255, 255, 255, .75); }
+.td-pass-mult { font-family: 'Outfit', sans-serif; font-size: .72rem; font-weight: 700; color: rgba(255, 255, 255, .85); }
+.td-pass-balance {
+  position: relative; z-index: 1;
+  margin-top: .3rem;
+  font-size: 2.3rem; font-weight: 700; line-height: 1;
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.01em;
   /* Único gesto de entrada de la pantalla (self-critique: un solo efecto, no
      decoración repetida) — el saldo es lo que de verdad importa acá. */
   animation: td-balance-in .5s cubic-bezier(.16, 1, .3, 1);
 }
-.td-balance-value small { font-family: 'Outfit', sans-serif; font-size: 1.05rem; font-weight: 600; margin-left: .3rem; }
+.td-pass-balance small { font-family: 'Outfit', sans-serif; font-size: .95rem; font-weight: 600; margin-left: .3rem; color: rgba(255, 255, 255, .75); }
 @keyframes td-balance-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+.td-pass-bottom {
+  position: relative; z-index: 1;
+  margin-top: .9rem; padding-top: .7rem; border-top: 1px solid rgba(255, 255, 255, .15);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.td-pass-number {
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace;
+  font-size: .76rem; letter-spacing: .05em; color: rgba(255, 255, 255, .8);
+  font-variant-numeric: tabular-nums;
+}
+.td-pass-copy {
+  background: none; border: none; cursor: pointer;
+  font-family: 'Outfit', sans-serif; font-size: .74rem; font-weight: 700; color: #fff;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.td-pass-copy:hover { opacity: .8; }
 
-.td-card-bottom { display: flex; flex-direction: column; gap: .6rem; }
+.td-card-body { padding: 0 1.25rem 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+
 /* Bug real corregido (2026-11-03, pedido explícito del usuario, ver captura):
    era flex con flex:1 en los botones — con 2 (canje/ajuste) alcanzaba porque
    el texto cabía, pero con 3 (+ "Registrar bonificación", el label más largo)
@@ -176,6 +204,7 @@
    Grid con auto-fit (mismo patrón que .td-mov-detalle-grid más abajo) reparte
    2 botones 50/50 igual que antes, y manda el 3ro a una segunda fila en vez
    de desbordar. */
+.td-card-bottom { display: flex; flex-direction: column; gap: .6rem; }
 .td-card-bottom-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .6rem; }
 .td-card-bottom .btn, .td-card-bottom-row .btn {
   border-radius: 10px; font-weight: 600; font-family: 'Outfit', sans-serif;
@@ -200,43 +229,47 @@
 }
 .td-card-btn--secondary:hover:not(:disabled) { background: #eceef9; }
 
+/* Aviso de tarjeta inactiva (2026-12-22, spec de diseño 4.A.4): antes el único indicio de que
+   acumulación/canje estaban bloqueados era que los botones simplemente no aparecían. */
+.td-inactiva-aviso {
+  margin: 0; padding: .65rem .85rem; border-radius: 10px;
+  background: #fffbeb; border: 1px solid rgba(217, 119, 6, .35);
+  color: var(--td-bonificacion); font-size: .78rem; font-weight: 500;
+}
+
 /* Pie de la tarjeta: acciones administrativas + "última edición" — ahora
    viven dentro de la misma tarjeta (antes sueltas debajo, compitiendo con
    el resto de la columna). Cambian el REGISTRO de la tarjeta, no su saldo,
    por eso quedan en un tono deliberadamente más discreto. */
-.td-card-footer { padding-top: 1.1rem; border-top: 1px solid var(--line-soft, #f5f5f4); display: flex; flex-direction: column; gap: .5rem; }
-/* Sin "Cambiar NIP" (limpieza de UI 2026-11-04, el NIP deja de ser el mecanismo de
-   autenticación de clientes) quedan 3 acciones: Editar, Cambiar nivel, Estado de cuenta.
-   Antes puro texto con un separador vertical entre botones — acá se les da más presencia
-   (fondo sutil en vez de borde, radio pequeño) sin igualar el peso de las acciones de
-   saldo de arriba (comentario de más arriba: siguen siendo acciones de REGISTRO, no de
-   saldo). Mismos tokens ya aprobados de esta pantalla (--ly-sky-*, --ly-amber-deep). */
-.td-admin-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+.td-card-footer { padding-top: 1.1rem; border-top: 1px solid var(--td-line-subtle); display: flex; flex-direction: column; gap: .5rem; }
+/* Barra de gestión (spec 4.A.5): 3 botones de texto repartidos en grid parejo, sin fondo pesado
+   (antes .td-admin-btn ya tenía un fondo sutil celeste — se deja en texto+hover nada más, más
+   cerca del spec: "sin fondo pesado"). */
+.td-admin-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: .4rem; }
 .td-admin-btn {
-  display: inline-flex; align-items: center; gap: .4rem;
-  background: var(--ly-sky-tint, #f0f9ff);
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  background: none;
   border: none; border-radius: 8px; cursor: pointer;
-  padding: .4rem .8rem;
-  font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600; color: var(--ink-soft, #57534e);
+  padding: .4rem .6rem;
+  font-family: 'Outfit', sans-serif; font-size: .8rem; font-weight: 600; color: var(--td-ink-soft);
   transition: background-color .15s ease, color .15s ease;
 }
 .td-admin-btn:hover:not(:disabled) {
-  background: var(--ly-sky-tint-strong, #e0f2fe);
-  color: var(--ly-amber-deep, #232e64);
+  background: var(--td-line-subtle);
+  color: var(--td-navy-900);
 }
 .td-admin-btn:disabled { opacity: .6; cursor: not-allowed; }
 
-.td-last-edit { display: block; font-size: .74rem; color: var(--ink-faint, #a8a29e); }
+.td-last-edit { display: block; font-size: .74rem; color: var(--td-ink-faint); }
 
 /* ── Cajas de edición (Editar tarjeta / Cambiar nivel) ───────────────────────
    FIX 2026-10-23 (pedido explícito del usuario, ver capturas): estas cajas
    vivían de las clases genéricas .form-field/.form-label/.form-input de toda
-   la app (acento índigo de --primary, checkbox azul nativo, <select> sin
-   estilizar) — desentonaban fuerte contra la tarjeta de arriba, que ya tiene
-   su propio sistema (ámbar, Outfit/DM Mono, radio 16px). Todo lo de acá
-   abajo está SCOPEADO a .td-edit-box/.form-field--inline (no toca los
-   genéricos de styles.css para el resto de la app) y reusa exactamente los
-   mismos tokens ya aprobados arriba (--ly-amber-deep, --ink*, --line*).
+   la app (acento índigo de --primary, <select> sin estilizar) — desentonaban
+   fuerte contra la tarjeta de arriba, que ya tiene su propio sistema. Todo lo
+   de acá abajo está SCOPEADO a .td-edit-box (no toca los genéricos de
+   styles.css para el resto de la app) y reusa exactamente los mismos tokens
+   ya aprobados arriba (--ly-amber-deep, --td-ink*, --td-line*).
    FIX 2026-10-29 (pedido explícito del usuario): .td-edit-box ya NO es la
    caja visible en sí — ahora vive DENTRO de <app-modal> (ver el HTML), que ya
    aporta su propio fondo/borde/radio/sombra. Se le quita ese chrome acá para
@@ -251,24 +284,21 @@
 .td-edit-box .form-field:last-of-type { margin-bottom: 0; }
 .td-edit-box .form-label {
   font-family: 'Outfit', sans-serif; font-size: .76rem; font-weight: 600;
-  color: var(--ink-soft, #57534e); margin-bottom: .4rem;
+  color: var(--td-ink-soft); margin-bottom: .4rem;
 }
 
 /* Input/select/textarea: misma familia tipográfica de cuerpo (Inter) que el
    resto de la app, pero con el acento ámbar propio de Lealtad al enfocar en
-   vez del índigo genérico, y el mismo radio que la tarjeta de arriba. El
-   fondo "line-soft" en reposo (ya usado como relleno sutil en esta misma
-   pantalla, ver .tl-table th) se aclara a blanco al enfocar — un único gesto
-   táctil, no decoración repetida. */
+   vez del índigo genérico, y el mismo radio que la tarjeta de arriba. */
 .td-edit-box .form-input {
   width: 100%; box-sizing: border-box;
-  border: 1px solid var(--line, #e7e5e4); border-radius: 10px;
+  border: 1px solid var(--td-line); border-radius: 10px;
   padding: .62rem .85rem;
   font-family: 'Inter', sans-serif; font-size: .875rem; color: var(--ink, #1c1917);
-  background: var(--line-soft, #fafaf9);
+  background: var(--td-line-subtle);
   transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
 }
-.td-edit-box .form-input::placeholder { color: var(--ink-faint, #a8a29e); }
+.td-edit-box .form-input::placeholder { color: var(--td-ink-faint); }
 .td-edit-box .form-input:hover:not(:disabled):not(:focus) { border-color: #d6d3d1; }
 .td-edit-box .form-input:focus {
   outline: none; background: #fff;
@@ -278,16 +308,16 @@
 .td-edit-box .form-input:disabled { opacity: .6; cursor: not-allowed; }
 .td-edit-box textarea.form-input { resize: vertical; min-height: 4.5rem; }
 
-/* El teléfono se tipea como se lee en la tarjeta de arriba (DM Mono) — mismo
+/* El teléfono se tipea como se lee en la tarjeta de arriba (monoespaciada) — mismo
    dato, mismo tratamiento, en vez de cambiar de fuente entre verlo y editarlo. */
 .td-edit-box input[type="tel"].form-input {
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; letter-spacing: .03em;
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; letter-spacing: .03em;
 }
 
 /* <select> nativo: se saca el chrome del navegador (flecha/alto inconsistente
    entre OS) pero se deja 100% nativo — accesibilidad y comportamiento de
    teclado intactos, solo cambia la piel. Flecha dibujada a mano en el mismo
-   tono --ink-faint que el resto de los íconos de la pantalla. */
+   tono --td-ink-faint que el resto de los íconos de la pantalla. */
 .td-edit-box select.form-input {
   appearance: none; -webkit-appearance: none;
   cursor: pointer;
@@ -295,30 +325,38 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a8a29e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right .85rem center; background-size: 14px;
 }
-/* Cambiar nivel: el texto del select sigue coloreado por nivel a propósito — acá sí importa
-   distinguir los niveles de un vistazo (se está eligiendo el nivel). La cara de la tarjeta
-   (2026-11-03) ya NO varía por nivel, es un navy fijo — ver .td-card-face más arriba, son
-   sistemas de color distintos desde ese cambio. .td-select--bronce/plata/oro eliminados
-   (2026-11-17, pedido explícito del usuario): reemplazados por [style.color] inline calculado
-   desde el catálogo real de Kore (ver colorTextoSelectNivel() en component.ts) — ya no es un set
-   fijo de 3 niveles, cualquier nivel nuevo de Kore (Azul, Esmeralda...) también se colorea. */
 
-/* Checkbox "Tarjeta activa": fila con fondo propio en vez de flotar suelta
-   entre dos inputs de texto, y accent-color ámbar en vez del azul nativo. */
-.td-edit-box .form-field--inline {
-  background: var(--line-soft, #f5f5f4);
-  border: 1px solid var(--line, #e7e5e4); border-radius: 10px;
-  padding: .65rem .85rem;
+/* Estatus (rediseño 2026-12-22, spec de diseño): control segmentado 2 estados (Activa/Inactiva
+   — reemplaza el checkbox "Tarjeta activa"). El spec pide un 3er estado "Suspendida" que no
+   existe en el modelo real (ver informe final), no se agrega acá. Mismo patrón también usado en
+   el toolbar de filtro por tipo de movimiento (.td-mov-segmented-btn). */
+.td-segmented { display: flex; border: 1px solid var(--td-line); border-radius: 10px; overflow: hidden; }
+.td-segmented-btn {
+  flex: 1; background: var(--td-line-subtle); border: none; cursor: pointer;
+  padding: .55rem; font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600; color: var(--td-ink-soft);
+  transition: background-color .15s ease, color .15s ease;
 }
-.form-field--inline label {
-  display: flex; align-items: center; gap: .55rem;
-  font-family: 'Outfit', sans-serif; font-size: .85rem; font-weight: 600; color: var(--ink-soft, #57534e);
-  cursor: pointer;
+.td-segmented-btn + .td-segmented-btn { border-left: 1px solid var(--td-line); }
+.td-segmented-btn--active { background: var(--td-navy-900); color: #fff; }
+.td-segmented-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Grilla de categorías del modal "Cambiar categoría" (rediseño 2026-12-22, spec de diseño) —
+   auto-fit, no un grid fijo 2x2: ver comentario del HTML (catálogo dinámico real de Kore). */
+.td-nivel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .6rem; }
+.td-nivel-card {
+  display: flex; flex-direction: column; align-items: center; gap: .3rem;
+  padding: .75rem .5rem; border: 2px solid var(--td-line); border-radius: 12px;
+  background: #fff; cursor: pointer; text-align: center;
+  transition: border-color .15s ease, background-color .15s ease;
 }
-.form-field--inline input[type="checkbox"] {
-  width: 1.05rem; height: 1.05rem; margin: 0;
-  accent-color: var(--ly-amber-deep, #b45309); cursor: pointer;
-}
+.td-nivel-card:hover:not(:disabled) { background: var(--td-line-subtle); }
+.td-nivel-card--selected { background: var(--td-line-subtle); }
+.td-nivel-card:disabled { opacity: .6; cursor: not-allowed; }
+.td-nivel-card-swatch { width: 18px; height: 18px; border-radius: 50%; }
+.td-nivel-card-nombre { font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 700; color: var(--td-navy-900); }
+.td-nivel-card-pct { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, monospace; font-size: .7rem; color: var(--td-ink-faint); }
+
+.td-edit-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.1rem; }
 
 /* Botón "Guardar"/"Confirmar cambio de nivel": extiende el acento ámbar de
    .td-card-bottom (arriba) a TODO .td-left — antes solo cubría los botones
@@ -343,8 +381,6 @@
   background: #192148; box-shadow: 0 2px 6px rgba(35, 46, 100, .35);
 }
 
-.td-edit-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.1rem; }
-
 /* "Datos adicionales" (2026-10-23) — <details> nativo, pero con el mismo
    lenguaje visual que .td-section del historial (chevron que rota) en vez
    del triángulo por default del navegador. */
@@ -353,13 +389,13 @@
 .td-foto-row { display: flex; align-items: center; gap: 1rem; }
 .td-foto-preview {
   width: 72px; height: 72px; flex-shrink: 0;
-  border: 1px solid var(--line, #e7e5e4); border-radius: 10px;
-  background: var(--line-soft, #fafaf9);
+  border: 1px solid var(--td-line); border-radius: 10px;
+  background: var(--td-line-subtle);
   display: flex; align-items: center; justify-content: center;
   overflow: hidden;
 }
 .td-foto-preview img { width: 100%; height: 100%; object-fit: cover; }
-.td-foto-placeholder { font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 600; color: var(--ink-faint, #a8a29e); }
+.td-foto-placeholder { font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 600; color: var(--td-ink-faint); }
 .td-foto-actions { display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; }
 .td-foto-pick-btn { cursor: pointer; }
 
@@ -373,12 +409,12 @@
 }
 .td-reimprimir-btn:disabled { opacity: .5; cursor: default; }
 
-.td-edit-extra { margin-top: 1rem; border-top: 1px solid var(--line, #e7e5e4); padding-top: .85rem; }
+.td-edit-extra { margin-top: 1rem; border-top: 1px solid var(--td-line); padding-top: .85rem; }
 .td-edit-extra summary {
   display: flex; align-items: center; justify-content: space-between;
   list-style: none; cursor: pointer;
   font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600;
-  color: var(--ink-soft, #57534e); margin-bottom: .75rem;
+  color: var(--td-ink-soft); margin-bottom: .75rem;
 }
 .td-edit-extra summary::-webkit-details-marker { display: none; }
 .td-edit-extra summary::after {
@@ -396,78 +432,122 @@
   .td-edit-extra summary::after { transition: none; }
 }
 
-/* Historial: un solo panel con dos secciones plegables (antes dos cajas
-   flotantes separadas repitiendo el mismo marco) — se ve como un único
-   historial, con un divisor interno en vez de doble borde/radio. */
-.tl-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line, #e7e5e4); border-radius: 10px; overflow: hidden; }
-.tl-table th { text-align: left; font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint, #a8a29e); background: var(--line-soft, #fafaf9); padding: .6rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4); }
-.tl-table td { padding: .65rem .9rem; font-size: .85rem; border-bottom: 1px solid var(--line-soft, #f5f5f4); }
-.td-mov-num { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-variant-numeric: tabular-nums; }
-.tl-empty { text-align: center; color: var(--ink-faint, #a8a29e); padding: 1.5rem; }
-.tl-pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; font-size: .82rem; color: var(--ink-soft, #57534e); }
-
-.td-history { background: #fff; border: 1px solid var(--line, #e7e5e4); border-radius: 10px; overflow: hidden; }
-.td-section { background: none; }
-.td-section + .td-section { border-top: 1px solid var(--line, #e7e5e4); }
-
-/* Encabezado-botón de cada sección plegable — el título es el clic completo
-   (no un chevron suelto aparte), más fácil de acertar y más claro de que todo
-   el renglón es interactivo. */
-.td-section-header {
-  display: flex; align-items: center; justify-content: space-between;
-  width: 100%; background: none; border: none; cursor: pointer;
-  padding: 1.1rem 1.25rem; text-align: left;
+/* ── SummaryStrip (rediseño 2026-12-22, spec de diseño, principio #2) ────────────────────────
+   4 métricas en vivo, superficie plana blanca (elevación única, spec #5) — sin pills, cifra en
+   color semántico + subtexto. ──────────────────────────────────────────────────────────────── */
+.td-summary-strip {
+  background: #fff; border: 1px solid var(--td-line); border-radius: 16px;
+  display: grid; grid-template-columns: repeat(2, 1fr);
 }
-.td-section-header:hover .td-section-title { color: var(--ly-amber-deep); }
-/* Fix 2026-10-29 (pedido explícito del usuario): antes NINGUNA sección
-   colapsable mostraba a simple vista cuál estaba abierta (solo el chevron
-   rotado, fácil de pasar por alto).
-   Fix 2026-11-03 (pedido explícito del usuario, ver captura): el tinte
-   ámbar (#fef3c7) usado acá y en el resto del historial se veía como
-   "demasiado amarillo" en la zona de consulta de detalles — se reemplaza
-   por azul cielo muy tenue (--ly-sky-*), sin tocar el acento ámbar del
-   resto de la tarjeta (botones, saldo, badge de nivel). */
-.td-section-header--open { background: var(--ly-sky-tint-strong, #e0f2fe); }
-.td-section-header--open .td-section-title { color: var(--ly-sky-deep, #0284c7); }
-.td-section-title { margin: 0; font-family: 'Outfit', sans-serif; font-size: .92rem; font-weight: 700; color: var(--ink, #1c1917); transition: color .15s ease; }
-.td-section-chevron { color: var(--ink-faint, #a8a29e); flex-shrink: 0; transition: transform .2s ease; }
-.td-section-chevron--open { transform: rotate(180deg); }
-
-/* Plegado sin JS: grid-template-rows 0fr→1fr anima la altura real del
-   contenido (a diferencia de max-height, que necesita adivinar un valor fijo).
-   El contenido NUNCA sale del DOM — sigue siendo legible por lectores de
-   pantalla y por los tests, solo cambia su alto visual.
-   Bug real corregido (2026-10-20): el padding NO puede vivir en
-   .td-section-body-inner (el elemento que la grilla encoge a 0) — el padding
-   es parte de su caja y nunca llega a 0 aunque el contenido sí, dejando un
-   borde visible incluso colapsado. Por eso el padding se mueve a un hijo
-   aparte (.td-section-body-content); el inner solo recorta (overflow:hidden). */
-.td-section-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows .25s ease;
+.td-summary-tile {
+  padding: 1rem 1.1rem;
+  border-bottom: 1px solid var(--td-line-subtle);
+  display: flex; flex-direction: column; gap: .2rem;
 }
-.td-section-body--open { grid-template-rows: 1fr; }
-.td-section-body-inner { overflow: hidden; min-height: 0; }
-.td-section-body-content { padding: 0 1.25rem 1.25rem; }
+.td-summary-tile:nth-child(odd) { border-right: 1px solid var(--td-line-subtle); }
+.td-summary-label { font-family: 'Outfit', sans-serif; font-size: .74rem; font-weight: 600; color: var(--td-ink-soft); }
+.td-summary-value {
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, monospace; font-size: 1.25rem; font-weight: 700;
+  font-variant-numeric: tabular-nums; color: var(--td-navy-900);
+}
+.td-summary-value--acumulacion { color: var(--td-acumulacion); }
+.td-summary-value--canje { color: var(--td-canje); }
+.td-summary-sub { font-size: .72rem; color: var(--td-ink-faint); }
 
-/* Tipo de movimiento como badge de color — reemplaza el enum crudo
-   (ACUMULACION/CANJE/AJUSTE) por una etiqueta legible, con color para
-   distinguir el tipo de un vistazo en vez de leer cada fila. */
-.td-mov-tipo { display: inline-block; padding: .18rem .55rem; border-radius: 999px; font-family: 'Outfit', sans-serif; font-size: .74rem; font-weight: 600; }
-.td-mov-tipo--acumulacion { background: #dcfce7; color: #166534; }
-.td-mov-tipo--canje       { background: #e0e7ff; color: #3730a3; }
-.td-mov-tipo--ajuste      { background: #f5f5f4; color: #57534e; }
+@media (min-width: 720px) {
+  .td-summary-strip { grid-template-columns: repeat(4, 1fr); }
+  .td-summary-tile { border-bottom: none; border-right: 1px solid var(--td-line-subtle); }
+  .td-summary-tile:last-child { border-right: none; }
+}
+
+/* ── HistoryWorkspace (rediseño 2026-12-22, spec de diseño, principio #2) ────────────────────
+   Pestañas con subrayado en vez de 3 acordeones colapsados — "movimientos" queda seleccionada
+   desde que carga la pantalla (ver historialTab, component.ts). ────────────────────────────── */
+.td-history { background: #fff; border: 1px solid var(--td-line); border-radius: 16px; overflow: hidden; }
+
+.td-tabs {
+  display: flex; align-items: center; gap: 1.1rem;
+  padding: 0 1.25rem; border-bottom: 1px solid var(--td-line);
+  overflow-x: auto;
+}
+.td-tab {
+  display: inline-flex; align-items: center; gap: .35rem;
+  background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+  padding: .9rem .1rem; margin-bottom: -1px;
+  font-family: 'Outfit', sans-serif; font-size: .84rem; font-weight: 600; color: var(--td-ink-soft);
+  white-space: nowrap; transition: color .15s ease, border-color .15s ease;
+}
+.td-tab:hover { color: var(--td-navy-900); }
+.td-tab--active { color: var(--td-navy-900); border-bottom-color: var(--td-navy-900); }
+.td-tab-count { font-size: .72rem; color: var(--td-ink-faint); font-variant-numeric: tabular-nums; }
+.td-tab--active .td-tab-count { color: var(--td-ink-soft); }
+.td-tab-export {
+  margin-left: auto; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: .35rem;
+  border: 1px solid var(--td-line); border-radius: 8px; background: #fff; cursor: pointer;
+  padding: .4rem .75rem;
+  font-family: 'Outfit', sans-serif; font-size: .78rem; font-weight: 600; color: var(--td-ink-soft);
+}
+.td-tab-export:hover:not(:disabled) { background: var(--td-line-subtle); color: var(--td-navy-900); }
+.td-tab-export:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Toolbar de búsqueda + filtro segmentado (spec 4.C.2) — 100% client-side, ver
+   movimientosFiltrados en component.ts. */
+.td-mov-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--td-line-subtle); }
+.td-mov-search {
+  display: flex; align-items: center; gap: .5rem;
+  flex: 1 1 220px; min-width: 0;
+  background: var(--td-line-subtle); border-radius: 8px; padding: 0 .75rem;
+}
+.td-mov-search svg { flex-shrink: 0; color: var(--td-ink-faint); }
+.td-mov-search input {
+  border: none; outline: none; background: none; width: 100%;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: .82rem; color: var(--ink, #1c1917);
+  padding: .55rem 0;
+}
+.td-mov-search input::placeholder { color: var(--td-ink-faint); }
+.td-mov-segmented { display: flex; flex-wrap: wrap; gap: .2rem; padding: .2rem; background: var(--td-line-subtle); border-radius: 10px; }
+.td-mov-segmented-btn {
+  border: none; background: none; cursor: pointer; border-radius: 8px;
+  padding: .4rem .7rem;
+  font-family: 'Outfit', sans-serif; font-size: .76rem; font-weight: 600; color: var(--td-ink-soft);
+  white-space: nowrap;
+}
+.td-mov-segmented-btn--active { background: #fff; color: var(--td-navy-900); box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
+
+.td-tab-panel { animation: td-tab-panel-in .15s ease-out; }
+@keyframes td-tab-panel-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.td-section-body-content { padding: 1.1rem 1.25rem 1.25rem; }
+
+/* Historial: tabla de movimientos, niveles y cambios. */
+.tl-table { width: 100%; border-collapse: collapse; }
+.tl-table th { text-align: left; font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--td-ink-faint); background: var(--td-line-subtle); padding: .6rem .9rem; border-bottom: 1px solid var(--td-line); }
+.tl-table td { padding: .65rem .9rem; font-size: .85rem; border-bottom: 1px solid var(--td-line-subtle); }
+.td-mov-num { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-variant-numeric: tabular-nums; }
+.tl-empty { text-align: center; color: var(--td-ink-faint); padding: 1.5rem; }
+.tl-empty .btn-ghost { margin-left: .5rem; }
+.tl-pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; font-size: .82rem; color: var(--td-ink-soft); }
+
+/* Tipo de movimiento (rediseño 2026-12-22, spec #4/#6: anti-clutter, NUNCA pills para metadatos
+   estáticos) — antes badge con fondo de color, ahora texto plano semántico. */
+.td-mov-tipo { font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 700; color: var(--td-ajuste); }
+.td-mov-tipo--acumulacion { color: var(--td-acumulacion); }
+.td-mov-tipo--canje       { color: var(--td-canje); }
+.td-mov-tipo--ajuste      { color: var(--td-ajuste); }
 
 /* Categoría del motivo (split de catálogo, 2026-11-03) — matiz tipográfico dentro del mismo
-   badge de "Ajuste", sin inventar un color/badge nuevo. */
+   texto de "Ajuste", sin inventar un color/badge nuevo. */
 .td-mov-categoria { font-weight: 500; opacity: .75; }
 
 /* ── Detalle expandible de movimiento (2026-10-19) ──────────────────────── */
 .td-mov-row { cursor: pointer; }
-.td-mov-row:hover td { background: var(--line-soft, #fafaf9); }
+.td-mov-row:hover td { background: var(--td-line-subtle); }
 .td-mov-chevron {
-  text-align: right; color: var(--ink-faint, #a8a29e); font-size: 1rem;
+  text-align: right; color: var(--td-ink-faint); font-size: 1rem;
   transition: transform .15s ease;
 }
 .td-mov-chevron--open { transform: rotate(90deg); color: var(--ly-amber-deep); }
@@ -477,14 +557,7 @@
    pista, y el detalle de abajo usaba el mismo gris tenue que el *hover* de
    cualquier fila (.td-mov-row:hover). Con 2+ filas expandidas a la vez se
    perdía el rastro de cuál era cuál — necesitaba un tinte propio, distinto
-   del gris neutro del hover, para que ambos estados se lean aparte.
-   Fix 2026-11-03 (pedido explícito del usuario, ver captura): el tinte
-   usado acá era ámbar (#fef3c7, igual al resto del historial) y se veía
-   "demasiado amarillo" en la zona de consulta de detalles — reemplazado por
-   azul cielo muy tenue (--ly-sky-*), sin tocar el ámbar del resto de la
-   tarjeta. El borde izquierdo solo va en la primera celda (no en todas, para
-   no dibujar una línea vertical repetida entre columnas); se descuenta el
-   ancho del borde del padding para no desalinear el contenido. */
+   del gris neutro del hover, para que ambos estados se lean aparte. */
 .td-mov-row--expanded td { background: var(--ly-sky-tint-strong, #e0f2fe); }
 .td-mov-row--expanded td:first-child {
   border-left: 3px solid var(--ly-sky-deep, #0284c7);
@@ -527,10 +600,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .td-mov-detalle-grid { animation: none; }
-  .td-balance-value { animation: none; }
+  .td-pass-balance { animation: none; }
+  .td-tab-panel { animation: none; }
 }
-.td-mov-detalle-grid dt { font-family: 'Outfit', sans-serif; font-size: .68rem; color: var(--ink-faint, #a8a29e); margin: 0 0 .15rem; }
-.td-mov-detalle-grid dd { margin: 0; font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .84rem; color: var(--ink, #1c1917); font-weight: 500; }
+.td-mov-detalle-grid dt { font-family: 'Outfit', sans-serif; font-size: .68rem; color: var(--td-ink-faint); margin: 0 0 .15rem; }
+.td-mov-detalle-grid dd { margin: 0; font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .84rem; color: var(--ink, #1c1917); font-weight: 500; }
 /* Especificidad (no solo orden): ".td-mov-detalle-grid > div" de arriba es
    1 clase + 1 elemento, más específico que ".td-mov-detalle-wide" sola (1
    clase) — sin el calificador "> div" acá, esta regla pierde silenciosamente
@@ -541,18 +615,18 @@
    de cuerpo en vez de monoespaciada. */
 .td-mov-detalle-wide dd { font-family: 'Inter', sans-serif; font-weight: 400; }
 
-/* Historial de niveles — lista compacta en vez de otra tabla pesada (ver
-   comentario del HTML): el cambio de nivel en sí ("Bronce → Plata") es la
-   información principal, fecha/usuario son metadatos secundarios a la derecha. */
+/* Historial de niveles — lista compacta en vez de otra tabla pesada: el
+   cambio de nivel en sí ("Bronce → Plata") es la información principal,
+   fecha/usuario son metadatos secundarios a la derecha. */
 .td-tier-list { list-style: none; margin: 0; padding: 0; }
 .td-tier-list li {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: .65rem 0; border-bottom: 1px solid var(--line-soft, #f5f5f4);
+  padding: .65rem 0; border-bottom: 1px solid var(--td-line-subtle);
   font-size: .85rem;
 }
 .td-tier-list li:last-child { border-bottom: none; }
 .td-tier-list-change { font-family: 'Outfit', sans-serif; font-weight: 600; color: var(--ink, #1c1917); }
-.td-tier-list-meta { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .76rem; color: var(--ink-faint, #a8a29e); white-space: nowrap; }
+.td-tier-list-meta { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .76rem; color: var(--td-ink-faint); white-space: nowrap; }
 .td-tier-list li.tl-empty { justify-content: center; }
 
 /* Historial de cambios (2026-11-06) — mismo `.td-tier-list` que niveles, pero cada fila trae
@@ -565,8 +639,8 @@
 }
 .td-hist-cambios {
   list-style: none; margin: .4rem 0 0; padding: 0;
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace;
-  font-size: .78rem; color: var(--ink-faint, #a8a29e);
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace;
+  font-size: .78rem; color: var(--td-ink-faint);
 }
 .td-hist-cambios li { padding: .1rem 0; }
 

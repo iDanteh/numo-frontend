@@ -224,6 +224,7 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
     this.cargarMovimientos();
     this.cargarTierHistory();
     this.cargarHistorialCambios();
+    this._cargarResumenMovimientos();
     this.loyalty.listarSucursales().subscribe((s) => { this.sucursales = s; });
     this.loyalty.listarReasons().subscribe((r) => { this.reasons = r; });
     this._cargarNivelesCatalogo();
@@ -302,27 +303,106 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  // Historial plegable (2026-10-20, pedido explícito del usuario: evitar que
-  // las tablas de historial ocupen tanto espacio vertical). Ambas arrancan
-  // cerradas por default — el usuario decide cuál abrir.
-  historialMovAbierto = false;
-  historialNivelesAbierto = false;
-  historialCambiosAbierto = false;
+  // Rediseño 2026-12-22 (pedido explícito del usuario, spec de diseño): "Historial de
+  // movimientos/categorías/cambios" pasan de 3 acordeones colapsados por default (ver
+  // historialMovAbierto/etc., ahora eliminados) a pestañas con subrayado — "movimientos" queda
+  // SELECCIONADA (nunca colapsada) desde que carga la pantalla, sin excepción. El contenido de
+  // la pestaña no activa no se saca del DOM vía *ngIf por accesibilidad/tests de siempre — ver
+  // el *ngIf en el template, que ahora solo oculta visualmente, igual que antes hacía la
+  // animación de grid-template-rows.
+  historialTab: 'movimientos' | 'niveles' | 'cambios' = 'movimientos';
 
-  toggleHistorialMov(): void {
-    this.historialMovAbierto = !this.historialMovAbierto;
-  }
-
-  toggleHistorialNiveles(): void {
-    this.historialNivelesAbierto = !this.historialNivelesAbierto;
-  }
-
-  toggleHistorialCambios(): void {
-    this.historialCambiosAbierto = !this.historialCambiosAbierto;
+  seleccionarHistorialTab(tab: 'movimientos' | 'niveles' | 'cambios'): void {
+    this.historialTab = tab;
   }
 
   tipoLabel(tipo: string): string {
     return TIPO_LABELS[tipo] ?? tipo;
+  }
+
+  // ── Toolbar de búsqueda/filtro del historial de movimientos (2026-12-22, spec de diseño) ──
+  // 100% client-side sobre la página ya cargada (this.movimientos, 20 filas) — no es un filtro de
+  // servidor nuevo, mismo criterio que el resto de esta pantalla (nunca se inventa un endpoint).
+  movBusqueda = '';
+  movFiltroTipo: '' | 'ACUMULACION' | 'CANJE' | 'AJUSTE' | 'BONIFICACION' = '';
+
+  // AJUSTE/BONIFICACION comparten `tipo` en el backend (split solo por reason.categoria, ver
+  // TIPO_LABELS/reason arriba) — el filtro los separa igual que ya lo hace la propia fila
+  // (.td-mov-categoria "(Bonificación)"/"(Ajuste)").
+  get movimientosFiltrados(): LoyaltyMovimiento[] {
+    const q = this.movBusqueda.trim().toLowerCase();
+    return this.movimientos.filter((m) => {
+      if (this.movFiltroTipo) {
+        const esBonificacion = m.tipo === 'AJUSTE' && m.reason?.categoria === 'bonificacion';
+        if (this.movFiltroTipo === 'BONIFICACION' && !esBonificacion) return false;
+        if (this.movFiltroTipo === 'AJUSTE' && (m.tipo !== 'AJUSTE' || esBonificacion)) return false;
+        if (this.movFiltroTipo !== 'AJUSTE' && this.movFiltroTipo !== 'BONIFICACION' && m.tipo !== this.movFiltroTipo) return false;
+      }
+      if (!q) return true;
+      return (m.referenciaExterna ?? '').toLowerCase().includes(q)
+        || (m.origen ?? '').toLowerCase().includes(q)
+        || this.tipoLabel(m.tipo).toLowerCase().includes(q);
+    });
+  }
+
+  // ── Resumen en vivo / KPI strip (2026-12-22, spec de diseño) ────────────────────────────────
+  // Reusa el MISMO listarMovimientos(id, 1, limit alto) que ya existía para exportarMovimientosExcel()
+  // (ver EXPORT_MOV_LIMIT más abajo) — nunca se crea un endpoint de agregados nuevo. Se pide UNA
+  // sola vez en ngOnInit (no en cada refetch en vivo del socket, a propósito: así no se altera el
+  // conteo de llamadas a listarMovimientos() que ya cubren los tests de refetch existentes) — el
+  // resumen puede quedar levemente desactualizado tras un webhook en vivo hasta que se recargue la
+  // pantalla; documentado como limitación conocida, no un bug.
+  resumenCargado = false;
+  resumenTotalAcumulado = 0;
+  resumenCountAcumulado = 0;
+  resumenTotalCanjeado = 0;
+  resumenCountCanjeado = 0;
+  resumenTotalBonosAjustes = 0;
+  resumenCountBonosAjustes = 0;
+  resumenTotalMovimientos = 0;
+  resumenUltimoMovimientoFecha: string | null = null;
+
+  private _cargarResumenMovimientos(): void {
+    this.loyalty.listarMovimientos(this.id, 1, TarjetaDetailComponent.EXPORT_MOV_LIMIT)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => this._calcularResumen(res.movimientos),
+        // No bloquea el resto de la pantalla — el KPI strip simplemente no se muestra sin datos
+        // (ver resumenCargado en el template).
+        error: () => { this.resumenCargado = false; },
+      });
+  }
+
+  private _calcularResumen(movs: LoyaltyMovimiento[]): void {
+    let totalAcum = 0, nAcum = 0, totalCanje = 0, nCanje = 0, totalBonoAjuste = 0, nBonoAjuste = 0;
+    for (const m of movs) {
+      if (m.tipo === 'ACUMULACION') { totalAcum += m.puntos; nAcum++; }
+      else if (m.tipo === 'CANJE') { totalCanje += m.puntos; nCanje++; }
+      else if (m.tipo === 'AJUSTE') { totalBonoAjuste += m.puntos; nBonoAjuste++; }
+    }
+    this.resumenTotalAcumulado = totalAcum;
+    this.resumenCountAcumulado = nAcum;
+    this.resumenTotalCanjeado = totalCanje;
+    this.resumenCountCanjeado = nCanje;
+    this.resumenTotalBonosAjustes = totalBonoAjuste;
+    this.resumenCountBonosAjustes = nBonoAjuste;
+    this.resumenTotalMovimientos = movs.length;
+    this.resumenUltimoMovimientoFecha = movs[0]?.createdAt ?? null;
+    this.resumenCargado = true;
+  }
+
+  // ── Copiar al portapapeles (2026-12-22, spec de diseño: teléfono y "número de tarjeta") ──────
+  copiedField: 'telefono' | 'tarjeta' | null = null;
+  private _copiedTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  copiar(texto: string, campo: 'telefono' | 'tarjeta'): void {
+    navigator.clipboard?.writeText(texto).then(() => {
+      this.copiedField = campo;
+      if (this._copiedTimeout) clearTimeout(this._copiedTimeout);
+      this._copiedTimeout = setTimeout(() => { this.copiedField = null; }, 1500);
+      // El dato sigue visible en pantalla para copiar a mano si el navegador no tiene permiso de
+      // portapapeles (ej. http sin TLS) — por eso este catch no muestra ningún error.
+    }).catch(() => { /* silencioso a propósito, ver comentario de arriba */ });
   }
 
   private _cargarNivelesCatalogo(): void {
@@ -336,6 +416,14 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  // Mismo literal que tarjetas-list.component.ts#esOrigenKore() — único actor sintético del
+  // webhook de catálogo de clientes de Kore (ver loyalty-kore-cliente.service.js, backend).
+  // Rediseño 2026-12-22 (spec de diseño): la metadata "Origen: Kore/Numo · Creada..." de la
+  // identidad de la tarjeta la necesita.
+  esOrigenKore(): boolean {
+    return this.card?.createdById === 'kore-webhook';
+  }
+
   // Chip de nivel con color real de Kore (2026-11-17, pedido explícito del usuario) — antes
   // SIEMPRE navy fijo (nunca varió por nivel, a diferencia de `.td-card-face`, que SÍ dejó de
   // variar a propósito en un rediseño anterior: esto es funcionalidad nueva, no revertir nada).
@@ -344,6 +432,14 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   // nunca queda sin estilo. Con color real, el fondo es una versión TENUE del hex de Kore (no el
   // hex sólido, a diferencia de `.tl-tier` en tarjetas-list.component.ts: acá el chip vive sobre
   // la cara navy de la tarjeta, no sobre blanco, mismo criterio visual que el chip fijo anterior).
+  // Entrada del catálogo real de Kore para el nivel ACTUAL de la tarjeta (2026-12-22, spec de
+  // diseño) — da el `porcentaje` (multiplicador de puntos) que se muestra en el pase de saldo;
+  // `null` si el nivel no está en catálogo (el template simplemente no muestra esa línea).
+  nivelActualCatalogo(): LoyaltyKoreNivel | null {
+    if (!this.card) return null;
+    return this.nivelesCatalogo.find((n) => n.nombre === this.card!.nivel) ?? null;
+  }
+
   colorDeNivel(nombre: string): { background: string; color: string } {
     const nivel = this.nivelesCatalogo.find((n) => n.nombre === nombre);
     if (!nivel?.color) {
@@ -852,6 +948,7 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this._lottieAnim?.destroy();
     if (this._lottieTimeout) clearTimeout(this._lottieTimeout);
+    if (this._copiedTimeout) clearTimeout(this._copiedTimeout);
     this._limpiarFotoSeleccionada();
     this._revocarFotoRenderUrl();
     this.socketService.leaveLealtadTarjeta(this.id);

@@ -18,69 +18,100 @@
   <div class="td-layout">
     <div class="td-left">
 
-      <div class="td-card"
-           [class.td-card--bronce]="card.nivel === 'Bronce'"
-           [class.td-card--plata]="card.nivel === 'Plata'"
-           [class.td-card--oro]="card.nivel === 'Oro'">
+      <div class="td-card">
 
-        <!-- "Cara" de la tarjeta: tintada por nivel, con una textura de
-             rayas diagonales muy tenue (guiño al rubro ferretero/tubos,
-             mismo vocabulario que el overol de la mascota de Lealtad) — el
-             único gesto decorativo nuevo de la pantalla. -->
-        <div class="td-card-face">
+        <!-- Barra superior de categoría (rediseño 2026-12-22, spec de diseño): franja fina del
+             color real de Kore (mismo colorDeNivel() de siempre), sin texto. -->
+        <div class="td-card-topbar" [style.background]="colorDeNivel(card.nivel).background"></div>
+
+        <!-- Panel de identidad (rediseño 2026-12-22, spec de diseño, principio #1: "Separar
+             Identidad de Billetera"): fondo BLANCO de máximo contraste — antes esta misma
+             identidad (nombre/teléfono) vivía comprimida dentro de la cara navy oscura de la
+             tarjeta (.td-card-face, eliminada). El saldo pasa a su propio "pase" oscuro, debajo
+             (ver .td-card-pass). -->
+        <div class="td-card-identity-panel">
           <div class="td-card-top-row">
-            <span class="td-chip td-chip-tier"
-                  [style.background]="colorDeNivel(card.nivel).background"
-                  [style.color]="colorDeNivel(card.nivel).color">
-              <span class="td-chip-dot"></span>{{ card.nivel }}
-            </span>
-            <span class="td-chip td-chip-status" [class.td-chip-status--off]="!card.activa">
-              <span class="td-chip-dot"></span>{{ card.activa ? 'Activa' : 'Inactiva' }}
-            </span>
+            <!-- Nivel: también es el botón que abre "Cambiar categoría" cuando el permiso lo
+                 permite (spec 4.A.2) — sigue existiendo la entrada clásica en la barra de
+                 gestión de abajo (td-admin-btn), esto es una segunda entrada a la MISMA acción,
+                 no una nueva. Texto plano de color (sin pill — anti-clutter, spec #4/#6). -->
+            <button *ngIf="canNivel()" type="button" class="td-nivel-btn" (click)="iniciarCambioNivel()"
+                    [style.color]="colorDeNivel(card.nivel).background">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"></path>
+              </svg>
+              {{ card.nivel }}
+            </button>
+            <span *ngIf="!canNivel()" class="td-nivel-text" [style.color]="colorDeNivel(card.nivel).background">{{ card.nivel }}</span>
+            <span class="td-estado-text" [class.td-estado-text--off]="!card.activa">{{ card.activa ? 'Activa' : 'Inactiva' }}</span>
           </div>
 
-          <div class="td-card-identity">
-            <!-- Avatar del cliente (2026-10-29, pedido explícito del usuario): antes la foto
-                 (fotoRenderUrl, cargada por _cargarFotoRender()) solo vivía dentro del
-                 <app-modal> de "Editar tarjeta" — una vez guardada y cerrado el modal no
-                 quedaba visible en ningún otro lado ("no veo la foto"). Mismo campo, sin
-                 lógica nueva: se sincroniza solo (cargarCard()/guardarFoto() ya lo refrescan).
-                 Sin foto, ícono genérico (nunca el texto "Sin foto" del form de edición — acá
-                 la tarjeta debe verse pulida con o sin foto). -->
-            <div class="td-card-identity-row">
-              <div class="td-card-avatar">
-                <img *ngIf="fotoRenderUrl" [src]="fotoRenderUrl" alt="">
-                <svg *ngIf="!fotoRenderUrl" class="td-card-avatar-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z"></path>
+          <!-- Avatar del cliente (2026-10-29, pedido explícito del usuario): antes la foto
+               (fotoRenderUrl, cargada por _cargarFotoRender()) solo vivía dentro del
+               <app-modal> de "Editar tarjeta" — una vez guardada y cerrado el modal no quedaba
+               visible en ningún otro lado ("no veo la foto"). Mismo campo, sin lógica nueva: se
+               sincroniza solo (cargarCard()/guardarFoto() ya lo refrescan). Sin foto, ícono
+               genérico (nunca el texto "Sin foto" del form de edición). -->
+          <div class="td-card-identity-centered">
+            <div class="td-card-avatar">
+              <img *ngIf="fotoRenderUrl" [src]="fotoRenderUrl" alt="">
+              <svg *ngIf="!fotoRenderUrl" class="td-card-avatar-icon" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z"></path>
+              </svg>
+              <!-- Bug de diagnóstico corregido (2026-10-29): _cargarFotoRender() ya no traga en
+                   silencio un fallo real (permisos, Drive, etc.) distinto de "esta tarjeta no
+                   tiene foto" (404, normal) — se avisa discreto acá, sin banner grande. -->
+              <span *ngIf="fotoRenderError" class="td-card-avatar-error" [title]="fotoRenderError" aria-hidden="false">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+                  <line x1="12" y1="7" x2="12" y2="13.5"></line>
+                  <circle cx="12" cy="17" r="0.75" fill="currentColor"></circle>
                 </svg>
-                <!-- Bug de diagnóstico corregido (2026-10-29): _cargarFotoRender() ya no traga en
-                     silencio un fallo real (permisos, Drive, etc.) distinto de "esta tarjeta no
-                     tiene foto" (404, normal) — se avisa discreto acá, sin banner grande. -->
-                <span *ngIf="fotoRenderError" class="td-card-avatar-error" [title]="fotoRenderError" aria-hidden="false">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-                    <line x1="12" y1="7" x2="12" y2="13.5"></line>
-                    <circle cx="12" cy="17" r="0.75" fill="currentColor"></circle>
-                  </svg>
-                </span>
-              </div>
-              <div class="td-card-identity-text">
-                <span class="td-card-name">{{ card.nombre }}</span>
-                <!-- Mismo dato de siempre (telefono, D1 — no hay numeroTarjeta
-                     separado). Formato "XXX-XXX-XX-XX" (3-3-2-2, pedido explícito
-                     del usuario) con guiones reales, solo en esta vista de consulta
-                     de una tarjeta — ver tarjeta-detail.component.spec.ts. -->
-                <span class="td-card-phone">{{ card.telefono.slice(0, 3) }}-{{ card.telefono.slice(3, 6) }}-{{ card.telefono.slice(6, 8) }}-{{ card.telefono.slice(8, 10) }}</span>
-              </div>
+              </span>
             </div>
+            <span class="td-card-name">{{ card.nombre }}</span>
+            <!-- Mismo dato de siempre (telefono, D1 — no hay numeroTarjeta separado). Formato
+                 "XXX-XXX-XX-XX" (3-3-2-2, pedido explícito del usuario) con guiones reales,
+                 solo en esta vista — ver tarjeta-detail.component.spec.ts. Copiar al
+                 portapapeles (2026-12-22, spec de diseño) es nuevo: no existía antes. -->
+            <button type="button" class="td-card-phone" (click)="copiar(card.telefono, 'telefono')"
+                    [attr.aria-label]="copiedField === 'telefono' ? 'Teléfono copiado' : 'Copiar teléfono'">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path>
+              </svg>
+              {{ card.telefono.slice(0, 3) }}-{{ card.telefono.slice(3, 6) }}-{{ card.telefono.slice(6, 8) }}-{{ card.telefono.slice(8, 10) }}
+              <span class="td-copied-tag" *ngIf="copiedField === 'telefono'">Copiado</span>
+            </button>
+            <!-- Metadatos inline (spec 4.A.2): origen + fecha de alta + vendedor (si aplica) —
+                 mismo dato que ya usa tarjetas-list.component.ts#esOrigenKore()/vendedorNombre,
+                 nunca mostrado antes en esta pantalla. -->
+            <span class="td-card-meta">
+              Origen: {{ esOrigenKore() ? 'Kore' : 'Numo' }}
+              <ng-container *ngIf="card.createdAt"> · Creada {{ card.createdAt | date: 'dd/MM/yyyy' }}</ng-container>
+              <ng-container *ngIf="card.vendedorNombre"> · Vendedor: {{ card.vendedorNombre }}</ng-container>
+            </span>
+          </div>
+        </div>
+
+        <!-- Pase digital de saldo (rediseño 2026-12-22, spec de diseño, principio #1): vive
+             SEPARADO de la identidad de arriba, con gradiente por categoría (colorDeNivel() da
+             el hex real de Kore; el gradiente se arma a partir de ese mismo hex vía CSS
+             color-mix, no un set fijo de 4 gradientes — esta pantalla no puede asumir que Kore
+             solo tiene Azul/Bronce/Plata/Oro, ver comentario de colorDeNivel() más arriba). -->
+        <div class="td-card-pass" [style.background]="'linear-gradient(135deg, #0A1328, ' + colorDeNivel(card.nivel).background + ')'">
+          <div class="td-pass-top-row">
+            <span class="td-pass-label">Saldo disponible</span>
+            <span class="td-pass-mult" *ngIf="nivelActualCatalogo()?.porcentaje != null">{{ nivelActualCatalogo()!.porcentaje }}% pts</span>
+          </div>
+          <div class="td-pass-balance">{{ card.saldoPuntos | number: '1.2-2' }}<small>pts</small></div>
+          <div class="td-pass-bottom">
+            <span class="td-pass-number">{{ card.telefono.slice(0, 3) }}-{{ card.telefono.slice(3, 6) }}-{{ card.telefono.slice(6, 8) }}-{{ card.telefono.slice(8, 10) }}</span>
+            <button type="button" class="td-pass-copy" (click)="copiar(card.telefono, 'tarjeta')">
+              {{ copiedField === 'tarjeta' ? 'Copiado' : 'Copiar' }}
+            </button>
           </div>
         </div>
 
         <div class="td-card-body">
-          <div class="td-card-balance">
-            <span class="td-balance-label">Saldo disponible</span>
-            <span class="td-balance-value">{{ card.saldoPuntos | number: '1.2-2' }}<small>pts</small></span>
-          </div>
-
           <!-- Acumulación es la acción más frecuente → sólida y ancha;
                canje/ajuste comparten una fila (flex, no grid): si solo una
                de las dos está permitida, ocupa el ancho completo en vez de
@@ -102,6 +133,14 @@
             </div>
           </div>
 
+          <!-- Alerta de tarjeta inactiva (spec 4.A.4): antes el único indicio de que
+               acumulación/canje estaban bloqueados era que los botones simplemente no
+               aparecían — ahora se explica por qué, cuando el staff tiene el permiso pero la
+               tarjeta está inactiva. -->
+          <p class="td-inactiva-aviso" *ngIf="!card.activa && (canMovimientos())">
+            Tarjeta inactiva: acumulación y canje quedan bloqueados hasta reactivarla.
+          </p>
+
           <!-- Acciones administrativas + "última edición", ahora como pie de
                la misma tarjeta (antes vivían sueltas debajo, compitiendo con
                el resto de la columna) — cambian el REGISTRO de la tarjeta,
@@ -110,7 +149,7 @@
           <div class="td-card-footer" *ngIf="canEditar() || canNivel() || canExportarMovimientos() || card.updatedByNombre || consultaCodigoMesTexto">
             <div class="td-admin-row" *ngIf="canEditar() || canNivel() || canExportarMovimientos()">
               <button *ngIf="canEditar()" type="button" class="td-admin-btn" (click)="iniciarEdicion()">Editar</button>
-              <button *ngIf="canNivel()" type="button" class="td-admin-btn" (click)="iniciarCambioNivel()">Cambiar categoría</button>
+              <button *ngIf="canNivel()" type="button" class="td-admin-btn" (click)="iniciarCambioNivel()">Categoría</button>
               <!-- Export del historial completo de ESTA tarjeta a Excel (2026-11-03) — mismo
                    permiso que ya gatea ver los movimientos (loyalty:read), ver canExportarMovimientos(). -->
               <button *ngIf="canExportarMovimientos()" type="button" class="td-admin-btn"
@@ -136,203 +175,242 @@
     </div>
 
     <div class="td-right">
-      <!-- Historial: un solo panel con dos secciones plegables (antes dos
-           cajas flotantes separadas, repitiendo el mismo marco). Cada
-           sección sigue siendo plegable (pedido explícito del usuario,
-           evita que las tablas empujen el resto de la pantalla hacia
-           abajo); ambas arrancan cerradas por default — ver
-           toggleHistorialMov()/toggleHistorialNiveles() en el componente.
-           La animación de plegado usa grid-template-rows (sin JS, respeta
-           prefers-reduced-motion) y nunca saca el contenido del DOM, así
-           que sigue siendo buscable/legible por lectores de pantalla y por
-           los tests existentes aunque esté colapsado. -->
-      <div class="td-history">
-        <section class="td-section">
-          <button type="button" class="td-section-header" [class.td-section-header--open]="historialMovAbierto" (click)="toggleHistorialMov()" [attr.aria-expanded]="historialMovAbierto">
-            <h3 class="td-section-title">Historial de movimientos</h3>
-            <svg class="td-section-chevron" [class.td-section-chevron--open]="historialMovAbierto"
-                 width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6"></path>
-            </svg>
-          </button>
-          <div class="td-section-body" [class.td-section-body--open]="historialMovAbierto">
-            <div class="td-section-body-inner">
-            <div class="td-section-body-content">
-              <table class="tl-table">
-                <thead>
-                  <tr><th>Fecha</th><th>Tipo</th><th>Puntos</th><th>Saldo anterior</th><th>Saldo actual</th><th></th></tr>
-                </thead>
-                <tbody>
-                  <ng-container *ngFor="let m of movimientos">
-                    <tr class="td-mov-row" [class.td-mov-row--expanded]="movimientosExpandidosIds.has(m.id)" (click)="toggleMovimiento(m)">
-                      <td class="td-mov-num">{{ m.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
-                      <td>
-                        <span class="td-mov-tipo"
-                              [class.td-mov-tipo--acumulacion]="m.tipo === 'ACUMULACION'"
-                              [class.td-mov-tipo--canje]="m.tipo === 'CANJE'"
-                              [class.td-mov-tipo--ajuste]="m.tipo === 'AJUSTE'">
-                          {{ tipoLabel(m.tipo) }}
-                          <!-- Categoría del motivo (split de catálogo, 2026-11-03, pedido explícito del
-                               usuario): distingue un ajuste manual de una bonificación directo en la
-                               fila, sin tener que expandir el detalle. -->
-                          <span *ngIf="m.tipo === 'AJUSTE' && m.reason" class="td-mov-categoria">
-                            ({{ m.reason.categoria === 'bonificacion' ? 'Bonificación' : 'Ajuste' }})
-                          </span>
-                        </span>
-                      </td>
-                      <td class="td-mov-num">{{ m.puntos | number: '1.2-2' }}</td>
-                      <!-- saldoAnterior/saldoActual (2026-11-03, pedido explícito del usuario): CALCULADOS
-                           por el backend (saldoResultante - puntos), nunca persistidos — ver
-                           loyalty-ledger.service.js#_conSaldoDetalle. saldoActual es alias de
-                           saldoResultante, con fallback por si algún consumidor viejo no lo trae. -->
-                      <td class="td-mov-num">{{ (m.saldoAnterior ?? (m.saldoResultante - m.puntos)) | number: '1.2-2' }}</td>
-                      <td class="td-mov-num">{{ (m.saldoActual ?? m.saldoResultante) | number: '1.2-2' }}</td>
-                      <td class="td-mov-chevron" [class.td-mov-chevron--open]="movimientosExpandidosIds.has(m.id)">›</td>
-                    </tr>
-                    <!-- Detalle completo — ya vivía en la DB desde siempre (montoVenta/porcentajeAplicado/
-                         nivelAplicado/justificacion/centroCosto/usuario), esto solo lo hace visible. -->
-                    <tr class="td-mov-detalle" *ngIf="movimientosExpandidosIds.has(m.id)">
-                      <td colspan="6">
-                        <dl class="td-mov-detalle-grid">
-                          <ng-container *ngIf="m.tipo === 'ACUMULACION'">
-                            <div><dt>Monto de venta</dt><dd>{{ m.montoVenta | number: '1.2-2' }}</dd></div>
-                            <!-- Nivel y promoción (2026-10-27, pedido explícito del usuario) ya NO
-                                 llegan combinados en un solo % — cada uno es su propio movimiento:
-                                 este trae nivelAplicado O promocionNombre, nunca ambos a la vez. -->
-                            <div *ngIf="m.nivelAplicado"><dt>Categoría al momento</dt><dd>{{ m.nivelAplicado }} ({{ m.porcentajeAplicado }}%)</dd></div>
-                            <div *ngIf="m.promocionNombre"><dt>Promoción aplicada</dt><dd>{{ m.promocionNombre }} (+{{ m.porcentajeAplicado }}%)</dd></div>
-                            <!-- Desglose del cálculo (2026-10-27, pedido explícito del usuario): los 3
-                                 valores ya vienen guardados tal cual se usaron — nunca se recalculan acá,
-                                 así el resultado mostrado siempre coincide con lo realmente acreditado. -->
-                            <div class="td-mov-detalle-wide"><dt>Cálculo</dt><dd>{{ montoCalculo(m) | number: '1.2-2' }} × {{ m.porcentajeAplicado }}% = {{ m.puntos | number: '1.2-2' }} puntos</dd></div>
-                            <div *ngIf="huboProrrateo(m)" class="td-mov-detalle-wide"><dt>Sobre</dt><dd>El cálculo se aplicó solo sobre la porción pagada con formas que acumulan puntos (de un total de venta de {{ m.montoVenta | number: '1.2-2' }})</dd></div>
-                            <div><dt>Sucursal</dt><dd>{{ nombreSucursal(m.centroCostoId) }}</dd></div>
-                          </ng-container>
-                          <ng-container *ngIf="m.tipo === 'CANJE'">
-                            <div><dt>Sucursal</dt><dd>{{ nombreSucursal(m.centroCostoId) }}</dd></div>
-                          </ng-container>
-                          <ng-container *ngIf="m.tipo === 'AJUSTE'">
-                            <!-- Sin reasonId (2026-12-04, reportado por el usuario): las reversiones/retiros
-                                 automáticos (Kore) nunca tienen un motivo de catálogo — se omite la fila
-                                 "Motivo" en vez de mostrar un "—" confuso, la "Justificación" de abajo ya
-                                 trae la explicación real (serieFolio, idAbono, tipoRetiro, etc). -->
-                            <div *ngIf="m.reasonId != null"><dt>Motivo</dt><dd>{{ nombreReason(m.reasonId) }}</dd></div>
-                            <div *ngIf="m.reason"><dt>Categoría</dt><dd>{{ m.reason.categoria === 'bonificacion' ? 'Bonificación' : 'Ajuste' }}</dd></div>
-                            <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
-                          </ng-container>
-                          <!-- Pago de comisiones, leg de efectivo (2026-12-04) — reimprimir reusa el
-                               mismo endpoint del comprobante OFICIAL (lee la fila ya persistida, no
-                               recalcula nada), así que es seguro repetirlo cuantas veces haga falta
-                               si la descarga automática del momento de confirmar falló. -->
-                          <ng-container *ngIf="m.tipo === 'COMISION_EFECTIVO'">
-                            <div><dt>Folio</dt><dd>{{ m.folioComprobante != null ? (m.folioComprobante | number: '4.0-0') : '—' }}</dd></div>
-                            <!-- Puntos del 2% (2026-12-04, reportado por el usuario): viven en la fila
-                                 hermana ":COMISION_PUNTOS", nunca en esta — el backend ya la resuelve en
-                                 listarMovimientos (loyalty-ledger.service.js#_resolverPuntosComisionPorLote)
-                                 y la adjunta acá para no obligar a buscarla aparte en el historial. -->
-                            <div><dt>Puntos abonados (2%)</dt><dd>{{ m.puntosComisionAbonados | number: '1.2-2' }}</dd></div>
-                            <div><dt>Efectivo entregado</dt><dd>{{ m.montoAsociado | currency: 'MXN' }}</dd></div>
-                            <div *ngIf="m.agente"><dt>Agente</dt><dd>{{ m.agente }}</dd></div>
-                            <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
-                            <div class="td-mov-detalle-wide" *ngIf="canComisiones()">
-                              <!-- Ícono, sin leyenda (2026-12-04, pedido explícito del usuario) — mismo
-                                   criterio que los botones icon-only de lealtad-config.component.html
-                                   (.lc-history-btn): aria-label + title cargan el texto accesible/tooltip,
-                                   el conteo de reimpresiones y quién las hizo viven SOLO en "Historial de
-                                   cambios" (auditoría), nunca acá. -->
-                              <button type="button" class="btn-ghost td-reimprimir-btn" [disabled]="reimprimiendoComprobanteId === m.id"
-                                      (click)="reimprimirComprobante(m); $event.stopPropagation()"
-                                      [attr.aria-label]="reimprimiendoComprobanteId === m.id ? 'Generando comprobante…' : 'Reimprimir comprobante'"
-                                      [attr.title]="reimprimiendoComprobanteId === m.id ? 'Generando…' : 'Reimprimir comprobante'">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                  <path d="M6 9V2h12v7"/>
-                                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
-                                  <rect x="6" y="14" width="12" height="8"/>
-                                </svg>
-                              </button>
-                            </div>
-                          </ng-container>
-                          <div><dt>Origen</dt><dd>{{ m.origen }}</dd></div>
-                          <div><dt>Registrado por</dt><dd>{{ m.usuarioNombre || '—' }}</dd></div>
-                          <div *ngIf="m.referenciaExterna"><dt>Referencia externa</dt><dd>{{ m.referenciaExterna }}</dd></div>
-                        </dl>
-                      </td>
-                    </tr>
-                  </ng-container>
-                  <tr *ngIf="!movimientos.length"><td colspan="6" class="tl-empty">Sin movimientos todavía.</td></tr>
-                </tbody>
-              </table>
-              <div class="tl-pagination" *ngIf="movimientos.length">
-                <button type="button" class="btn-ghost" [disabled]="movPage <= 1" (click)="cambiarPaginaMov(-1)">‹ Anterior</button>
-                <span>Página {{ movPage }} de {{ movTotalPaginas }}</span>
-                <button type="button" class="btn-ghost" [disabled]="movPage >= movTotalPaginas" (click)="cambiarPaginaMov(1)">Siguiente ›</button>
-              </div>
-            </div>
-            </div>
-          </div>
-        </section>
+      <!-- SummaryStrip (rediseño 2026-12-22, spec de diseño, principio #2): 4 métricas en vivo,
+           calculadas por _cargarResumenMovimientos() (component.ts) — reusa el MISMO
+           listarMovimientos(id, 1, limit alto) que ya existía para exportarMovimientosExcel(),
+           nunca un endpoint de agregados nuevo. Se pide una sola vez al entrar (no en cada
+           refetch del socket — ver comentario del método). Sin pills (anti-clutter, spec #4). -->
+      <div class="td-summary-strip" *ngIf="resumenCargado">
+        <div class="td-summary-tile">
+          <span class="td-summary-label">Total acumulado</span>
+          <span class="td-summary-value td-summary-value--acumulacion">{{ resumenTotalAcumulado >= 0 ? '+' : '' }}{{ resumenTotalAcumulado | number: '1.2-2' }} pts</span>
+          <span class="td-summary-sub">{{ resumenCountAcumulado }} abono{{ resumenCountAcumulado === 1 ? '' : 's' }}</span>
+        </div>
+        <div class="td-summary-tile">
+          <span class="td-summary-label">Total canjeado</span>
+          <span class="td-summary-value td-summary-value--canje">{{ resumenTotalCanjeado | number: '1.2-2' }} pts</span>
+          <span class="td-summary-sub">{{ resumenCountCanjeado }} redención{{ resumenCountCanjeado === 1 ? '' : 'es' }}</span>
+        </div>
+        <div class="td-summary-tile">
+          <span class="td-summary-label">Bonos y ajustes</span>
+          <span class="td-summary-value">{{ resumenTotalBonosAjustes >= 0 ? '+' : '' }}{{ resumenTotalBonosAjustes | number: '1.2-2' }} pts</span>
+          <span class="td-summary-sub">{{ resumenCountBonosAjustes }} registro{{ resumenCountBonosAjustes === 1 ? '' : 's' }}</span>
+        </div>
+        <div class="td-summary-tile">
+          <span class="td-summary-label">Movimientos</span>
+          <span class="td-summary-value">{{ resumenTotalMovimientos }}</span>
+          <span class="td-summary-sub" *ngIf="resumenUltimoMovimientoFecha">Último: {{ resumenUltimoMovimientoFecha | date: 'dd/MM/yyyy' }}</span>
+        </div>
+      </div>
 
-        <section class="td-section">
-          <button type="button" class="td-section-header" [class.td-section-header--open]="historialNivelesAbierto" (click)="toggleHistorialNiveles()" [attr.aria-expanded]="historialNivelesAbierto">
-            <h3 class="td-section-title">Historial de categorías</h3>
-            <svg class="td-section-chevron" [class.td-section-chevron--open]="historialNivelesAbierto"
-                 width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6"></path>
-            </svg>
+      <!-- HistoryWorkspace (rediseño 2026-12-22, spec de diseño, principio #2): reemplaza los 3
+           acordeones colapsados por default (ver td-section-header/toggleHistorialMov, etc.,
+           eliminados) por pestañas con subrayado — "Historial de movimientos" queda
+           SELECCIONADA desde que carga la pantalla, nunca hay que abrir nada a mano. El
+           contenido de las pestañas no activas sigue en el DOM ([hidden], no *ngIf) — mismo
+           criterio de accesibilidad/buscabilidad por tests que ya tenía el acordeón anterior. -->
+      <div class="td-history">
+        <div class="td-tabs">
+          <button type="button" class="td-tab" [class.td-tab--active]="historialTab === 'movimientos'" (click)="seleccionarHistorialTab('movimientos')">
+            Historial de movimientos <span class="td-tab-count">{{ movimientos.length }}</span>
           </button>
-          <div class="td-section-body" [class.td-section-body--open]="historialNivelesAbierto">
-            <div class="td-section-body-inner">
-            <div class="td-section-body-content">
-              <ul class="td-tier-list">
-                <li *ngFor="let h of tierHistory">
-                  <span class="td-tier-list-change">{{ h.nivelAnterior }} → {{ h.nivelNuevo }}</span>
-                  <span class="td-tier-list-meta">{{ h.at | date: 'dd/MM/yyyy HH:mm' }} · {{ h.usuarioNombre }}</span>
-                </li>
-                <li *ngIf="!tierHistory.length" class="tl-empty">Sin cambios de categoría todavía.</li>
-              </ul>
-            </div>
+          <button type="button" class="td-tab" [class.td-tab--active]="historialTab === 'niveles'" (click)="seleccionarHistorialTab('niveles')">
+            Historial de categorías <span class="td-tab-count">{{ tierHistory.length }}</span>
+          </button>
+          <button type="button" class="td-tab" [class.td-tab--active]="historialTab === 'cambios'" (click)="seleccionarHistorialTab('cambios')">
+            Historial de cambios <span class="td-tab-count">{{ historialCambios.length }}</span>
+          </button>
+          <!-- Exportar (2026-11-03): reusa exportarMovimientosExcel() de siempre — Excel, no CSV
+               literal (ver informe final: el resto de la app ya exporta a Excel, nunca CSV). -->
+          <button *ngIf="historialTab === 'movimientos' && canExportarMovimientos()" type="button" class="td-tab-export"
+                  [disabled]="exportandoMovimientos" (click)="exportarMovimientosExcel()">
+            <span *ngIf="exportandoMovimientos" class="spinner spinner-sm"></span>
+            <span *ngIf="!exportandoMovimientos">Exportar</span>
+          </button>
+        </div>
+
+        <!-- Toolbar de búsqueda/filtro (spec 4.C.2) — solo aplica a "Historial de movimientos",
+             100% client-side sobre la página cargada (movimientosFiltrados, ver component.ts). -->
+        <div class="td-mov-toolbar" *ngIf="historialTab === 'movimientos'">
+          <div class="td-mov-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" [(ngModel)]="movBusqueda" placeholder="Buscar referencia, origen o tipo…">
+          </div>
+          <div class="td-mov-segmented">
+            <button type="button" class="td-mov-segmented-btn" [class.td-mov-segmented-btn--active]="movFiltroTipo === ''" (click)="movFiltroTipo = ''">Todos</button>
+            <button type="button" class="td-mov-segmented-btn" [class.td-mov-segmented-btn--active]="movFiltroTipo === 'ACUMULACION'" (click)="movFiltroTipo = 'ACUMULACION'">Acumulación</button>
+            <button type="button" class="td-mov-segmented-btn" [class.td-mov-segmented-btn--active]="movFiltroTipo === 'CANJE'" (click)="movFiltroTipo = 'CANJE'">Canje</button>
+            <button type="button" class="td-mov-segmented-btn" [class.td-mov-segmented-btn--active]="movFiltroTipo === 'AJUSTE'" (click)="movFiltroTipo = 'AJUSTE'">Ajuste</button>
+            <button type="button" class="td-mov-segmented-btn" [class.td-mov-segmented-btn--active]="movFiltroTipo === 'BONIFICACION'" (click)="movFiltroTipo = 'BONIFICACION'">Bonificación</button>
+          </div>
+        </div>
+
+        <div class="td-tab-panel" [hidden]="historialTab !== 'movimientos'">
+          <div class="td-section-body-content">
+            <table class="tl-table">
+              <thead>
+                <tr><th>Fecha</th><th>Tipo</th><th>Puntos</th><th>Saldo anterior</th><th>Saldo actual</th><th></th></tr>
+              </thead>
+              <tbody>
+                <ng-container *ngFor="let m of movimientosFiltrados">
+                  <tr class="td-mov-row" [class.td-mov-row--expanded]="movimientosExpandidosIds.has(m.id)" (click)="toggleMovimiento(m)">
+                    <td class="td-mov-num">{{ m.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                    <td>
+                      <span class="td-mov-tipo"
+                            [class.td-mov-tipo--acumulacion]="m.tipo === 'ACUMULACION'"
+                            [class.td-mov-tipo--canje]="m.tipo === 'CANJE'"
+                            [class.td-mov-tipo--ajuste]="m.tipo === 'AJUSTE'">
+                        {{ tipoLabel(m.tipo) }}
+                        <!-- Categoría del motivo (split de catálogo, 2026-11-03, pedido explícito del
+                             usuario): distingue un ajuste manual de una bonificación directo en la
+                             fila, sin tener que expandir el detalle. -->
+                        <span *ngIf="m.tipo === 'AJUSTE' && m.reason" class="td-mov-categoria">
+                          ({{ m.reason.categoria === 'bonificacion' ? 'Bonificación' : 'Ajuste' }})
+                        </span>
+                      </span>
+                    </td>
+                    <td class="td-mov-num">{{ m.puntos | number: '1.2-2' }}</td>
+                    <!-- saldoAnterior/saldoActual (2026-11-03, pedido explícito del usuario): CALCULADOS
+                         por el backend (saldoResultante - puntos), nunca persistidos — ver
+                         loyalty-ledger.service.js#_conSaldoDetalle. saldoActual es alias de
+                         saldoResultante, con fallback por si algún consumidor viejo no lo trae. -->
+                    <td class="td-mov-num">{{ (m.saldoAnterior ?? (m.saldoResultante - m.puntos)) | number: '1.2-2' }}</td>
+                    <td class="td-mov-num">{{ (m.saldoActual ?? m.saldoResultante) | number: '1.2-2' }}</td>
+                    <td class="td-mov-chevron" [class.td-mov-chevron--open]="movimientosExpandidosIds.has(m.id)">›</td>
+                  </tr>
+                  <!-- Detalle expandible (2026-10-19). El spec pide un Drawer lateral deslizante;
+                       se mantiene inline por fila A PROPÓSITO (ver informe final): convertirlo en
+                       un panel de un solo ítem a la vez revertiría el fix de 2026-10-27 (Set,
+                       NO acordeón — varias filas pueden quedar expandidas al mismo tiempo), un
+                       comportamiento pedido explícitamente por el usuario. El contenido SÍ se
+                       reorganiza para parecerse al drawer del spec (sigue siendo exactamente
+                       los mismos campos, sin lógica nueva). -->
+                  <tr class="td-mov-detalle" *ngIf="movimientosExpandidosIds.has(m.id)">
+                    <td colspan="6">
+                      <dl class="td-mov-detalle-grid">
+                        <ng-container *ngIf="m.tipo === 'ACUMULACION'">
+                          <div><dt>Monto de venta</dt><dd>{{ m.montoVenta | number: '1.2-2' }}</dd></div>
+                          <!-- Nivel y promoción (2026-10-27, pedido explícito del usuario) ya NO
+                               llegan combinados en un solo % — cada uno es su propio movimiento:
+                               este trae nivelAplicado O promocionNombre, nunca ambos a la vez. -->
+                          <div *ngIf="m.nivelAplicado"><dt>Categoría al momento</dt><dd>{{ m.nivelAplicado }} ({{ m.porcentajeAplicado }}%)</dd></div>
+                          <div *ngIf="m.promocionNombre"><dt>Promoción aplicada</dt><dd>{{ m.promocionNombre }} (+{{ m.porcentajeAplicado }}%)</dd></div>
+                          <!-- Desglose del cálculo (2026-10-27, pedido explícito del usuario): los 3
+                               valores ya vienen guardados tal cual se usaron — nunca se recalculan acá,
+                               así el resultado mostrado siempre coincide con lo realmente acreditado. -->
+                          <div class="td-mov-detalle-wide"><dt>Cálculo</dt><dd>{{ montoCalculo(m) | number: '1.2-2' }} × {{ m.porcentajeAplicado }}% = {{ m.puntos | number: '1.2-2' }} puntos</dd></div>
+                          <div *ngIf="huboProrrateo(m)" class="td-mov-detalle-wide"><dt>Sobre</dt><dd>El cálculo se aplicó solo sobre la porción pagada con formas que acumulan puntos (de un total de venta de {{ m.montoVenta | number: '1.2-2' }})</dd></div>
+                          <div><dt>Sucursal</dt><dd>{{ nombreSucursal(m.centroCostoId) }}</dd></div>
+                        </ng-container>
+                        <ng-container *ngIf="m.tipo === 'CANJE'">
+                          <div><dt>Sucursal</dt><dd>{{ nombreSucursal(m.centroCostoId) }}</dd></div>
+                        </ng-container>
+                        <ng-container *ngIf="m.tipo === 'AJUSTE'">
+                          <!-- Sin reasonId (2026-12-04, reportado por el usuario): las reversiones/retiros
+                               automáticos (Kore) nunca tienen un motivo de catálogo — se omite la fila
+                               "Motivo" en vez de mostrar un "—" confuso, la "Justificación" de abajo ya
+                               trae la explicación real (serieFolio, idAbono, tipoRetiro, etc). -->
+                          <div *ngIf="m.reasonId != null"><dt>Motivo</dt><dd>{{ nombreReason(m.reasonId) }}</dd></div>
+                          <div *ngIf="m.reason"><dt>Categoría</dt><dd>{{ m.reason.categoria === 'bonificacion' ? 'Bonificación' : 'Ajuste' }}</dd></div>
+                          <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
+                        </ng-container>
+                        <!-- Pago de comisiones, leg de efectivo (2026-12-04) — reimprimir reusa el
+                             mismo endpoint del comprobante OFICIAL (lee la fila ya persistida, no
+                             recalcula nada), así que es seguro repetirlo cuantas veces haga falta
+                             si la descarga automática del momento de confirmar falló. -->
+                        <ng-container *ngIf="m.tipo === 'COMISION_EFECTIVO'">
+                          <div><dt>Folio</dt><dd>{{ m.folioComprobante != null ? (m.folioComprobante | number: '4.0-0') : '—' }}</dd></div>
+                          <!-- Puntos del 2% (2026-12-04, reportado por el usuario): viven en la fila
+                               hermana ":COMISION_PUNTOS", nunca en esta — el backend ya la resuelve en
+                               listarMovimientos (loyalty-ledger.service.js#_resolverPuntosComisionPorLote)
+                               y la adjunta acá para no obligar a buscarla aparte en el historial. -->
+                          <div><dt>Puntos abonados (2%)</dt><dd>{{ m.puntosComisionAbonados | number: '1.2-2' }}</dd></div>
+                          <div><dt>Efectivo entregado</dt><dd>{{ m.montoAsociado | currency: 'MXN' }}</dd></div>
+                          <div *ngIf="m.agente"><dt>Agente</dt><dd>{{ m.agente }}</dd></div>
+                          <div class="td-mov-detalle-wide"><dt>Justificación</dt><dd>{{ m.justificacion || '—' }}</dd></div>
+                          <div class="td-mov-detalle-wide" *ngIf="canComisiones()">
+                            <!-- Ícono, sin leyenda (2026-12-04, pedido explícito del usuario) — mismo
+                                 criterio que los botones icon-only de lealtad-config.component.html
+                                 (.lc-history-btn): aria-label + title cargan el texto accesible/tooltip,
+                                 el conteo de reimpresiones y quién las hizo viven SOLO en "Historial de
+                                 cambios" (auditoría), nunca acá. -->
+                            <button type="button" class="btn-ghost td-reimprimir-btn" [disabled]="reimprimiendoComprobanteId === m.id"
+                                    (click)="reimprimirComprobante(m); $event.stopPropagation()"
+                                    [attr.aria-label]="reimprimiendoComprobanteId === m.id ? 'Generando comprobante…' : 'Reimprimir comprobante'"
+                                    [attr.title]="reimprimiendoComprobanteId === m.id ? 'Generando…' : 'Reimprimir comprobante'">
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6 9V2h12v7"/>
+                                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                                <rect x="6" y="14" width="12" height="8"/>
+                              </svg>
+                            </button>
+                          </div>
+                        </ng-container>
+                        <div><dt>Origen</dt><dd>{{ m.origen }}</dd></div>
+                        <div><dt>Registrado por</dt><dd>{{ m.usuarioNombre || '—' }}</dd></div>
+                        <div *ngIf="m.referenciaExterna"><dt>Referencia externa</dt><dd>{{ m.referenciaExterna }}</dd></div>
+                      </dl>
+                    </td>
+                  </tr>
+                </ng-container>
+                <tr *ngIf="!movimientosFiltrados.length">
+                  <td colspan="6" class="tl-empty">
+                    <ng-container *ngIf="!movimientos.length; else sinCoincidencias">Sin movimientos todavía.</ng-container>
+                    <ng-template #sinCoincidencias>
+                      Sin movimientos que coincidan con la búsqueda.
+                      <button type="button" class="btn-ghost" (click)="movBusqueda = ''; movFiltroTipo = ''">Limpiar filtros</button>
+                    </ng-template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="tl-pagination" *ngIf="movimientos.length">
+              <button type="button" class="btn-ghost" [disabled]="movPage <= 1" (click)="cambiarPaginaMov(-1)">‹ Anterior</button>
+              <span>Página {{ movPage }} de {{ movTotalPaginas }}</span>
+              <button type="button" class="btn-ghost" [disabled]="movPage >= movTotalPaginas" (click)="cambiarPaginaMov(1)">Siguiente ›</button>
             </div>
           </div>
-        </section>
+        </div>
+
+        <div class="td-tab-panel" [hidden]="historialTab !== 'niveles'">
+          <div class="td-section-body-content">
+            <ul class="td-tier-list">
+              <li *ngFor="let h of tierHistory">
+                <span class="td-tier-list-change">{{ h.nivelAnterior }} → {{ h.nivelNuevo }}</span>
+                <span class="td-tier-list-meta">{{ h.at | date: 'dd/MM/yyyy HH:mm' }} · {{ h.usuarioNombre }}</span>
+              </li>
+              <li *ngIf="!tierHistory.length" class="tl-empty">Sin cambios de categoría todavía.</li>
+            </ul>
+          </div>
+        </div>
 
         <!-- Historial de cambios de catálogo (2026-11-06): teléfono/nombre/activa/tarjetaLegada/
-             koreClienteId/koreMonedero — el nivel NO vive acá, tiene su propia sección arriba.
+             koreClienteId/koreMonedero — el nivel NO vive acá, tiene su propia pestaña arriba.
              Endpoint backend existía desde el 2026-11-04 sin nunca conectarse al frontend. -->
-        <section class="td-section">
-          <button type="button" class="td-section-header" [class.td-section-header--open]="historialCambiosAbierto" (click)="toggleHistorialCambios()" [attr.aria-expanded]="historialCambiosAbierto">
-            <h3 class="td-section-title">Historial de cambios</h3>
-            <svg class="td-section-chevron" [class.td-section-chevron--open]="historialCambiosAbierto"
-                 width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6"></path>
-            </svg>
-          </button>
-          <div class="td-section-body" [class.td-section-body--open]="historialCambiosAbierto">
-            <div class="td-section-body-inner">
-            <div class="td-section-body-content">
-              <ul class="td-tier-list">
-                <li *ngFor="let h of historialCambios" class="td-hist-li">
-                  <div class="td-hist-row">
-                    <div class="td-hist-row-top">
-                      <span class="td-tier-list-change">{{ accionLabel(h.accion) }}</span>
-                      <span class="td-tier-list-meta">{{ h.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ autorHistorialCambios(h) }}</span>
-                    </div>
-                    <ul class="td-hist-cambios">
-                      <li *ngFor="let campo of camposCambiados(h)">
-                        {{ campoLabel(campo) }}: {{ valorCambioFormateado(campo, h.cambios[campo].antes) }} → {{ valorCambioFormateado(campo, h.cambios[campo].despues) }}
-                      </li>
-                    </ul>
+        <div class="td-tab-panel" [hidden]="historialTab !== 'cambios'">
+          <div class="td-section-body-content">
+            <ul class="td-tier-list">
+              <li *ngFor="let h of historialCambios" class="td-hist-li">
+                <div class="td-hist-row">
+                  <div class="td-hist-row-top">
+                    <span class="td-tier-list-change">{{ accionLabel(h.accion) }}</span>
+                    <span class="td-tier-list-meta">{{ h.fecha | date: 'dd/MM/yyyy HH:mm' }} · {{ autorHistorialCambios(h) }}</span>
                   </div>
-                </li>
-                <li *ngIf="!historialCambios.length" class="tl-empty">Sin cambios de catálogo todavía.</li>
-              </ul>
-            </div>
-            </div>
+                  <ul class="td-hist-cambios">
+                    <li *ngFor="let campo of camposCambiados(h)">
+                      {{ campoLabel(campo) }}: {{ valorCambioFormateado(campo, h.cambios[campo].antes) }} → {{ valorCambioFormateado(campo, h.cambios[campo].despues) }}
+                    </li>
+                  </ul>
+                </div>
+              </li>
+              <li *ngIf="!historialCambios.length" class="tl-empty">Sin cambios de catálogo todavía.</li>
+            </ul>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   </div>
@@ -354,8 +432,16 @@
         <label class="form-label">Celular (10 dígitos)</label>
         <input class="form-input" type="tel" maxlength="10" [(ngModel)]="editTelefono" [disabled]="editSaving">
       </div>
-      <div class="form-field form-field--inline">
-        <label class="form-label"><input type="checkbox" [(ngModel)]="editActiva" [disabled]="editSaving"> Tarjeta activa</label>
+      <!-- Estatus (rediseño 2026-12-22, spec de diseño): control segmentado en vez de checkbox —
+           mismo `editActiva: boolean` de siempre, solo cambia el control. El spec pide un 3er
+           estado "Suspendida", que NO existe en el modelo real (LoyaltyCard.activa es boolean,
+           ver loyalty.model.ts) — no se inventa, se documenta en el informe final. -->
+      <div class="form-field">
+        <label class="form-label">Estatus</label>
+        <div class="td-segmented">
+          <button type="button" class="td-segmented-btn" [class.td-segmented-btn--active]="editActiva" [disabled]="editSaving" (click)="editActiva = true">Activa</button>
+          <button type="button" class="td-segmented-btn" [class.td-segmented-btn--active]="!editActiva" [disabled]="editSaving" (click)="editActiva = false">Inactiva</button>
+        </div>
       </div>
 
       <!-- Foto del cliente (2026-10-29) — tomada con la cámara del dispositivo del staff, 100%
@@ -480,13 +566,25 @@
 
   <app-modal *ngIf="showNivelForm" title="Cambiar categoría" size="sm" (close)="cancelarCambioNivel()">
     <div class="td-edit-box">
+      <!-- Grilla de categorías (rediseño 2026-12-22, spec de diseño: "Grid 2×2 de tarjetas
+           seleccionables con multiplicador, referencia de puntos y motivo"). A propósito NO es
+           un grid fijo 2x2 de 4 opciones hardcodeadas (Azul/Bronce/Plata/Oro): el catálogo real
+           de niveles lo gestiona Kore y puede traer cualquier cantidad de niveles (ver el fix
+           de 2026-11-17 en colorDeNivel()/nivelesCatalogo — hardcodear 4 acá reintroduciría
+           exactamente ese bug ya corregido). auto-fit reparte 2 por fila cuando hay 4, o lo que
+           entre, con cualquier cantidad real. -->
       <div class="form-field">
         <label class="form-label">Nueva categoría</label>
-        <select class="form-input"
-                [style.color]="colorTextoSelectNivel(nuevoNivel)"
-                [(ngModel)]="nuevoNivel" [disabled]="nivelSaving">
-          <option *ngFor="let n of nivelesCatalogo" [value]="n.nombre">{{ n.nombre }}</option>
-        </select>
+        <div class="td-nivel-grid">
+          <button type="button" class="td-nivel-card" *ngFor="let n of nivelesCatalogo"
+                  [class.td-nivel-card--selected]="nuevoNivel === n.nombre"
+                  [style.borderColor]="nuevoNivel === n.nombre ? (n.color || '#0F1C3D') : null"
+                  [disabled]="nivelSaving" (click)="nuevoNivel = n.nombre">
+            <span class="td-nivel-card-swatch" [style.background]="n.color || '#94a3b8'"></span>
+            <span class="td-nivel-card-nombre">{{ n.nombre }}</span>
+            <span class="td-nivel-card-pct" *ngIf="n.porcentaje != null">{{ n.porcentaje }}% puntos</span>
+          </button>
+        </div>
       </div>
       <div class="form-field">
         <label class="form-label">Motivo (opcional)</label>
