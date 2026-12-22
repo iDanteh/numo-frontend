@@ -11,29 +11,33 @@
   margin-bottom: 1.25rem;
 }
 
-.tl-title { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--ink, #1c1917); }
-.tl-sub   { margin: .25rem 0 0; font-size: .82rem; color: var(--ink-soft, #57534e); }
+/* Rediseño 2026-12-22 (pedido explícito del usuario, mockup de referencia): título bien
+   marcado en tinta oscura, igual que el resto de ajustes de esta hoja. */
+.tl-title { margin: 0; font-size: 1.85rem; font-weight: 800; letter-spacing: -.02em; color: #0f172a; }
+.tl-sub   { margin: .35rem 0 0; font-size: .85rem; color: var(--ink-soft, #64748b); }
 
 .tl-head-actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
 .tl-head-actions .btn-ghost { display: inline-flex; align-items: center; gap: .4rem; }
 
-/* Barra de filtros: un solo contenedor con borde en vez de cuatro cajas
-   sueltas — input + 2 selects comparten fondo/borde, separados por una
-   línea vertical; el botón "Buscar" cierra el control a la derecha. */
-.tl-filter-bar {
+/* "+ Nueva tarjeta" y "Buscar" (ambos .btn-primary): el mockup los pide en tinta oscura/marino,
+   no el índigo global (--primary) — override acotado a esta pantalla nada más, el resto de la
+   app sigue usando el primary de siempre. */
+.tl-wrap .btn-primary { background: #0f172a; box-shadow: none; }
+.tl-wrap .btn-primary:hover:not(:disabled) { background: #1e293b; }
+
+/* Barra de filtros (rediseño 2026-12-22): antes un solo contenedor con bordes internos
+   (línea vertical entre campos); ahora cada campo es su propia caja blanca redondeada,
+   todas dentro de un panel gris claro — así lo pide el mockup. */
+.tl-filter-panel {
   display: flex;
   align-items: stretch;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding: .85rem;
+  background: var(--line-soft, #f8fafc);
   border: 1px solid var(--line, #e7e5e4);
-  border-radius: 10px;
-  background: #fff;
-  overflow: hidden;
-  margin-bottom: 1rem;
-  /* Ensanchado 2026-11-17 (720px → 960px, pedido explícito del usuario): el buscador principal
-     (.tl-filter-input, dentro de .tl-filter-field--grow) se quedaba corto para teléfono/nombre
-     completos. El input ya crece con flex:1 1 auto dentro de este contenedor — más ancho acá es
-     más ancho ahí, sin tocar los <select> (max-width propio, ver .tl-filter-select) ni el layout
-     mobile (media query de abajo ya pone max-width:none). */
-  max-width: 960px;
+  border-radius: 14px;
+  margin-bottom: 1.25rem;
 }
 
 .tl-filter-field {
@@ -42,15 +46,18 @@
   gap: .5rem;
   padding: 0 .85rem;
   min-width: 0;
+  background: #fff;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 10px;
 }
-/* Foco de teclado: el input/select interno quita el outline nativo (ver
-   .tl-filter-input/.tl-filter-select más abajo) porque comparten el borde
-   del contenedor .tl-filter-bar — se reemplaza por un anillo en el propio
-   campo vía :focus-within, visible pese al overflow:hidden del contenedor. */
 .tl-filter-field:focus-within {
-  box-shadow: inset 0 0 0 2px var(--lealtad-amber, #f59e0b);
+  border-color: var(--lealtad-amber, #f59e0b);
+  box-shadow: 0 0 0 2px rgba(245,158,11,.15);
 }
-.tl-filter-field--grow { flex: 1 1 auto; }
+/* Ensanchado 2026-11-17 (720px → 960px, pedido explícito del usuario): el buscador principal
+   se quedaba corto para teléfono/nombre completos — flex:1 1 auto lo deja crecer dentro del
+   panel, sin tocar los <select> (max-width propio, ver .tl-filter-select). */
+.tl-filter-field--grow { flex: 1 1 260px; }
 .tl-filter-field svg { flex-shrink: 0; color: var(--ink-faint, #a8a29e); }
 
 .tl-filter-input {
@@ -79,18 +86,17 @@
 }
 .tl-filter-clear:hover { color: var(--ink-soft, #57534e); }
 
-.tl-filter-sep { width: 1px; align-self: stretch; background: var(--line, #e7e5e4); flex-shrink: 0; }
-
 .tl-filter-select {
-  border: none;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 10px;
   outline: none;
-  background: transparent;
+  background-color: #fff;
   font-size: .82rem;
-  padding: 0 .85rem;
+  padding: .6rem .85rem;
   color: var(--ink-soft, #57534e);
   cursor: pointer;
-  flex-shrink: 0;
-  max-width: 180px;
+  flex: 0 1 190px;
+  min-width: 0;
   /* <select> nativo: mismo patrón ya aprobado en tarjeta-detail.component.css
      (.td-edit-box select.form-input) — se saca la flecha nativa del
      navegador y se dibuja a mano en el mismo tono --ink-faint. padding-right
@@ -104,12 +110,12 @@
   background-size: 14px;
 }
 .tl-filter-select:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--lealtad-amber, #f59e0b);
+  border-color: var(--lealtad-amber, #f59e0b);
+  box-shadow: 0 0 0 2px rgba(245,158,11,.15);
 }
 
 .tl-filter-btn {
-  border-radius: 0;
-  border: none;
+  border-radius: 10px;
   flex-shrink: 0;
 }
 
@@ -136,18 +142,19 @@
   overflow: hidden;
 }
 
+/* Encabezados (rediseño 2026-12-22): el mockup los pide en caja normal, no versalitas —
+   antes .68rem/uppercase/letter-spacing, ahora texto plano más legible. */
 .tl-table th {
   text-align: left;
-  font-size: .68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  color: var(--ink-faint, #a8a29e);
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--ink-soft, #64748b);
   background: var(--line-soft, #fafaf9);
-  padding: .6rem .9rem;
+  padding: .75rem .9rem;
   border-bottom: 1px solid var(--line, #e7e5e4);
 }
 .tl-th-right { text-align: right; }
+.tl-th-chevron { width: 2rem; }
 
 /* Columnas ordenables (2026-10-20) — sin precedente en el resto del código,
    estilo nuevo pero consistente con el resto de .tl-table th (mismo tamaño/
@@ -176,57 +183,70 @@
 
 .tl-empty { text-align: center; color: var(--ink-faint, #a8a29e); padding: 1.5rem; }
 
-.tl-badge {
-  display: inline-block;
-  padding: .2rem .55rem;
-  border-radius: 999px;
-  font-size: .72rem;
-  font-weight: 600;
-  background: #dcfce7;
-  color: #166534;
-}
-.tl-badge--off { background: #f5f5f4; color: #78716c; }
+/* Nombre + origen (rediseño 2026-12-22): antes el origen Kore era un badge que solo aparecía
+   en tarjetas del webhook; el mockup lo pide como subtítulo SIEMPRE visible bajo el nombre,
+   para los dos orígenes (Kore (webhook) / Numo (alta manual / import)) — reemplaza al viejo
+   span .tl-badge--kore, que solo se mostraba condicionalmente. */
+.tl-nombre { font-weight: 600; color: var(--ink, #0f172a); }
+.tl-origen { margin-top: .1rem; font-size: .78rem; color: var(--ink-faint, #94a3b8); }
 
-/* Origen de la tarjeta (2026-10-27): solo Kore lleva badge — Numo (alta manual/import) es el
-   proceso "de siempre", no necesita marcarse, así se reduce el ruido visual en la fila. */
-.tl-badge--kore { background: #e0e7ff; color: #3730a3; margin-left: .4rem; vertical-align: middle; }
+/* Estatus (rediseño 2026-12-22): el mockup lo pide en texto plano de color, no en pill —
+   se mantiene el nombre de clase para no romper lo que ya depende de .tl-badge/.tl-badge--off. */
+.tl-badge {
+  font-size: .85rem;
+  font-weight: 600;
+  color: #16a34a;
+}
+.tl-badge--off { color: var(--ink-faint, #94a3b8); }
 
 .tl-td-fecha { white-space: nowrap; font-size: .8rem; color: var(--ink-soft, #57534e); }
 
-/* Chip de nivel — forma/padding/radius nada más. El color real (fondo+texto) ya NO es un set fijo
-   de 3 modificadores (.tl-tier--bronce/plata/oro, eliminados 2026-11-17): ese set se quedaba sin
-   color para cualquier nivel nuevo que Kore agregara (Azul, Esmeralda...). Ahora viene inline desde
-   `colorDeNivel()` (component.ts), que usa el hex real de Kore (LoyaltyKoreNivel.color) con
-   fallback neutro si el nivel no está en catálogo o no tiene color configurado. */
+/* Chip de nivel (rediseño 2026-12-22): el mockup lo pide en texto plano de color, no en pill —
+   se deja sin fondo/padding/radius. El color real sigue viniendo de `colorDeNivel()`
+   (component.ts), que usa el hex real de Kore (LoyaltyKoreNivel.color) con fallback neutro si el
+   nivel no está en catálogo o no tiene color configurado; el binding [style.background] se deja
+   intacto en el HTML (lo cubren tests existentes) y se anula acá con !important — el texto toma
+   ese mismo hex como color vía [style.color]. */
 .tl-tier {
   display: inline-block;
-  padding: .2rem .55rem;
-  border-radius: 999px;
-  font-size: .72rem;
-  font-weight: 600;
+  font-size: .85rem;
+  font-weight: 700;
   white-space: nowrap;
+  background: transparent !important;
 }
 
-.tl-pagination {
+.tl-td-chevron { text-align: right; padding-right: 1rem !important; color: var(--ink-faint, #cbd5e1); font-size: 1.05rem; }
+
+/* Footer (rediseño 2026-12-22): antes solo "Página X de Y" centrado; ahora conteo a la
+   izquierda, paginación al centro (solo si hay más de una página) y la pista de uso a la
+   derecha — igual que pide el mockup. */
+.tl-footer {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 1rem;
   margin-top: 1rem;
   font-size: .82rem;
   color: var(--ink-soft, #57534e);
 }
+.tl-footer-count, .tl-footer-hint { white-space: nowrap; }
+
+.tl-pagination {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
 
 @media (max-width: 640px) {
-  .tl-filter-bar { flex-direction: column; max-width: none; }
+  .tl-filter-panel { flex-direction: column; }
   .tl-filter-field { padding: .5rem .85rem; }
-  .tl-filter-sep { width: 100%; height: 1px; }
-  .tl-filter-select { padding: .5rem .85rem; padding-right: 2.3rem; max-width: none; }
-  .tl-filter-btn { border-radius: 0; width: 100%; }
+  .tl-filter-select { padding: .5rem .85rem; padding-right: 2.3rem; flex-basis: auto; }
+  .tl-filter-btn { width: 100%; }
 }
 
 @media (max-width: 480px) {
   .tl-head { flex-direction: column; gap: .75rem; }
+  .tl-footer { flex-direction: column; align-items: flex-start; gap: .4rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

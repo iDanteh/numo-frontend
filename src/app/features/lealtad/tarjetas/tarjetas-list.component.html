@@ -2,7 +2,7 @@
   <div class="tl-head">
     <div>
       <h2 class="tl-title">Tarjetas</h2>
-      <p class="tl-sub">Busca por teléfono o nombre, filtra por categoría o estatus.</p>
+      <p class="tl-sub">Busca por teléfono o nombre, filtra por categoría, estatus u origen.</p>
     </div>
     <div class="tl-head-actions">
       <button type="button" class="btn-ghost" (click)="showReportesPanel = true"
@@ -22,7 +22,7 @@
     </div>
   </div>
 
-  <div class="tl-filter-bar">
+  <div class="tl-filter-panel">
     <div class="tl-filter-field tl-filter-field--grow">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -34,18 +34,15 @@
       <button *ngIf="search" type="button" class="tl-filter-clear" aria-label="Limpiar búsqueda"
               (click)="clearSearch()">✕</button>
     </div>
-    <div class="tl-filter-sep"></div>
     <select class="tl-filter-select" [(ngModel)]="nivelFiltro">
       <option value="">Todas las categorías</option>
       <option *ngFor="let n of nivelesCatalogo" [value]="n.nombre">{{ n.nombre }}</option>
     </select>
-    <div class="tl-filter-sep"></div>
     <select class="tl-filter-select" [(ngModel)]="activaFiltro">
       <option value="">Activas e inactivas</option>
       <option value="true">Solo activas</option>
       <option value="false">Solo inactivas</option>
     </select>
-    <div class="tl-filter-sep"></div>
     <select class="tl-filter-select" [(ngModel)]="origenFiltro">
       <option value="">Cualquier origen</option>
       <option value="numo">Numo (alta manual o import)</option>
@@ -96,19 +93,20 @@
             Creada
             <span class="tl-sort-arrow" [class.tl-sort-arrow--active]="sortBy === 'creado'">{{ sortBy === 'creado' && sortDir === 'DESC' ? '▼' : '▲' }}</span>
           </th>
+          <th class="tl-th-chevron"></th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let card of cards" (click)="abrirDetalle(card)" class="tl-row">
           <td class="tl-td-mono">{{ card.telefono }}</td>
           <td>
-            {{ card.nombre }}
-            <span *ngIf="esOrigenKore(card)" class="tl-badge tl-badge--kore" title="Creada por el webhook de catálogo de clientes de Kore">Kore</span>
+            <div class="tl-nombre">{{ card.nombre }}</div>
+            <div class="tl-origen">{{ esOrigenKore(card) ? 'Kore (webhook)' : 'Numo (alta manual / import)' }}</div>
           </td>
           <td>
             <span class="tl-tier"
                   [style.background]="colorDeNivel(card.nivel).background"
-                  [style.color]="colorDeNivel(card.nivel).color">
+                  [style.color]="colorDeNivel(card.nivel).background">
               {{ card.nivel }}
             </span>
           </td>
@@ -120,18 +118,23 @@
             </span>
           </td>
           <td class="tl-td-fecha">{{ card.createdAt ? (card.createdAt | date: 'dd/MM/yyyy') : '—' }}</td>
+          <td class="tl-td-chevron">›</td>
         </tr>
         <tr *ngIf="!cards.length">
-          <td colspan="7" class="tl-empty">No se encontraron tarjetas con esos filtros.</td>
+          <td colspan="8" class="tl-empty">No se encontraron tarjetas con esos filtros.</td>
         </tr>
       </tbody>
     </table>
   </div>
 
-  <div class="tl-pagination" *ngIf="cards.length">
-    <button type="button" class="btn-ghost" [disabled]="page <= 1 || loading" (click)="cambiarPagina(-1)">‹ Anterior</button>
-    <span>Página {{ page }} de {{ totalPaginas }}</span>
-    <button type="button" class="btn-ghost" [disabled]="page >= totalPaginas || loading" (click)="cambiarPagina(1)">Siguiente ›</button>
+  <div class="tl-footer" *ngIf="cards.length">
+    <span class="tl-footer-count">Mostrando {{ cards.length }} de {{ total }} tarjetas</span>
+    <div class="tl-pagination" *ngIf="totalPaginas > 1">
+      <button type="button" class="btn-ghost" [disabled]="page <= 1 || loading" (click)="cambiarPagina(-1)">‹ Anterior</button>
+      <span>Página {{ page }} de {{ totalPaginas }}</span>
+      <button type="button" class="btn-ghost" [disabled]="page >= totalPaginas || loading" (click)="cambiarPagina(1)">Siguiente ›</button>
+    </div>
+    <span class="tl-footer-hint">Haz clic en una fila para ver el detalle y registrar movimientos</span>
   </div>
 
   <app-tarjeta-create-modal

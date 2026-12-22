@@ -49,6 +49,7 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
 
   page = 1;
   totalPaginas = 1;
+  total = 0;
   readonly limit = 20;
 
   showCreateModal = false;
@@ -123,6 +124,7 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
       next: (res) => {
         this.cards = res.cards;
         this.totalPaginas = res.pages;
+        this.total = res.total;
         this.loading = false;
       },
       error: (err) => {

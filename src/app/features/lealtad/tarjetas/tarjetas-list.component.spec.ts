@@ -121,13 +121,14 @@ describe('TarjetasListComponent — template real (TestBed)', () => {
     expect(loyalty.listar).toHaveBeenCalledWith(jasmine.objectContaining({ sort: 'creado', sortDir: 'ASC' }));
   });
 
-  it('muestra el badge "Kore" solo en tarjetas creadas por el webhook (compilador real)', () => {
+  it('muestra el origen (Kore/Numo) como subtítulo bajo el nombre, en toda fila (compilador real)', () => {
     loyalty.listar.and.returnValue(of(FIXTURE_CON_ORIGEN));
     fixture.detectChanges();
 
-    const badges: HTMLElement[] = fixture.nativeElement.querySelectorAll('.tl-badge--kore');
-    expect(badges.length).toBe(1);
-    expect(fixture.nativeElement.textContent).toContain('Kore');
+    const origenes: HTMLElement[] = fixture.nativeElement.querySelectorAll('.tl-origen');
+    expect(origenes.length).toBe(2);
+    expect(origenes[0].textContent).toContain('Kore (webhook)');
+    expect(origenes[1].textContent).toContain('Numo (alta manual / import)');
   });
 
   it('el filtro de origen se manda a listar() al buscar (compilador real)', () => {
