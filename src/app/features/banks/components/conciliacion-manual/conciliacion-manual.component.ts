@@ -1,6 +1,7 @@
 import {
   AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild,
 } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
@@ -73,6 +74,13 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   private _cancelarEnVuelo$ = new Subject<void>();
   private _drawerCloseTimeout: ReturnType<typeof setTimeout> | null = null;
 
+  /** `runId` llegado por query param (botón "Ver en Conciliación Manual" de
+   *  conciliacion-real-panel.component.ts) -- se consume UNA sola vez en la
+   *  primera carga del historial; cambios de filtro posteriores vuelven al
+   *  auto-select de "más reciente" normal. `null` si no vino por este camino o si
+   *  ya se consumió. */
+  private _runIdDesdeQueryParams: string | null = null;
+
   /** `.cm-top-sticky` (back + barra + badge de corrida + banner "reemplazada", este
    *  último condicional) es OTRO sticky top:0 encima del toolbar propio de
    *  app-conciliacion-manual-tabla -- su alto real varía (banner condicional, barra
@@ -86,9 +94,30 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   @ViewChild('topStickyRef') private _topStickyRef?: ElementRef<HTMLElement>;
   private _topStickyResizeObserver?: ResizeObserver;
 
-  constructor(private service: BankConciliacionRealService, private _host: ElementRef<HTMLElement>) {}
+  constructor(
+    private service: BankConciliacionRealService,
+    private _host: ElementRef<HTMLElement>,
+    private _route: ActivatedRoute,
+  ) {}
 
   ngOnInit(): void {
+    // Botón "Ver en Conciliación Manual" (conciliacion-real-panel.component.ts): antes
+    // navegaba a esta ruta sin ningún parámetro -- este componente siempre arrancaba con
+    // el filtro por defecto (BBVA, mes/año actual) e ignoraba por completo la corrida que
+    // el usuario acababa de procesar (bug real reportado 2026-12-22: no redirigía a la
+    // corrida específica). banco/year/month también vienen en el query param para que el
+    // filtro de esta pantalla arranque alineado con la corrida pedida, no con hoy.
+    const params = this._route.snapshot.queryParamMap;
+    const runId = params.get('runId');
+    const banco = params.get('banco');
+    const year = Number(params.get('year'));
+    const month = Number(params.get('month'));
+    if (runId && banco && year && month) {
+      this.banco = banco;
+      this.year = year;
+      this.month = month;
+      this._runIdDesdeQueryParams = runId;
+    }
     this._cargarHistorial();
   }
 
@@ -222,9 +251,15 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
           // Auto-selecciona la corrida más reciente del mes (prefiriendo
           // 'aplicada' sobre una posible 'reemplazada'/'procesando'/'fallida' más
           // nueva) si el usuario no eligió ya una manualmente -- mismo flujo que
-          // un click manual en el historial (verCruce), no uno paralelo.
+          // un click manual en el historial (verCruce), no uno paralelo. Si llegó
+          // un runId específico por query param, ese manda sobre "más reciente"
+          // (un solo intento: si no aparece en esta lista -- link viejo, corrida
+          // ya no existe -- cae de vuelta al criterio normal, nunca se reintenta).
           if (!this.runIdSeleccionado && lista.length > 0) {
-            const masReciente = lista.find((h) => h.estado === 'aplicada') ?? lista[0];
+            const pedida = this._runIdDesdeQueryParams
+              ? lista.find((h) => h.runId === this._runIdDesdeQueryParams) : null;
+            this._runIdDesdeQueryParams = null;
+            const masReciente = pedida ?? lista.find((h) => h.estado === 'aplicada') ?? lista[0];
             this.verCruce(masReciente);
           }
         },

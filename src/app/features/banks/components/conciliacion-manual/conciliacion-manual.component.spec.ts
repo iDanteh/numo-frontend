@@ -2,6 +2,7 @@ import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, throwError, Subject } from 'rxjs';
 
 import { ConciliacionManualComponent } from './conciliacion-manual.component';
@@ -59,7 +60,10 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     await TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule],
       declarations: [ConciliacionManualComponent],
-      providers: [{ provide: BankConciliacionRealService, useValue: serviceSpy }],
+      providers: [
+        { provide: BankConciliacionRealService, useValue: serviceSpy },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+      ],
       schemas: [NO_ERRORS_SCHEMA], // child components (tabla/cruce-detalle) ya tienen specs propios
     }).compileComponents();
 
@@ -193,5 +197,70 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
 
       expect(component.historialDrawerAbierto).toBe(false);
     }));
+  });
+});
+
+describe('ConciliacionManualComponent — runId por query param (botón "Ver en Conciliación Manual", bug real 2026-12-22: no redirigía a la corrida específica)', () => {
+  async function crear(queryParams: Record<string, string>, lista: ConciliacionRealRunListItem[]) {
+    const serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
+      'listarCorridas', 'obtenerCrucePolizas',
+    ]);
+    serviceSpy.listarCorridas.and.returnValue(of(lista));
+    serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+
+    await TestBed.configureTestingModule({
+      imports: [CommonModule, FormsModule],
+      declarations: [ConciliacionManualComponent],
+      providers: [
+        { provide: BankConciliacionRealService, useValue: serviceSpy },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(queryParams) } } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ConciliacionManualComponent);
+    return { fixture, component: fixture.componentInstance, serviceSpy };
+  }
+
+  it('runId+banco+year+month en query params: arranca con ESE filtro (no con el de hoy) y selecciona esa corrida', async () => {
+    const corridaPedida = fakeItem({ runId: 'run-pedida', banco: 'Banamex', year: 2025, month: 3 });
+    const otraDelMismoMes = fakeItem({ runId: 'run-otra', banco: 'Banamex', year: 2025, month: 3, estado: 'reemplazada' });
+    const { fixture, component, serviceSpy } = await crear(
+      { runId: 'run-pedida', banco: 'Banamex', year: '2025', month: '3' },
+      [otraDelMismoMes, corridaPedida],
+    );
+
+    fixture.detectChanges();
+
+    expect(component.banco).toBe('Banamex');
+    expect(component.year).toBe(2025);
+    expect(component.month).toBe(3);
+    expect(serviceSpy.listarCorridas).toHaveBeenCalledWith('Banamex', 2025, 3);
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-pedida');
+    expect(component.runIdSeleccionado).toBe('run-pedida');
+  });
+
+  it('runId pedido NO está en la lista (link viejo / corrida ya no existe): cae al criterio normal de "más reciente aplicada"', async () => {
+    const aplicada = fakeItem({ runId: 'run-aplicada', estado: 'aplicada' });
+    const { fixture, component, serviceSpy } = await crear(
+      { runId: 'run-ya-no-existe', banco: 'BBVA', year: '2026', month: '10' },
+      [aplicada],
+    );
+
+    fixture.detectChanges();
+
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-aplicada');
+    expect(component.runIdSeleccionado).toBe('run-aplicada');
+  });
+
+  it('sin query params (navegación normal al módulo): se comporta igual que siempre, filtro de hoy', async () => {
+    const { fixture, component } = await crear({}, [fakeItem()]);
+    const hoy = new Date();
+
+    fixture.detectChanges();
+
+    expect(component.banco).toBe('BBVA');
+    expect(component.year).toBe(hoy.getFullYear());
+    expect(component.month).toBe(hoy.getMonth() + 1);
   });
 });

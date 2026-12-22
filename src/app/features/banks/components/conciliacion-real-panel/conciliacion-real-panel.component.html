@@ -104,7 +104,9 @@
       <div class="crp-archivo" *ngIf="run.archivo?.nombre">{{ run.archivo.nombre }}</div>
 
       <div class="crp-resultado-acciones">
-        <a class="btn-ver-manual" routerLink="/banks/conciliacion-manual" title="Abrir el cruce con pólizas CONTPAQ para esta corrida">
+        <a class="btn-ver-manual" routerLink="/banks/conciliacion-manual"
+           [queryParams]="{ runId: run.runId, banco: run.banco, year: run.year, month: run.month }"
+           title="Abrir el cruce con pólizas CONTPAQ para esta corrida">
           Ver en Conciliación Manual
           <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
         </a>
