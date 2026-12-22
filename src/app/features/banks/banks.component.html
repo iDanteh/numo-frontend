@@ -2282,17 +2282,6 @@
                   </ng-template>
                 </ng-template>
 
-                <!-- arquitectura-erp-modal-fichas-efectivo (2026-12-17): eje SEPARADO de
-                     status (mismo criterio que conciliacionReal) — informativo ADICIONAL,
-                     nunca reemplaza el badge de status de arriba. Reusa .mov-ficha-chip
-                     (misma clase que el chip "Ficha N" de transferencia entre cajas, columna
-                     IDS ERP) para no sumar una clase de badge más al CSS. -->
-                <span *ngIf="m.fichaEfectivoEstado?.estado === 'vinculado'"
-                      class="mov-ficha-chip"
-                      style="margin-top:.25rem"
-                      [title]="'Las Fichas de efectivo vinculadas cubren el depósito (eje separado de status) — desde ' + (m.fichaEfectivoEstado?.vinculadoEn ? (m.fichaEfectivoEstado?.vinculadoEn | date:'dd/MM/yy') : '?')">
-                  Ficha cuadra
-                </span>
               </td>
 
               <!-- IDs ERP -->

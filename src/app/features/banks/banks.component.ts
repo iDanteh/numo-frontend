@@ -1397,7 +1397,8 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   erpDiferencia(m: BankMovement): number | null {
-    if (m.saldoErp == null || !m.erpLinks?.length) return null;
+    const tieneVinculos = !!m.erpLinks?.length || !!m.fichaEfectivoLinks?.length;
+    if (m.saldoErp == null || !tieneVinculos) return null;
     return (m.deposito ?? m.retiro ?? 0) - m.saldoErp;
   }
 

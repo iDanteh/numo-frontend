@@ -665,33 +665,21 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
     });
   });
 
-  // Badge informativo "Ficha cuadra" (arquitectura-erp-modal-fichas-efectivo, 2026-12-17):
-  // eje SEPARADO de status — nunca reemplaza el badge de status existente.
-  describe('Badge "Ficha cuadra" (fichaEfectivoEstado) en la columna de estatus', () => {
-    function movConEstado(estado: 'vinculado' | null): any {
-      return {
-        _id: 'mov-1', status: 'no_identificado', erpIds: [], fichaEfectivoLinks: [],
-        fichaEfectivoEstado: estado ? { estado: 'vinculado', vinculadoEn: '2026-12-17T00:00:00Z' } : null,
-      };
-    }
-
-    it('fichaEfectivoEstado.estado === "vinculado": muestra el chip "Ficha cuadra"', () => {
-      component.view = 'detail';
-      component.activeBanco = 'BBVA';
-      component.movements = [movConEstado('vinculado')];
-      fixture.detectChanges();
-
-      expect(el.querySelector('.mov-ficha-chip')?.textContent?.trim()).toContain('Ficha cuadra');
+  // Columna Diferencia: el gate antes solo miraba erpLinks (pedido explícito
+  // del usuario) — un movimiento vinculado SOLO a una Ficha de efectivo (sin
+  // CxC) ya tenía saldoErp pero mostraba "—". Mismo fix que erp-cuadre.util.js
+  // en el backend (los 2 gates tienen que coincidir).
+  describe('erpDiferencia — gate con erpLinks y/o fichaEfectivoLinks', () => {
+    it('null si no hay erpLinks ni fichaEfectivoLinks', () => {
+      expect(component.erpDiferencia({ saldoErp: 100, erpLinks: [], fichaEfectivoLinks: [], deposito: 100 } as any)).toBeNull();
     });
 
-    it('fichaEfectivoEstado null: no muestra el chip', () => {
-      component.view = 'detail';
-      component.activeBanco = 'BBVA';
-      component.movements = [movConEstado(null)];
-      fixture.detectChanges();
+    it('calcula diferencia con solo fichaEfectivoLinks (sin erpLinks)', () => {
+      expect(component.erpDiferencia({ saldoErp: 90, erpLinks: [], fichaEfectivoLinks: [{ fichaEfectivoId: 'f1' }], deposito: 100 } as any)).toBeCloseTo(10, 5);
+    });
 
-      const chips = Array.from(el.querySelectorAll('.mov-ficha-chip')).map(n => n.textContent?.trim());
-      expect(chips).not.toContain('Ficha cuadra');
+    it('calcula diferencia combinando erpLinks y fichaEfectivoLinks', () => {
+      expect(component.erpDiferencia({ saldoErp: 100, erpLinks: [{ erpId: 'e1' }], fichaEfectivoLinks: [{ fichaEfectivoId: 'f1' }], deposito: 100 } as any)).toBe(0);
     });
   });
 
