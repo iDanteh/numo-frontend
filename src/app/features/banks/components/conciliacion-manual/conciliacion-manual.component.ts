@@ -341,6 +341,55 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada);
   }
 
+  exportandoPolizaNi = false;
+  exportPolizaNiError: string | null = null;
+
+  /** Export de Póliza NI (Depósitos No Identificados) de la corrida seleccionada --
+   *  pedido explícito del usuario (2026-12-22), deliberadamente separado de la feature
+   *  Pólizas DNI (poliza-dni.component.ts). Sin estado: el folio se captura a mano con
+   *  window.prompt() -- mismo patrón ya establecido en admin-ops-panel.component.ts para
+   *  folios puntuales (reset-recompute/backfill), no un modal nuevo para un solo campo.
+   *  Descarga del blob: mismo patrón que conciliacion-real-panel.component.ts#
+   *  exportarNoConciliados (createObjectURL -> <a download> -> revokeObjectURL). */
+  exportarPolizaNi(): void {
+    const corrida = this.corridaSeleccionada;
+    if (!corrida || this.exportandoPolizaNi) return;
+    const folioTexto = window.prompt('Folio de la póliza NI (CONTPAQ):');
+    if (!folioTexto) return;
+    const folio = Number(folioTexto.trim());
+    if (!Number.isInteger(folio) || folio < 1) {
+      this.exportPolizaNiError = 'El folio debe ser un número entero mayor a 0.';
+      return;
+    }
+    this.exportandoPolizaNi = true;
+    this.exportPolizaNiError = null;
+    this.service.exportarPolizaNi(corrida.runId, folio).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Poliza_NI_${corrida.banco}_${folio}_${corrida.year}${String(corrida.month).padStart(2, '0')}_CONTPAQ.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.exportandoPolizaNi = false;
+      },
+      error: (err) => {
+        this.exportandoPolizaNi = false;
+        // exportarPolizaNi pide responseType:'blob' (ApiService#downloadBlob) -- Angular
+        // entrega el cuerpo de error también como Blob en vez de JSON ya parseado.
+        if (err?.error instanceof Blob) {
+          err.error.text().then((text: string) => {
+            let msg = 'No se pudo generar la póliza NI.';
+            try { msg = JSON.parse(text)?.error || msg; } catch { /* respuesta no era JSON */ }
+            this.exportPolizaNiError = msg;
+          });
+          return;
+        }
+        this.exportPolizaNiError = err?.error?.error || err?.message || 'No se pudo generar la póliza NI.';
+      },
+    });
+  }
+
   mesLabel(month: number): string {
     return this.MESES.find(m => m.value === month)?.label ?? String(month);
   }

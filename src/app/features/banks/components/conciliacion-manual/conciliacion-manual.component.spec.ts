@@ -56,7 +56,7 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
 
   beforeEach(async () => {
     serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
-      'listarCorridas', 'obtenerCrucePolizas',
+      'listarCorridas', 'obtenerCrucePolizas', 'exportarPolizaNi',
     ]);
     serviceSpy.listarCorridas.and.returnValue(of([fakeItem()]));
     // Default: cualquier auto-selección de la corrida más reciente (ver
@@ -261,6 +261,75 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       component.eliminarJustificacionManual(MOV);
 
       expect(component.justificacionError).toBe('Solo el usuario que la registró o un administrador puede eliminarla');
+    });
+  });
+
+  // ── Export Póliza NI (2026-12-22) — mismo patrón de blob-download que
+  // conciliacion-real-panel.component.spec.ts#exportarNoConciliados() ──────────────────
+  describe('exportarPolizaNi()', () => {
+    it('sin corrida seleccionada: no hace nada', () => {
+      component.exportarPolizaNi();
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+    });
+
+    it('usuario cancela el prompt del folio: no llama al servicio', () => {
+      fixture.detectChanges(); // auto-selecciona run-1
+      spyOn(window, 'prompt').and.returnValue(null);
+
+      component.exportarPolizaNi();
+
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+    });
+
+    it('folio no numérico o menor a 1: muestra error y no llama al servicio', () => {
+      fixture.detectChanges();
+      spyOn(window, 'prompt').and.returnValue('abc');
+
+      component.exportarPolizaNi();
+
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+      expect(component.exportPolizaNiError).toContain('entero mayor a 0');
+    });
+
+    it('éxito: llama al servicio con runId y folio, y dispara la descarga del blob', () => {
+      fixture.detectChanges();
+      spyOn(window, 'prompt').and.returnValue('198');
+      const blob = new Blob(['excel']);
+      serviceSpy.exportarPolizaNi.and.returnValue(of(blob));
+      const createObjectURLSpy = spyOn(URL, 'createObjectURL').and.returnValue('blob:fake');
+      spyOn(URL, 'revokeObjectURL');
+
+      component.exportarPolizaNi();
+
+      expect(serviceSpy.exportarPolizaNi).toHaveBeenCalledWith('run-1', 198);
+      expect(createObjectURLSpy).toHaveBeenCalledWith(blob);
+      expect(component.exportandoPolizaNi).toBe(false);
+      expect(component.exportPolizaNiError).toBeNull();
+    });
+
+    it('error entregado como Blob: lo lee como texto y muestra el mensaje real', (done) => {
+      fixture.detectChanges();
+      spyOn(window, 'prompt').and.returnValue('198');
+      const errorBlob = new Blob([JSON.stringify({ error: 'No hay depósitos pendientes de póliza NI en esta corrida' })], { type: 'application/json' });
+      serviceSpy.exportarPolizaNi.and.returnValue(throwError(() => ({ error: errorBlob })));
+
+      component.exportarPolizaNi();
+
+      setTimeout(() => {
+        expect(component.exportPolizaNiError).toBe('No hay depósitos pendientes de póliza NI en esta corrida');
+        expect(component.exportandoPolizaNi).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('no permite exportar 2 veces en simultáneo', () => {
+      fixture.detectChanges();
+      spyOn(window, 'prompt').and.returnValue('198');
+      component.exportandoPolizaNi = true;
+
+      component.exportarPolizaNi();
+
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
     });
   });
 });

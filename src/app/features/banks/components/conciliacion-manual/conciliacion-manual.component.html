@@ -58,6 +58,12 @@
       <span class="cm-dot" [ngClass]="'cm-dot--' + corrida.estado" aria-hidden="true"></span>
       Corrida del {{ corrida.createdAt | date:'dd/MM/yyyy HH:mm' }} · {{ corrida.usuario.nombre }}
       <span class="cm-corrida-estado-txt">({{ corrida.estado }})</span>
+      <button type="button" class="cm-export-ni-btn" (click)="exportarPolizaNi()" [disabled]="exportandoPolizaNi">
+        {{ exportandoPolizaNi ? 'Generando…' : 'Exportar Póliza NI' }}
+      </button>
+    </div>
+    <div *ngIf="exportPolizaNiError" class="cm-banner-reemplazada" role="alert">
+      {{ exportPolizaNiError }}
     </div>
 
     <div *ngIf="corridaSeleccionada?.estado === 'reemplazada'" class="cm-banner-reemplazada" role="status">
