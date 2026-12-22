@@ -1161,6 +1161,11 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar';
   }
 
+  /** De lo cobrado en días anteriores, lo que ya está en Contado facturado (factura individual, 2026-12-22). */
+  anterioresEnContado(f: FichaVista): number {
+    return this.sumaImportes((f.detalle ?? []).filter(d => !!d.cobradoEl && d.recibi === 'contadoFacturadoEfectivo'));
+  }
+
   anterioresPorDia(f: FichaVista): { dia: string; importe: number }[] {
     const cache = this.anterioresCache.get(f);
     if (cache && cache.detalle === f.detalle) return cache.r;
