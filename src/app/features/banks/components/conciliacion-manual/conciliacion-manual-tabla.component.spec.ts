@@ -13,6 +13,7 @@ const LINEA_CON_POLIZA: LineaConCruce = {
     movementId: 'mov-1',
     folioNumo: 'NM-000123',
     ficha: null,
+    fichaEfectivoLinks: [],
     saldoErp: null,
     cxcs: [{
       serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
@@ -27,6 +28,7 @@ const LINEA_SIN_POLIZA: LineaConCruce = {
     movementId: 'mov-2',
     folioNumo: 'NM-000456',
     ficha: null,
+    fichaEfectivoLinks: [],
     saldoErp: null,
     cxcs: [{ serie: 'B0', folioExterno: '260801108', folioFiscal: null, polizas: [] }],
   }],
@@ -44,12 +46,24 @@ const LINEA_CON_RETIRO: LineaConCruce = {
 
 const LINEA_CON_FICHA: LineaConCruce = {
   idx: 4, resultado: 'registrado', fecha: '2026-10-06', concepto: 'DEPOSITO EFECTIVO', deposito: 500, retiro: null, diferencia: null,
-  movimientos: [{ movementId: 'mov-3', folioNumo: 'NM-000789', ficha: 'F-0042', saldoErp: null, cxcs: [] }],
+  movimientos: [{ movementId: 'mov-3', folioNumo: 'NM-000789', ficha: 'F-0042', fichaEfectivoLinks: [], saldoErp: null, cxcs: [] }],
 };
 
 const LINEA_DIFERENCIA: LineaConCruce = {
   idx: 5, resultado: 'diferencia', fecha: '2026-10-07', concepto: 'DEPOSITO EN EFECTIVO | Ref. 297530', deposito: 35149.50, retiro: null, diferencia: 25.5,
-  movimientos: [{ movementId: 'mov-4', folioNumo: 'NM-000999', ficha: null, saldoErp: 35124.00, cxcs: [] }],
+  movimientos: [{ movementId: 'mov-4', folioNumo: 'NM-000999', ficha: null, fichaEfectivoLinks: [], saldoErp: 35124.00, cxcs: [] }],
+};
+
+const LINEA_CON_FICHA_EFECTIVO: LineaConCruce = {
+  idx: 6, resultado: 'registrado', fecha: '2026-11-01', concepto: 'DEPOSITO EN EFECTIVO | Ref. 301314', deposito: 5667.96, retiro: null, diferencia: 0.5,
+  movimientos: [{
+    movementId: 'mov-5',
+    folioNumo: '056252',
+    ficha: null,
+    fichaEfectivoLinks: [{ folio: 1234, anio: 2026, sucursal: 'CEDIS', importe: 5667.46 }],
+    saldoErp: 5667.46,
+    cxcs: [],
+  }],
 };
 
 describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', () => {
@@ -139,6 +153,19 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
     const texto = (fixture.nativeElement as HTMLElement).textContent || '';
     expect(texto).toContain('Identificado con ficha F-0042');
+    expect(texto).not.toContain('Sin CxC vinculadas');
+  });
+
+  it('movimiento identificado con Ficha de efectivo (sin CxC): al expandir muestra la ficha, no "Sin CxC vinculadas" (Caso real 2026-12-22, Ref. 301314)', () => {
+    const fixture = crear([LINEA_CON_FICHA_EFECTIVO]);
+    const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+    fila.click();
+    fixture.detectChanges();
+
+    const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(texto).toContain('Identificado con Ficha de efectivo');
+    expect(texto).toContain('1234/2026');
+    expect(texto).toContain('CEDIS');
     expect(texto).not.toContain('Sin CxC vinculadas');
   });
 

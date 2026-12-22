@@ -11,7 +11,7 @@ const LINEA: LineaConCruce = {
 };
 
 const MOVIMIENTO: MovimientoConCxcs = {
-  movementId: 'mov-1', folioNumo: 'NM-000123', ficha: null, saldoErp: 35124.00, cxcs: [],
+  movementId: 'mov-1', folioNumo: 'NM-000123', ficha: null, fichaEfectivoLinks: [], saldoErp: 35124.00, cxcs: [],
 };
 
 describe('ConciliacionManualDiferenciaModalComponent (TestBed, Chrome real vía Karma)', () => {

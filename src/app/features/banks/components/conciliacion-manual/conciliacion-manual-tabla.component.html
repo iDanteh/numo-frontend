@@ -224,7 +224,11 @@
       <div *ngIf="mov.cxcs.length === 0 && mov.ficha" class="cmt-con-ficha">
         Identificado con ficha {{ mov.ficha }} (sin CxC: no corresponde a factura/pago en el ERP).
       </div>
-      <div *ngIf="mov.cxcs.length === 0 && !mov.ficha" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+      <div *ngIf="mov.cxcs.length === 0 && !mov.ficha && mov.fichaEfectivoLinks.length" class="cmt-con-ficha">
+        Identificado con Ficha de efectivo (sin CxC: no corresponde a factura/pago en el ERP):
+        <span *ngFor="let fe of mov.fichaEfectivoLinks; let last = last">{{ fe.folio ?? '—' }}/{{ fe.anio ?? '—' }}<ng-container *ngIf="fe.sucursal"> ({{ fe.sucursal }})</ng-container><ng-container *ngIf="fe.importe !== null"> — {{ fe.importe | number:'1.2-2' }}</ng-container><ng-container *ngIf="!last">, </ng-container></span>
+      </div>
+      <div *ngIf="mov.cxcs.length === 0 && !mov.ficha && !mov.fichaEfectivoLinks.length" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
 
       <app-conciliacion-manual-cruce-detalle
         *ngFor="let cxc of mov.cxcs"

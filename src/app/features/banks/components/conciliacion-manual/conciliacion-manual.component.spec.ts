@@ -34,6 +34,7 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
       movementId: 'mov-1',
       folioNumo: 'NM-000123',
       ficha: null,
+      fichaEfectivoLinks: [],
       saldoErp: null,
       cxcs: [{ serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
     }],

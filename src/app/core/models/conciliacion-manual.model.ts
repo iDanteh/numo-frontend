@@ -36,6 +36,15 @@ export interface CxcConPolizas {
   polizas: CxcPoliza[];
 }
 
+/** Una Ficha de efectivo vinculada a un BankMovement (snapshot de fichaEfectivoLinks[],
+ *  backend) — "Fichas de efectivo ↔ Depósito en efectivo". */
+export interface FichaEfectivoLink {
+  folio: number | null;
+  anio: number | null;
+  sucursal: string | null;
+  importe: number | null;
+}
+
 export interface MovimientoConCxcs {
   movementId: string;
   /** BankMovement.folio — "folio de NUMO", para filtrar/buscar un movimiento puntual. */
@@ -43,6 +52,10 @@ export interface MovimientoConCxcs {
   /** BankMovement.ficha — identificado por ficha física (ticket de depósito), sin CxC.
    *  Cuando viene presente, `cxcs` está vacío: no son casos "sin resolver". */
   ficha: string | null;
+  /** BankMovement.fichaEfectivoLinks — identificado por Ficha de efectivo ("Fichas de
+   *  efectivo ↔ Depósito en efectivo"), vía SEPARADA de `ficha` (legacy) y de `cxcs`.
+   *  Cuando viene no vacío, `cxcs` está vacío: no son casos "sin resolver". */
+  fichaEfectivoLinks: FichaEfectivoLink[];
   /** BankMovement.saldoErp — lado Numo del cálculo de erpDiferencia(mov), para el
    *  modal de detalle cuando la línea está en 'diferencia'. */
   saldoErp: number | null;

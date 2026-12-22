@@ -125,6 +125,7 @@ describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)'
             movementId: 'mov-1',
             folioNumo: 'NM-000123',
             ficha: null,
+            fichaEfectivoLinks: [],
             saldoErp: null,
             cxcs: [{
               serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
