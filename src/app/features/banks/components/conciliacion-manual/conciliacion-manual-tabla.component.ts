@@ -1,6 +1,6 @@
 import {
-  AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, Input,
-  OnChanges, OnDestroy, SimpleChanges, ViewChild,
+  AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, Input,
+  OnChanges, OnDestroy, Output, SimpleChanges, ViewChild,
 } from '@angular/core';
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
 import { LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
@@ -58,6 +58,18 @@ export type ModoInspeccion = 'fila' | 'panel';
 })
 export class ConciliacionManualTablaComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() lineas: LineaConCruce[] = [];
+
+  /** Justificación manual (pedido explícito del usuario, 2026-12-22): ÚNICA excepción de
+   *  escritura de esta vista, ver conciliacion-manual.model.ts. Presentational puro sigue
+   *  valiendo -- este componente solo EMITE la intención, el container (ConciliacionManualComponent)
+   *  es quien llama a bank.service.ts y recarga el cruce. */
+  @Output() guardarJustificacion = new EventEmitter<{ movimiento: MovimientoConCxcs; nota: string }>();
+  @Output() eliminarJustificacion = new EventEmitter<MovimientoConCxcs>();
+
+  /** Borrador en memoria de la justificación en edición, por `movementId` -- separado de
+   *  `mov.justificacionManual` (el valor ya guardado) para no pisarlo mientras se escribe. */
+  drafts: Record<string, string> = {};
+  private _editandoJustificacion = new Set<string>();
 
   /** Altura real del toolbar (2 filas, con `flex-wrap`: su alto varía según ancho
    *  de viewport/zoom/cuántos filtros secundarios entren en una línea) -- el thead
@@ -140,6 +152,11 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     this.panelAbierto = null;
     this.diferenciaAbierta = null;
     this._expandedIdx.clear();
+    // Cualquier edición de justificación en curso apunta a un objeto `MovimientoConCxcs`
+    // de la corrida anterior -- igual que el resto del estado de inspección de arriba, se
+    // limpia en cualquier cambio de `lineas` (corrida nueva elegida, o recarga tras guardar).
+    this._editandoJustificacion.clear();
+    this.drafts = {};
   }
 
   ngAfterViewInit(): void {
@@ -345,6 +362,34 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
       this.copiadoKey = null;
       this._cdr.markForCheck();
     }, 1400);
+  }
+
+  estaEditandoJustificacion(movementId: string): boolean {
+    return this._editandoJustificacion.has(movementId);
+  }
+
+  iniciarEdicionJustificacion(mov: MovimientoConCxcs): void {
+    this._editandoJustificacion.add(mov.movementId);
+    this.drafts[mov.movementId] = mov.justificacionManual ?? '';
+  }
+
+  cancelarEdicionJustificacion(movementId: string): void {
+    this._editandoJustificacion.delete(movementId);
+    delete this.drafts[movementId];
+  }
+
+  puedeGuardarJustificacion(movementId: string): boolean {
+    return !!(this.drafts[movementId] ?? '').trim();
+  }
+
+  guardarJustificacionClick(mov: MovimientoConCxcs): void {
+    const nota = (this.drafts[mov.movementId] ?? '').trim();
+    if (!nota) return;
+    this.guardarJustificacion.emit({ movimiento: mov, nota });
+  }
+
+  eliminarJustificacionClick(mov: MovimientoConCxcs): void {
+    this.eliminarJustificacion.emit(mov);
   }
 
   ngOnDestroy(): void {

@@ -228,7 +228,39 @@
         Identificado con Ficha de efectivo (sin CxC: no corresponde a factura/pago en el ERP):
         <span *ngFor="let fe of mov.fichaEfectivoLinks; let last = last">{{ fe.folio ?? '—' }}/{{ fe.anio ?? '—' }}<ng-container *ngIf="fe.sucursal"> ({{ fe.sucursal }})</ng-container><ng-container *ngIf="fe.importe !== null"> — {{ fe.importe | number:'1.2-2' }}</ng-container><ng-container *ngIf="!last">, </ng-container></span>
       </div>
-      <div *ngIf="mov.cxcs.length === 0 && !mov.ficha && !mov.fichaEfectivoLinks.length" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+      <ng-container *ngIf="mov.cxcs.length === 0 && !mov.ficha && !mov.fichaEfectivoLinks.length">
+        <div *ngIf="!linea.retiro" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+
+        <!-- Justificación manual (pedido explícito del usuario, 2026-12-22): único punto de
+             escritura de esta vista -- un retiro ya 'conciliado' en Fase A sin ninguna CxC/ficha
+             que lo respalde, revisado a mano contra los registros físicos. -->
+        <div *ngIf="!!linea.retiro" class="cmt-justificacion">
+          <ng-container *ngIf="mov.justificacionManual && !estaEditandoJustificacion(mov.movementId); else cmtEdicionJustificacion">
+            <div class="cmt-sin-cxcs">Retiro sin CxC/ficha, justificado manualmente:</div>
+            <p class="cmt-justificacion-texto">{{ mov.justificacionManual }}</p>
+            <div class="cmt-justificacion-meta">{{ mov.justificacionManualNombre }} · {{ mov.justificacionManualAt | date:'dd/MM/yyyy HH:mm' }}</div>
+            <div class="cmt-justificacion-acciones">
+              <button type="button" class="cmt-justificacion-btn" (click)="iniciarEdicionJustificacion(mov)">Editar</button>
+              <button type="button" class="cmt-justificacion-btn cmt-justificacion-btn--peligro" (click)="eliminarJustificacionClick(mov)">Eliminar</button>
+            </div>
+          </ng-container>
+
+          <ng-template #cmtEdicionJustificacion>
+            <div class="cmt-sin-cxcs">Retiro sin CxC/ficha: revisá contra los registros físicos y anotá contra qué se identifica.</div>
+            <textarea class="cmt-justificacion-textarea" rows="2"
+                      [value]="drafts[mov.movementId]"
+                      (input)="drafts[mov.movementId] = $any($event.target).value"
+                      placeholder="Ej. corresponde al cheque #1234, verificado contra chequera física"></textarea>
+            <div class="cmt-justificacion-acciones">
+              <button type="button" class="cmt-justificacion-btn cmt-justificacion-btn--primario"
+                      [disabled]="!puedeGuardarJustificacion(mov.movementId)"
+                      (click)="guardarJustificacionClick(mov)">Guardar</button>
+              <button *ngIf="mov.justificacionManual" type="button" class="cmt-justificacion-btn"
+                      (click)="cancelarEdicionJustificacion(mov.movementId)">Cancelar</button>
+            </div>
+          </ng-template>
+        </div>
+      </ng-container>
 
       <app-conciliacion-manual-cruce-detalle
         *ngFor="let cxc of mov.cxcs"

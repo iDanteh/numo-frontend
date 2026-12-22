@@ -176,6 +176,28 @@
 .cmt-sin-movimientos, .cmt-sin-cxcs { font-size: 11.5px; color: var(--cm-ink-subtle, #94A3B8); font-style: italic; }
 .cmt-con-ficha { font-size: 11.5px; color: var(--cm-accent, #3730A3); }
 
+/* ── Justificación manual (pedido explícito del usuario, 2026-12-22) ─────────── */
+.cmt-justificacion { margin-top: .3rem; }
+.cmt-justificacion-texto {
+  font-size: 11.5px; color: var(--cm-slate, #334155); margin: .25rem 0; white-space: pre-wrap;
+}
+.cmt-justificacion-meta { font-size: 10px; color: var(--cm-ink-subtle, #94A3B8); }
+.cmt-justificacion-textarea {
+  width: 100%; margin-top: .35rem; border: 1px solid var(--cm-line, #E2E8F0); border-radius: 6px;
+  padding: .4rem .5rem; font-size: 11.5px; font-family: inherit; color: var(--cm-slate, #334155);
+  resize: vertical; box-sizing: border-box;
+}
+.cmt-justificacion-acciones { display: flex; gap: .4rem; margin-top: .4rem; }
+.cmt-justificacion-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 5px;
+  padding: .2rem .55rem; font-size: 10.5px; font-weight: 600; font-family: 'DM Sans', inherit;
+  color: var(--cm-ink-muted, #475569); cursor: pointer;
+}
+.cmt-justificacion-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmt-justificacion-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cmt-justificacion-btn--primario { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmt-justificacion-btn--peligro:hover { border-color: #DC2626; color: #DC2626; }
+
 /* ── Panel de 3 etapas: 01. Extracto / 02. Fase A / 03. Fase B ────────────────── */
 .cmt-etapas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
 .cmt-etapa { border-left: 2px solid var(--cm-line, #E2E8F0); padding-left: .7rem; min-width: 0; }

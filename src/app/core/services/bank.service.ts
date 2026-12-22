@@ -1161,4 +1161,22 @@ export class BankService {
     return this.api.get('/banks/duplicates');
   }
 
+  // Justificación manual (pedido explícito del usuario, 2026-12-22): nota de auditoría para
+  // un retiro ya 'conciliado' en Fase A sin ninguna CxC/ficha que lo respalde -- el backend
+  // (bank.service.js#setJustificacionManual) rechaza si el movimiento no es un retiro o ya
+  // tiene algún vínculo. Puramente informativa: no cambia status/resultado.
+  setJustificacionManual(id: string, nota: string): Observable<{
+    _id: string; justificacionManual: string; justificacionManualBy: string | null;
+    justificacionManualNombre: string | null; justificacionManualAt: string | null;
+  }> {
+    return this.api.patch(`/banks/movements/${id}/justificacion-manual`, { nota });
+  }
+
+  deleteJustificacionManual(id: string): Observable<{
+    _id: string; justificacionManual: null; justificacionManualBy: null;
+    justificacionManualNombre: null; justificacionManualAt: null;
+  }> {
+    return this.api.delete(`/banks/movements/${id}/justificacion-manual`);
+  }
+
 }

@@ -7,8 +7,13 @@ import { of, throwError, Subject } from 'rxjs';
 
 import { ConciliacionManualComponent } from './conciliacion-manual.component';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
+import { BankService } from '../../../../core/services/bank.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
 import { CruceConPolizasResponse } from '../../../../core/models/conciliacion-manual.model';
+
+function fakeBankServiceSpy(): jasmine.SpyObj<BankService> {
+  return jasmine.createSpyObj<BankService>('BankService', ['setJustificacionManual', 'deleteJustificacionManual']);
+}
 
 function fakeItem(overrides: Partial<ConciliacionRealRunListItem> = {}): ConciliacionRealRunListItem {
   return {
@@ -37,6 +42,7 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
       ficha: null,
       fichaEfectivoLinks: [],
       saldoErp: null,
+      justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
       cxcs: [{ serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
     }],
   }],
@@ -44,6 +50,7 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
 
 describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => {
   let serviceSpy: jasmine.SpyObj<BankConciliacionRealService>;
+  let bankServiceSpy: jasmine.SpyObj<BankService>;
   let component: ConciliacionManualComponent;
   let fixture: import('@angular/core/testing').ComponentFixture<ConciliacionManualComponent>;
 
@@ -56,12 +63,14 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     // `_cargarHistorial`) que dispare `fixture.detectChanges()` tiene una
     // respuesta real con la que trabajar, sin que cada test deba configurarla.
     serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+    bankServiceSpy = fakeBankServiceSpy();
 
     await TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule],
       declarations: [ConciliacionManualComponent],
       providers: [
         { provide: BankConciliacionRealService, useValue: serviceSpy },
+        { provide: BankService, useValue: bankServiceSpy },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       ],
       schemas: [NO_ERRORS_SCHEMA], // child components (tabla/cruce-detalle) ya tienen specs propios
@@ -198,6 +207,62 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       expect(component.historialDrawerAbierto).toBe(false);
     }));
   });
+
+  // Justificación manual (pedido explícito del usuario, 2026-12-22): único punto de
+  // escritura de esta pantalla, delegado a BankService (no BankConciliacionRealService,
+  // que sigue siendo exclusivamente de lectura).
+  describe('justificación manual', () => {
+    const MOV = FAKE_CRUCE.lineas[0].movimientos[0];
+
+    it('guardarJustificacionManual: llama a bankService.setJustificacionManual y, al resolver, recarga el cruce', () => {
+      fixture.detectChanges(); // auto-selecciona run-1
+      bankServiceSpy.setJustificacionManual.and.returnValue(of({
+        _id: 'mov-1', justificacionManual: 'nota', justificacionManualBy: 'u-1',
+        justificacionManualNombre: 'Ana', justificacionManualAt: '2026-12-22T10:00:00.000Z',
+      }));
+      serviceSpy.obtenerCrucePolizas.calls.reset();
+
+      component.guardarJustificacionManual({ movimiento: MOV, nota: 'nota' });
+
+      expect(bankServiceSpy.setJustificacionManual).toHaveBeenCalledWith('mov-1', 'nota');
+      expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-1'); // recarga la corrida vigente
+      expect(component.justificacionError).toBeNull();
+    });
+
+    it('guardarJustificacionManual: error -> justificacionError con el mensaje del backend, no recarga', () => {
+      fixture.detectChanges();
+      bankServiceSpy.setJustificacionManual.and.returnValue(throwError(() => ({ error: { error: 'Este movimiento ya tiene una CxC o ficha vinculada' } })));
+      serviceSpy.obtenerCrucePolizas.calls.reset();
+
+      component.guardarJustificacionManual({ movimiento: MOV, nota: 'nota' });
+
+      expect(component.justificacionError).toBe('Este movimiento ya tiene una CxC o ficha vinculada');
+      expect(serviceSpy.obtenerCrucePolizas).not.toHaveBeenCalled();
+    });
+
+    it('eliminarJustificacionManual: llama a bankService.deleteJustificacionManual y, al resolver, recarga el cruce', () => {
+      fixture.detectChanges();
+      bankServiceSpy.deleteJustificacionManual.and.returnValue(of({
+        _id: 'mov-1', justificacionManual: null, justificacionManualBy: null,
+        justificacionManualNombre: null, justificacionManualAt: null,
+      }));
+      serviceSpy.obtenerCrucePolizas.calls.reset();
+
+      component.eliminarJustificacionManual(MOV);
+
+      expect(bankServiceSpy.deleteJustificacionManual).toHaveBeenCalledWith('mov-1');
+      expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-1');
+    });
+
+    it('eliminarJustificacionManual: error -> justificacionError con el mensaje del backend', () => {
+      fixture.detectChanges();
+      bankServiceSpy.deleteJustificacionManual.and.returnValue(throwError(() => ({ error: { error: 'Solo el usuario que la registró o un administrador puede eliminarla' } })));
+
+      component.eliminarJustificacionManual(MOV);
+
+      expect(component.justificacionError).toBe('Solo el usuario que la registró o un administrador puede eliminarla');
+    });
+  });
 });
 
 describe('ConciliacionManualComponent — runId por query param (botón "Ver en Conciliación Manual", bug real 2026-12-22: no redirigía a la corrida específica)', () => {
@@ -213,6 +278,7 @@ describe('ConciliacionManualComponent — runId por query param (botón "Ver en 
       declarations: [ConciliacionManualComponent],
       providers: [
         { provide: BankConciliacionRealService, useValue: serviceSpy },
+        { provide: BankService, useValue: fakeBankServiceSpy() },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(queryParams) } } },
       ],
       schemas: [NO_ERRORS_SCHEMA],

@@ -5,8 +5,9 @@ import { ActivatedRoute } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
+import { BankService } from '../../../../core/services/bank.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
-import { CruceConPolizasResponse, LineaConCruce } from '../../../../core/models/conciliacion-manual.model';
+import { CruceConPolizasResponse, LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
 import { FASE_A_GRUPO, calcularFaseB } from './conciliacion-manual-ui.util';
 
 /** Franja superior de métricas (sección "4 métricas" del rediseño) — se calcula acá,
@@ -30,8 +31,12 @@ interface MetricasCruceUi {
  * Solo lectura: lista las corridas existentes de un banco+mes (mismo
  * `listarCorridas` que ya consume conciliacion-real-panel) y, al elegir una, cruza
  * el resultado de Fase A con el de Fase B vía el endpoint nuevo
- * `obtenerCrucePolizas`. Ninguna acción de escritura (vincular/corregir queda para
- * una vuelta siguiente, fuera de alcance acá).
+ * `obtenerCrucePolizas`. Vincular/corregir vía erp-modal sigue fuera de alcance acá.
+ *
+ * ÚNICA excepción (pedido explícito del usuario, 2026-12-22): justificación manual de
+ * un retiro ya 'conciliado' en Fase A sin CxC/ficha que lo respalde -- ver
+ * conciliacion-manual.model.ts. `BankService` se inyecta solo para esos 2 métodos; el
+ * resto de la pantalla sigue leyendo exclusivamente de `BankConciliacionRealService`.
  */
 @Component({
   standalone: false,
@@ -61,6 +66,11 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   cruce: CruceConPolizasResponse | null = null;
   cruceLoading = false;
   cruceError: string | null = null;
+
+  /** Error puntual de guardar/eliminar una justificación manual -- separado de `cruceError`
+   *  (ese es de CARGA de la corrida completa, este es de una escritura puntual sobre un
+   *  movimiento). */
+  justificacionError: string | null = null;
 
   /** Drawer lateral de historial (reemplaza la columna fija lateral del diseño
    *  anterior) — mismo patrón que rules-panel.component.ts (drawerVisible aparte de
@@ -96,6 +106,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
 
   constructor(
     private service: BankConciliacionRealService,
+    private bankService: BankService,
     private _host: ElementRef<HTMLElement>,
     private _route: ActivatedRoute,
   ) {}
@@ -291,6 +302,34 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
           this.cruceLoading = false;
           if (this.runIdSeleccionado !== item.runId) return;
           this.cruceError = err?.error?.error || 'Error al cargar el cruce con pólizas';
+        },
+      });
+  }
+
+  /** Guarda la justificación manual y recarga el cruce completo (en vez de mutar el objeto
+   *  en memoria): esta vista no espera escrituras frecuentes, así que una recarga simple y
+   *  consistente con `verCruce()` pesa más que una actualización optimista del árbol de
+   *  `lineas[]` -- evita el riesgo de un estado local desincronizado del backend. */
+  guardarJustificacionManual(ev: { movimiento: MovimientoConCxcs; nota: string }): void {
+    this.justificacionError = null;
+    this.bankService.setJustificacionManual(ev.movimiento.movementId, ev.nota)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: () => { if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada); },
+        error: (err) => {
+          this.justificacionError = err?.error?.error || 'Error al guardar la justificación manual';
+        },
+      });
+  }
+
+  eliminarJustificacionManual(mov: MovimientoConCxcs): void {
+    this.justificacionError = null;
+    this.bankService.deleteJustificacionManual(mov.movementId)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: () => { if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada); },
+        error: (err) => {
+          this.justificacionError = err?.error?.error || 'Error al eliminar la justificación manual';
         },
       });
   }

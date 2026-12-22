@@ -93,6 +93,7 @@
       </div>
 
       <div *ngIf="cruceError" class="cm-state cm-state-error">{{ cruceError }}</div>
+      <div *ngIf="justificacionError" class="cm-state cm-state-error">{{ justificacionError }}</div>
 
       <ng-container *ngIf="cruce && metricas as m">
         <div class="cm-metricas">
@@ -124,7 +125,9 @@
 
       <app-conciliacion-manual-tabla
         *ngIf="cruce"
-        [lineas]="cruce.lineas">
+        [lineas]="cruce.lineas"
+        (guardarJustificacion)="guardarJustificacionManual($event)"
+        (eliminarJustificacion)="eliminarJustificacionManual($event)">
       </app-conciliacion-manual-tabla>
     </ng-container>
 

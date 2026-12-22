@@ -13,7 +13,8 @@ function linea(overrides: Partial<LineaConCruce> = {}): LineaConCruce {
 
 function movimiento(overrides: Partial<MovimientoConCxcs> = {}): MovimientoConCxcs {
   return {
-    movementId: 'mov-1', folioNumo: 'NM-1', ficha: null, fichaEfectivoLinks: [], saldoErp: null, cxcs: [],
+    movementId: 'mov-1', folioNumo: 'NM-1', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
     ...overrides,
   };
 }

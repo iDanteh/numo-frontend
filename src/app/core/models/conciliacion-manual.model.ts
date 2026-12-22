@@ -7,7 +7,9 @@
  * consume el endpoint nuevo `GET /conciliacion-real/corridas/:runId/cruce-polizas`,
  * no los 4 endpoints ya existentes de Fase A/B.
  *
- * Alcance explícito: vista de SOLO LECTURA — ningún campo/acción de escritura.
+ * Alcance explícito: vista de SOLO LECTURA, con UNA excepción puntual (pedido explícito
+ * del usuario, 2026-12-22) -- justificación manual de un retiro sin CxC/ficha, ver
+ * `MovimientoConCxcs.justificacionManual` más abajo. Ninguna otra acción de escritura.
  */
 
 import { ConciliacionRealResultadoLinea } from './conciliacion-real.model';
@@ -59,6 +61,14 @@ export interface MovimientoConCxcs {
   /** BankMovement.saldoErp — lado Numo del cálculo de erpDiferencia(mov), para el
    *  modal de detalle cuando la línea está en 'diferencia'. */
   saldoErp: number | null;
+  /** BankMovement.justificacionManual — nota de auditoría para un RETIRO que Fase A ya
+   *  clasifica como 'conciliado' automáticamente (conciliacion-matching.pure.js, `retiro > 0`
+   *  nunca mira erpLinks/ficha) pero sin ninguna CxC/ficha que lo respalde en el ERP. ÚNICA
+   *  excepción de escritura de esta vista (ver comentario de cabecera del archivo) -- ver
+   *  bank.service.ts#setJustificacionManual/deleteJustificacionManual. */
+  justificacionManual: string | null;
+  justificacionManualNombre: string | null;
+  justificacionManualAt: string | null;
   cxcs: CxcConPolizas[];
 }
 
