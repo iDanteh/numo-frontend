@@ -834,6 +834,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
         this.guardando = false;
         this.ventanaVentas = false;
         this.mostrarGuardada(g);
+        // Fichas guardadas y Depósitos se vuelven a consultar al abrirlos, desde la página 1 (la nueva va primero).
+        this.historial = null; this.dep = null;
         this.toast.success(`Ficha ${this.folioTexto(g.folio)} guardada`);
         setTimeout(() => this.imprimir(), 50);
       },
@@ -890,7 +892,9 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   // ── Historial ─────────────────────────────────────────────────────────────
   verHistorial(): void {
     this.vistaActual = 'historial';
-    if (!this.historial) this.buscarHistorial();
+    // 2026-12-22 (pedido del usuario): siempre se vuelve a consultar; antes solo la primera vez y una ficha
+    // recién guardada (aquí o por otra persona) no salía hasta recargar la página.
+    if (this.historial) this.recargarHistorial(); else this.buscarHistorial();
   }
 
   /** Filtro Vigentes / Canceladas de Fichas guardadas (2026-12-17); null = todas. */
