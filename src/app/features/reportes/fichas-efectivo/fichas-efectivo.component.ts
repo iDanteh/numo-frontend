@@ -8,7 +8,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
-  FichaConDepositos, DepositoDeFicha,
+  FichaConDepositos, DepositoDeFicha, VentaPorMover,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -90,6 +90,16 @@ const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
 /** Renglones que suman y se pueden quitar con el botón "Ventas" (2026-12-17). */
 const CONCEPTOS_QUITABLES = new Set<string>(['efectivoFacturado', 'consignacionFacturada', 'cobranzaEfectivo', 'abonosEfectivo', 'miscelaneaEfectivo', 'cobroOtraSucursal']);
 
+/** Categorías entre las que se puede mover una venta (2026-12-22, permiso mover); mismas que el backend. */
+const CATEGORIAS_MOVER: { clave: string; etiqueta: string }[] = [
+  { clave: 'efectivoFacturado',     etiqueta: 'Efectivo facturado' },
+  { clave: 'consignacionFacturada', etiqueta: 'Consignación facturada' },
+  { clave: 'cobranzaEfectivo',      etiqueta: 'Cobranza facturado' },
+  { clave: 'abonosEfectivo',        etiqueta: 'Abonos en efectivo' },
+  { clave: 'miscelaneaEfectivo',    etiqueta: 'Venta miscelánea en efectivo' },
+  { clave: 'cobroOtraSucursal',     etiqueta: 'Cobros de otras sucursales' },
+];
+
 /**
  * 2026-11-17 (pedido del usuario): ya NO se elige banco ni se captura la
  * denominación; la ficha trae TODOS los bancos de Bancos (con su cuenta) y el
@@ -157,6 +167,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   readonly puedeAnexo: boolean;
   /** Botón "Ventas" (quitar / agregar ventas): permiso propio reportes:fichas-efectivo:ventas (2026-12-17). */
   readonly puedeVentas: boolean;
+  /** Mover ventas de categoría (misma ventana): permiso reportes:fichas-efectivo:mover (2026-12-22). */
+  readonly puedeMover: boolean;
   /** Sección "Fuera de plazo" (autorizar / desbloquear): permiso reportes:fichas-efectivo:fuera-plazo (2026-12-17). */
   readonly puedeFueraPlazo: boolean;
   /** Pestaña "Depósitos" (fichas con sus depósitos de Bancos): permiso reportes:fichas-efectivo:depositos (2026-12-18). */
@@ -219,6 +231,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.esAdmin = auth.hasPermission('*');
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
     this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
+    this.puedeMover = auth.hasPermission('reportes:fichas-efectivo:mover');
     this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
     this.puedeDepositos = auth.hasPermission('reportes:fichas-efectivo:depositos');
   }
@@ -631,6 +644,13 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   /** 2026-12-17 (pedido del usuario): buscador y motivo obligatorio del lado "Agregar". */
   filtroAgregar = '';
   motivoAgregar = '';
+  /** Mover de categoría (2026-12-22): clave de la venta → categoría destino. */
+  readonly categoriasMover = CATEGORIAS_MOVER;
+  selMover = new Map<string, string>();
+  motivoMover = '';
+  filtroMover = '';
+  /** Pestaña de la ventana Ventas (con ambos permisos se elige; si no, solo hay una). */
+  pestanaVentas: 'ajustar' | 'mover' = 'ajustar';
 
   abrirVentas(): void {
     const rfc = this.rfc;
@@ -642,6 +662,12 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.filtroVentas = '';
     this.filtroAgregar = '';
     this.motivoAgregar = '';
+    this.selMover = new Map();
+    this.motivoMover = '';
+    this.filtroMover = '';
+    this.pestanaVentas = this.puedeVentas ? 'ajustar' : 'mover';
+    // Solo con permiso de mover: no hay lado Agregar (las obligatorias entran al guardar).
+    if (!this.puedeVentas) { this.pendientes = []; this.cargandoPendientes = false; return; }
     this.pendientes = null;
     this.cargandoPendientes = true;
     this.svc.ventasQuitadas(rfc, this.ficha.centroCostoId).subscribe({
@@ -682,7 +708,38 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
 
   alternarQuitar(d: DetalleFicha): void {
     const k = this.claveVenta(d);
-    if (this.selQuitar.has(k)) this.selQuitar.delete(k); else this.selQuitar.add(k);
+    if (this.selQuitar.has(k)) this.selQuitar.delete(k); else { this.selQuitar.add(k); this.selMover.delete(k); }
+  }
+
+  /** Renglones que suman (sección "Mover de categoría"), con su buscador. */
+  ventasPorMover(f: FichaVista): DetalleFicha[] {
+    const q = this.filtroMover.trim().toUpperCase();
+    return (f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string)
+      && (!q || [d.remision, d.factura, d.cliente, d.cobro].some(x => String(x ?? '').toUpperCase().includes(q))));
+  }
+
+  elegirCategoria(d: DetalleFicha, a: string): void {
+    const k = this.claveVenta(d);
+    if (!a || a === d.concepto) this.selMover.delete(k); else this.selMover.set(k, a);
+  }
+
+  /** Lo que se mueve, junto por origen → destino (para el resumen). */
+  get resumenMover(): { texto: string; n: number; importe: number }[] {
+    const nombre = (c: string) => CATEGORIAS_MOVER.find(x => x.clave === c)?.etiqueta ?? c;
+    const m = new Map<string, { texto: string; n: number; importe: number }>();
+    for (const d of this.ficha?.detalle ?? []) {
+      const a = CONCEPTOS_QUITABLES.has(d.concepto as string) ? this.selMover.get(this.claveVenta(d)) : undefined;
+      if (!a) continue;
+      const texto = `${nombre(d.concepto as string)} → ${nombre(a)}`;
+      const r = m.get(texto) ?? { texto, n: 0, importe: 0 };
+      r.n++; r.importe = Math.round((r.importe + this.importeVenta(d)) * 100) / 100;
+      m.set(texto, r);
+    }
+    return [...m.values()];
+  }
+
+  etiquetaMovidaDe(d: DetalleFicha): string {
+    return (d.conceptoMovidoDe && ETIQUETA_CONCEPTO[d.conceptoMovidoDe]) || String(d.conceptoMovidoDe ?? '');
   }
 
   alternarAgregar(v: VentaQuitadaFicha): void {
@@ -706,7 +763,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   get motivoNoAjustar(): string | null {
-    if (!this.selQuitar.size && !this.selAgregar.size) return 'Selecciona ventas para retirar o agregar';
+    if (!this.selQuitar.size && !this.selAgregar.size && !this.selMover.size) {
+      return this.puedeVentas ? `Selecciona ventas para retirar${this.puedeMover ? ', agregar o mover' : ' o agregar'}` : 'Elige la nueva categoría de alguna venta';
+    }
+    if (this.selMover.size && this.motivoMover.trim().length < 5) return 'Escribe por qué se mueven las ventas de categoría';
     if (this.selQuitar.size && this.motivoQuitar.trim().length < 5) return 'Escribe por qué no entran las ventas que retiras';
     const agregaNormales = (this.pendientes ?? []).some(v => !v.obligatoria && this.selAgregar.has(v.id));
     if (agregaNormales && this.motivoAgregar.trim().length < 5) return 'Escribe por qué se agregan las ventas';
@@ -719,7 +779,19 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     if (!f || m) { if (m) this.toast.error(m); return; }
     const quitar = (f.detalle ?? []).filter(d => CONCEPTOS_QUITABLES.has(d.concepto as string) && this.selQuitar.has(this.claveVenta(d)))
       .map(d => ({ serie: d.serie, dia: d.dia, concepto: d.concepto as string, remision: d.remision ?? null, cobro: d.cobro ?? null }));
-    this.guardarEImprimir({ quitar, motivo: this.motivoQuitar.trim(), agregar: [...this.selAgregar], motivoAgregar: this.motivoAgregar.trim() });
+    const mover: VentaPorMover[] = [];
+    const vistas = new Set<string>();
+    for (const d of f.detalle ?? []) {
+      const k = this.claveVenta(d);
+      const a = this.selMover.get(k);
+      if (!a || vistas.has(k)) continue;
+      vistas.add(k);
+      mover.push({ serie: d.serie, dia: d.dia, concepto: d.concepto as string, remision: d.remision ?? null, cobro: d.cobro ?? null, a });
+    }
+    this.guardarEImprimir({
+      quitar, motivo: this.motivoQuitar.trim(), agregar: [...this.selAgregar], motivoAgregar: this.motivoAgregar.trim(),
+      ...(mover.length ? { mover, motivoMover: this.motivoMover.trim() } : {}),
+    });
   }
 
   get motivoNoGuardar(): string | null {
@@ -741,7 +813,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   /** Guarda la ficha con folio (el servidor la recalcula y valida) y la imprime. */
-  guardarEImprimir(ajustes?: { quitar: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[]; motivo: string; agregar: string[]; motivoAgregar?: string }): void {
+  guardarEImprimir(ajustes?: { quitar: { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null }[]; motivo: string; agregar: string[]; motivoAgregar?: string; mover?: VentaPorMover[]; motivoMover?: string }): void {
     const motivo = this.motivoNoGuardar;
     const rfc = this.rfc;
     if (motivo || !rfc || !this.ficha) { if (motivo) this.toast.error(motivo); return; }
@@ -1087,6 +1159,11 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   /** ¿El cobro ya tiene factura (o se facturó después)? Lo de otra sucursal sin factura no cuenta. */
   estaFacturado(d: DetalleFicha): boolean {
     return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar';
+  }
+
+  /** De lo cobrado en días anteriores, lo que ya está en Contado facturado (factura individual, 2026-12-22). */
+  anterioresEnContado(f: FichaVista): number {
+    return this.sumaImportes((f.detalle ?? []).filter(d => !!d.cobradoEl && d.recibi === 'contadoFacturadoEfectivo'));
   }
 
   anterioresPorDia(f: FichaVista): { dia: string; importe: number }[] {

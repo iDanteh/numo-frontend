@@ -528,8 +528,8 @@
     <div class="fe-acciones fe-no-imprimir" *ngIf="!soloLectura">
       <span class="text-xs fe-mal" *ngIf="motivoNoGuardar as m">⚠ {{ m }}</span>
       <!-- 2026-12-17 (pedido del usuario): quitar ventas de la ficha (con motivo) o agregar las quitadas antes. -->
-      <button *ngIf="puedeVentas && f.detalle" class="btn btn-secondary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="abrirVentas()"
-              title="Retirar ventas que no entran (con su motivo) o agregar ventas retiradas de otras fichas">🧾 Ventas</button>
+      <button *ngIf="(puedeVentas || puedeMover) && f.detalle" class="btn btn-secondary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="abrirVentas()"
+              [title]="puedeVentas ? 'Retirar ventas que no entran (con su motivo) o agregar ventas retiradas de otras fichas' + (puedeMover ? '; mover ventas de categoría' : '') : 'Mover ventas de categoría'">🧾 Ventas</button>
       <button class="btn btn-primary btn-sm" [disabled]="!!motivoNoGuardar || guardando" (click)="guardarEImprimir()">
         {{ guardando ? 'Guardando…' : '💾 Guardar e imprimir' }}
       </button>
@@ -538,7 +538,11 @@
     <!-- Botón "Ventas" (2026-12-17): ventana dividida — izquierda Agregar (quitadas pendientes de la sucursal),
          derecha Quitar (ventas facturadas que suman). Guardar e imprimir ajusta, guarda e imprime. -->
     <app-modal *ngIf="ventanaVentas" [title]="'Ventas de la ficha — ' + (f.sucursal || '')" size="xl" (close)="cerrarVentas()">
-      <div class="fe-ventas">
+      <div class="fe-vpest" *ngIf="puedeVentas && puedeMover">
+        <button type="button" class="btn btn-sm" [class.btn-primary]="pestanaVentas === 'ajustar'" [class.btn-secondary]="pestanaVentas !== 'ajustar'" (click)="pestanaVentas = 'ajustar'">➕➖ Agregar / Retirar{{ selAgregar.size + selQuitar.size ? ' (' + (selAgregar.size + selQuitar.size) + ')' : '' }}</button>
+        <button type="button" class="btn btn-sm" [class.btn-primary]="pestanaVentas === 'mover'" [class.btn-secondary]="pestanaVentas !== 'mover'" (click)="pestanaVentas = 'mover'">🔀 Mover de categoría{{ selMover.size ? ' (' + selMover.size + ')' : '' }}</button>
+      </div>
+      <div class="fe-ventas" *ngIf="pestanaVentas === 'ajustar'">
         <div class="fe-ventas__lado">
           <div class="fe-ventas__titulo">➕ Agregar <span class="fe-ventas__sub">ventas retiradas de {{ f.sucursal || 'la sucursal' }} que no se han agregado a ninguna ficha<ng-container *ngIf="pendientesDesde"> (del {{ pendientesDesde | date:'dd/MM/yy':'UTC' }} en adelante)</ng-container></span></div>
           <div *ngIf="cargandoPendientes" class="fe-ventas__vacio">Cargando…</div>
@@ -584,7 +588,7 @@
           </div>
         </div>
       </div>
-      <div class="fe-ventas__motivos">
+      <div class="fe-ventas__motivos" *ngIf="pestanaVentas === 'ajustar'">
         <div>
           <label class="form-label-sm">¿Por qué se agregan las ventas?{{ selAgregar.size ? '' : ' (solo si agregas)' }}</label>
           <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoAgregar" placeholder="Motivo (mínimo 5 caracteres)"></textarea>
@@ -594,7 +598,37 @@
           <textarea class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoQuitar" placeholder="Motivo (mínimo 5 caracteres)"></textarea>
         </div>
       </div>
+      <!-- Mover de categoría (2026-12-22, permiso reportes:fichas-efectivo:mover): cambia el renglón, no el total. -->
+      <div class="fe-ventas__lado fe-mover" *ngIf="pestanaVentas === 'mover'">
+        <div class="fe-ventas__titulo">🔀 Mover de categoría <span class="fe-ventas__sub">elige la nueva categoría de cada venta; el total a depositar y "Recibí efectivo" no cambian</span></div>
+        <input class="form-control-sm fe-ventas__buscar" [(ngModel)]="filtroMover" placeholder="Buscar remisión, factura, cliente o cobro">
+        <div class="fe-ventas__scroll fe-mover__scroll">
+          <table class="fe-ventas__tabla fe-mover__tabla">
+            <thead><tr><th>Día</th><th>Remisión</th><th>Cliente</th><th>Factura</th><th>Cobro</th><th class="num">Suma</th><th>Categoría</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let d of ventasPorMover(f)" [class.fe-ventas__sel]="selMover.has(claveVenta(d))">
+                <td class="font-mono">{{ d.dia | date:'dd/MM/yy':'UTC' }}</td>
+                <td class="font-mono">{{ d.remision || '—' }}</td>
+                <td>{{ d.cliente || '—' }}</td>
+                <td class="font-mono">{{ d.factura || '—' }}<b *ngIf="d.esGlobal"> GLOBAL</b></td>
+                <td class="font-mono">{{ d.cobro || '—' }}</td>
+                <td class="num">{{ importeVenta(d) | currency:'MXN':'symbol-narrow' }}</td>
+                <td>
+                  <select class="form-control-sm" [attr.aria-label]="'Categoría de ' + (d.remision || d.cobro || 'la venta')" [disabled]="selQuitar.has(claveVenta(d))"
+                          [ngModel]="selMover.get(claveVenta(d)) || d.concepto" (ngModelChange)="elegirCategoria(d, $event)">
+                    <option *ngFor="let c of categoriasMover" [value]="c.clave">{{ c.etiqueta }}{{ c.clave === d.concepto ? ' (actual)' : '' }}</option>
+                  </select>
+                  <div *ngIf="selQuitar.has(claveVenta(d))" class="fe-ventas__sub">se está retirando</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <label class="form-label-sm" for="fe-motivo-mover">¿Por qué se mueven de categoría?{{ selMover.size ? '' : ' (solo si mueves)' }}</label>
+        <textarea id="fe-motivo-mover" class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="motivoMover" placeholder="Motivo (mínimo 5 caracteres)"></textarea>
+      </div>
       <div class="fe-ventas__resumen">
+        <div *ngFor="let r of resumenMover">🔀 {{ r.n }} {{ r.n === 1 ? 'venta' : 'ventas' }}: {{ r.texto }} · {{ r.importe | currency:'MXN':'symbol-narrow' }}</div>
         Total actual {{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}
         <span *ngIf="selQuitar.size"> · Retiras {{ selQuitar.size }}: −{{ sumaQuitar | currency:'MXN':'symbol-narrow' }}</span>
         <span *ngIf="selAgregar.size"> · Agregas {{ selAgregar.size }}: +{{ sumaAgregar | currency:'MXN':'symbol-narrow' }}</span>
@@ -687,7 +721,7 @@
           <!-- 2026-11-27 (pedido del usuario): cobrado antes que suma hoy porque hoy se timbró su global; solo referencia. -->
           <ng-container *ngIf="f.totales.recibidoDiasAnteriores != null">
             <tr>
-              <td>Cobrado en días anteriores, facturado hoy <span class="fe-subtotal__nota">(referencia, no suma arriba)</span></td>
+              <td>Cobrado en días anteriores, facturado hoy <span class="fe-subtotal__nota">(referencia, no suma arriba<ng-container *ngIf="anterioresEnContado(f) as ac">; excepto {{ ac | currency:'MXN':'symbol-narrow' }} de factura individual, que ya están en Contado facturado</ng-container>)</span></td>
               <td class="num">{{ f.totales.recibidoDiasAnteriores | currency:'MXN':'symbol-narrow' }}</td>
             </tr>
             <tr *ngFor="let a of anterioresPorDia(f)" class="fe-recibi__det">
@@ -838,7 +872,7 @@
                   <td class="font-mono">{{ d.remision || '—' }}</td>
                   <td>{{ d.cliente || (d.usuario ? 'Cajero: ' + d.usuario : '—') }}</td>
                   <td class="font-mono">{{ d.factura || (d.remision ? 'sin factura' : '—') }}<b *ngIf="d.esGlobal"> GLOBAL</b><div *ngIf="d.facturaPosterior" class="fe-anexo__tipo" title="Ese día estaba sin factura; suma en la ficha del día de la global">facturada en {{ d.facturaPosterior }} GLOBAL el {{ d.facturaPosteriorDia | date:'dd/MM/yy':'UTC' }}</div><div *ngIf="d.facturadaDespues" class="fe-facturada-despues" title="Estaba sin factura al hacer la ficha; se facturó después">{{ d.facturaUuid || '(facturada después — UUID aún no está en NUMO)' }}</div></td>
-                  <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.motivo" class="fe-anexo__tipo" title="Botón Ventas">{{ d.concepto === 'ventaAgregada' ? 'cobrada el ' + (d.cobradoEl | date:'dd/MM/yy':'UTC') + ' · retirada por: ' : 'retirada: ' }}{{ d.motivo }}</div><div *ngIf="d.motivoAgregar" class="fe-anexo__tipo" title="Botón Ventas">agregada: {{ d.motivoAgregar }}</div><div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
+                  <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.motivo" class="fe-anexo__tipo" title="Botón Ventas">{{ d.concepto === 'ventaAgregada' ? 'cobrada el ' + (d.cobradoEl | date:'dd/MM/yy':'UTC') + ' · retirada por: ' : 'retirada: ' }}{{ d.motivo }}</div><div *ngIf="d.conceptoMovidoDe" class="fe-anexo__tipo" title="Botón Ventas: movida de categoría">movida de {{ etiquetaMovidaDe(d) }}: {{ d.motivoMover }}{{ d.movidaPor ? ' · ' + d.movidaPor : '' }}</div><div *ngIf="d.motivoAgregar" class="fe-anexo__tipo" title="Botón Ventas">agregada: {{ d.motivoAgregar }}</div><div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
                   <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                   <td class="num">{{ d.facturado != null ? (d.facturado | currency:'MXN':'symbol-narrow') : '—' }}</td>
                 </tr>
@@ -1031,6 +1065,11 @@
   .fe-ficha__sub { font-weight: 600; margin-bottom: .35rem; }
   .fe-ficha__pie { font-size: .7rem; color: #475569; margin-bottom: 2.5rem; }
   .fe-ventas { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; flex-shrink: 0; }
+  .fe-vpest { display: flex; gap: .4rem; margin-bottom: .6rem; flex-shrink: 0; }
+  .fe-mover { flex-shrink: 0; }
+  .fe-ventas__scroll.fe-mover__scroll { max-height: 45vh; margin-bottom: .4rem; }
+  .fe-mover__tabla td { cursor: default; }
+  .fe-mover__tabla select { min-width: 13rem; }
   .fe-ventas__lado { display: flex; flex-direction: column; min-width: 0; border: 1px solid #e2e8f0; border-radius: .4rem; padding: .5rem; }
   .fe-ventas__titulo { font-weight: 600; margin-bottom: .35rem; }
   .fe-ventas__sub { font-weight: normal; font-size: .72rem; color: #64748b; }
