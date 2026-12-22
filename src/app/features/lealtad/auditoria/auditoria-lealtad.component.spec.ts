@@ -2,7 +2,9 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { AuditoriaLealtadComponent } from './auditoria-lealtad.component';
-import { LoyaltyService, LoyaltySecurityEvent, LoyaltyKoreVentaLog } from '../../../core/services/loyalty.service';
+import {
+  LoyaltyService, LoyaltySecurityEvent, LoyaltyKoreVentaLog, LoyaltyCongelamientoKoreEvento,
+} from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
 
 function evento(overrides: Partial<LoyaltySecurityEvent> = {}): LoyaltySecurityEvent {
@@ -30,16 +32,29 @@ function pagoKore(overrides: Partial<LoyaltyKoreVentaLog> = {}): LoyaltyKoreVent
   };
 }
 
+function eventoCongelamiento(overrides: Partial<LoyaltyCongelamientoKoreEvento> = {}): LoyaltyCongelamientoKoreEvento {
+  return {
+    tipoEvento: 'desactivacion_tarjeta',
+    cardId: 'card-1',
+    fecha: '2026-12-22T10:00:00.000Z',
+    usuarioId: null,
+    usuarioNombre: null,
+    cambios: { activa: { antes: true, despues: false } },
+    ...overrides,
+  };
+}
+
 describe('AuditoriaLealtadComponent', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
   let auth: jasmine.SpyObj<AuthService>;
   let comp: AuditoriaLealtadComponent;
 
   beforeEach(() => {
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore']);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
     loyalty.listarEventosSeguridad.and.returnValue(of({ total: 0, eventos: [] }));
     loyalty.listarVentasLogKore.and.returnValue(of({ total: 0, logs: [] }));
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 0, eventos: [] }));
     auth.hasPermission.and.returnValue(true); // default: todos los permisos, como admin
     comp = new AuditoriaLealtadComponent(loyalty, auth);
   });
@@ -291,6 +306,114 @@ describe('AuditoriaLealtadComponent', () => {
       expect(comp.payloadFormateado({ serieFolio: 'A0-1' })).toBe(JSON.stringify({ serieFolio: 'A0-1' }, null, 2));
     });
   });
+
+  describe('cambiarPestana() carga congelamiento-kore la primera vez que se abre', () => {
+    it('al cambiar a "congelamiento-kore" sin datos todavía, carga la lista', () => {
+      comp.cambiarPestana('congelamiento-kore');
+      expect(comp.pestana).toBe('congelamiento-kore');
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalled();
+    });
+
+    it('si ya había datos cargados, no vuelve a pedir la lista', () => {
+      comp.eventosCongelamiento = [eventoCongelamiento()];
+      comp.cambiarPestana('congelamiento-kore');
+      expect(loyalty.listarAuditoriaCongelamientoKore).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cargarCongelamientoKore()', () => {
+    it('camino feliz: carga eventos y total, apaga loading', () => {
+      const ev = eventoCongelamiento();
+      loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 1, eventos: [ev] }));
+
+      comp.cargarCongelamientoKore();
+
+      expect(comp.eventosCongelamiento).toEqual([ev]);
+      expect(comp.totalCongelamiento).toBe(1);
+      expect(comp.loadingCongelamiento).toBe(false);
+      expect(comp.errorCongelamiento).toBe('');
+    });
+
+    it('error: expone un mensaje y apaga loading', () => {
+      loyalty.listarAuditoriaCongelamientoKore.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+      comp.cargarCongelamientoKore();
+      expect(comp.errorCongelamiento).toBe('boom');
+      expect(comp.loadingCongelamiento).toBe(false);
+    });
+
+    it('manda los filtros vacíos como undefined al service', () => {
+      comp.cargarCongelamientoKore();
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalledWith(jasmine.objectContaining({
+        desde: undefined, hasta: undefined, limit: comp.LIMIT, offset: 0,
+      }));
+    });
+  });
+
+  describe('aplicarFiltrosCongelamiento() / limpiarFiltrosCongelamiento()', () => {
+    it('aplicarFiltrosCongelamiento() reinicia la paginación a 0', () => {
+      comp.offsetCongelamiento = 100;
+      comp.aplicarFiltrosCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalled();
+    });
+
+    it('limpiarFiltrosCongelamiento() borra todos los filtros', () => {
+      comp.desdeCongelamiento = '2026-12-01';
+      comp.hastaCongelamiento = '2026-12-22';
+
+      comp.limpiarFiltrosCongelamiento();
+
+      expect(comp.desdeCongelamiento).toBe('');
+      expect(comp.hastaCongelamiento).toBe('');
+    });
+  });
+
+  describe('onRangoCongelamiento()', () => {
+    it('setea desde/hasta y vuelve a pedir la lista', () => {
+      comp.onRangoCongelamiento({ fechaInicio: '2026-12-01', fechaFin: '2026-12-22' });
+      expect(comp.desdeCongelamiento).toBe('2026-12-01');
+      expect(comp.hastaCongelamiento).toBe('2026-12-22');
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalled();
+    });
+  });
+
+  describe('paginación de congelamiento-kore', () => {
+    it('paginaSiguienteCongelamiento() avanza el offset si hay más páginas', () => {
+      comp.totalCongelamiento = 120;
+      comp.offsetCongelamiento = 0;
+      comp.paginaSiguienteCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(comp.LIMIT);
+    });
+
+    it('paginaSiguienteCongelamiento() no hace nada si ya se llegó al final', () => {
+      comp.totalCongelamiento = 10;
+      comp.offsetCongelamiento = 0;
+      comp.paginaSiguienteCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+    });
+
+    it('paginaAnteriorCongelamiento() retrocede sin bajar de 0', () => {
+      comp.offsetCongelamiento = comp.LIMIT;
+      comp.paginaAnteriorCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+      comp.paginaAnteriorCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+    });
+  });
+
+  describe('tipoEventoCongelamientoLabel() / detalleCongelamiento()', () => {
+    it('etiqueta cada tipoEvento', () => {
+      expect(comp.tipoEventoCongelamientoLabel('desactivacion_tarjeta')).toBe('Desactivación de tarjeta');
+      expect(comp.tipoEventoCongelamientoLabel('cancelacion_puntos')).toBe('Cancelación de puntos');
+    });
+
+    it('arma el detalle según tipoEvento', () => {
+      expect(comp.detalleCongelamiento(eventoCongelamiento({ tipoEvento: 'desactivacion_tarjeta' }))).toContain('activa');
+      expect(comp.detalleCongelamiento(eventoCongelamiento({
+        tipoEvento: 'cancelacion_puntos', puntos: '-50.00', saldoResultante: '0.00',
+      }))).toBe('-50.00 pts (saldo resultante: 0.00)');
+    });
+  });
 });
 
 /**
@@ -304,10 +427,11 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
   let auth: jasmine.SpyObj<AuthService>;
 
   async function montar(permisos: string[]): Promise<void> {
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore']);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
     loyalty.listarEventosSeguridad.and.returnValue(of({ total: 0, eventos: [] }));
     loyalty.listarVentasLogKore.and.returnValue(of({ total: 0, logs: [] }));
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 0, eventos: [] }));
     auth.hasPermission.and.callFake((p: string) => permisos.includes(p));
 
     await TestBed.configureTestingModule({
@@ -322,7 +446,7 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     fixture = TestBed.createComponent(AuditoriaLealtadComponent);
   }
 
-  it('con loyalty:auditoria Y loyalty:config, muestra las 4 pestañas', async () => {
+  it('con loyalty:auditoria Y loyalty:config, muestra las 5 pestañas', async () => {
     await montar(['loyalty:auditoria', 'loyalty:config']);
     fixture.detectChanges();
 
@@ -331,15 +455,40 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     expect(texto).toContain('Ventas fallidas');
     expect(texto).toContain('Retiros');
     expect(texto).toContain('Pagos Kore');
+    expect(texto).toContain('Congelamiento Kore');
   });
 
-  it('SOLO con loyalty:config, oculta "Eventos OTP" y "Pagos Kore" (mismo permiso: loyalty:auditoria)', async () => {
+  it('SOLO con loyalty:config, oculta "Eventos OTP", "Pagos Kore" y "Congelamiento Kore" (mismo permiso: loyalty:auditoria)', async () => {
     await montar(['loyalty:config']);
     fixture.detectChanges();
 
     const texto = fixture.nativeElement.textContent;
     expect(texto).not.toContain('Eventos OTP');
     expect(texto).not.toContain('Pagos Kore');
+    expect(texto).not.toContain('Congelamiento Kore');
+  });
+
+  it('pestaña "Congelamiento Kore": renderiza fecha/tarjeta/evento/detalle para ambos tipos de evento', async () => {
+    await montar(['loyalty:auditoria']);
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({
+      total: 2,
+      eventos: [
+        eventoCongelamiento({ cardId: 'card-a', tipoEvento: 'desactivacion_tarjeta' }),
+        eventoCongelamiento({
+          cardId: 'card-b', tipoEvento: 'cancelacion_puntos', puntos: '-50.00', saldoResultante: '0.00', cambios: undefined,
+        }),
+      ],
+    }));
+    fixture.detectChanges();
+    fixture.componentInstance.cambiarPestana('congelamiento-kore');
+    fixture.detectChanges();
+
+    const texto = fixture.nativeElement.textContent;
+    expect(texto).toContain('card-a');
+    expect(texto).toContain('Desactivación de tarjeta');
+    expect(texto).toContain('card-b');
+    expect(texto).toContain('Cancelación de puntos');
+    expect(texto).toContain('-50.00');
   });
 
   it('pestaña "Pagos Kore": renderiza fecha/endpoint/resultado, payload colapsado por default, se expande al hacer clic', async () => {

@@ -29,6 +29,7 @@ import {
   LoyaltyKoreVentaFallida, LoyaltyKoreVentaRetiroConDeposito,
   LoyaltySecurityEventFilter, LoyaltySecurityEventListResult,
   LoyaltyKoreVentaLogFilter, LoyaltyKoreVentaLogListResult,
+  LoyaltyCongelamientoKoreFilter, LoyaltyCongelamientoKoreListResult,
   LoyaltyCardPendienteRevisionKoreListResult,
   LoyaltyCardsExportFilter, LoyaltyCardsExportResult,
   LoyaltyLedgerExportFilter, LoyaltyLedgerExportResult,
@@ -475,6 +476,14 @@ export class LoyaltyService {
   // request real a /venta y /ventas, con su resultado. Ver loyalty-kore-venta-log.service.js.
   listarVentasLogKore(filtro: LoyaltyKoreVentaLogFilter = {}): Observable<LoyaltyKoreVentaLogListResult> {
     return this.api.get<LoyaltyKoreVentaLogListResult>('/loyalty/kore/ventas-log', { ...filtro });
+  }
+
+  // Auditoría del webhook de congelamiento por inactividad de Kore (2026-12-22, Opción C de la
+  // investigación cerrada con el usuario, loyalty:auditoria) — combina desactivacion_tarjeta
+  // (LoyaltyCardAuditLog) + cancelacion_puntos (LoyaltyPointsLedger). Ver
+  // loyalty-kore-congelamiento-auditoria.service.js.
+  listarAuditoriaCongelamientoKore(filtro: LoyaltyCongelamientoKoreFilter = {}): Observable<LoyaltyCongelamientoKoreListResult> {
+    return this.api.get<LoyaltyCongelamientoKoreListResult>('/loyalty/auditoria/congelamiento-kore', { ...filtro });
   }
 
   // Consulta pública (D13: '/loyalty/public/' está excluido del uriMatcher de

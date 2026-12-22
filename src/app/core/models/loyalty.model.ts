@@ -806,6 +806,39 @@ export interface LoyaltyKoreVentaLogListResult {
   logs: LoyaltyKoreVentaLog[];
 }
 
+// ── Auditoría del webhook de congelamiento por inactividad de Kore (2026-12-22, Opción C de la
+// investigación cerrada con el usuario) — combina, SIN migración ni modelo nuevo, lo que
+// `desactivacion_tarjeta` (LoyaltyCardAuditLog) y `cancelacion_puntos` (LoyaltyPointsLedger) ya
+// persisten. `tipoEvento` distingue el origen de cada fila combinada — el resto de los campos
+// varía según ese origen (ver loyalty-kore-congelamiento-auditoria.service.js en el backend).
+export interface LoyaltyCongelamientoKoreEvento {
+  tipoEvento: 'desactivacion_tarjeta' | 'cancelacion_puntos';
+  cardId: string;
+  fecha: string;
+  usuarioId: string | null;
+  usuarioNombre: string | null;
+  // Solo 'desactivacion_tarjeta' — { activa: { antes: true, despues: false } }.
+  cambios?: Record<string, { antes: unknown; despues: unknown }>;
+  // Solo 'cancelacion_puntos'.
+  puntos?: string;
+  saldoResultante?: string;
+  justificacion?: string | null;
+  referenciaExterna?: string | null;
+}
+
+// Todos los filtros son opcionales — ApiService.get() ya descarta claves null/undefined/''.
+export interface LoyaltyCongelamientoKoreFilter {
+  desde?: string;
+  hasta?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface LoyaltyCongelamientoKoreListResult {
+  total: number;
+  eventos: LoyaltyCongelamientoKoreEvento[];
+}
+
 // ── PR7: Public lookup (POST /api/loyalty/public/consulta, D8: never recent
 // activity in the response — spec loyalty-public-lookup "Minimal Response
 // Payload", confirmed with the user 2026-10-15) ─────────────────────────────
