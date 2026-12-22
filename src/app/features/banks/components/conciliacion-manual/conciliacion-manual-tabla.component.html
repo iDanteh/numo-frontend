@@ -45,7 +45,7 @@
         </div>
       </div>
 
-      <!-- Fila 2: filtros secundarios compactos (Facturación, Tipo) + expandir/contraer todo -->
+      <!-- Fila 2: filtros secundarios compactos (Facturación, Tipo) -->
       <div class="cmt-toolbar-fila cmt-toolbar-fila--secundaria">
         <label class="cmt-campo">
           <span>Facturación</span>
@@ -64,11 +64,6 @@
             <option value="retiro">Retiro</option>
           </select>
         </label>
-
-        <button *ngIf="modoInspeccion === 'fila'" type="button" class="cmt-expandir-btn"
-                (click)="toggleExpandirTodo()">
-          {{ todosExpandidos ? 'Contraer todo' : 'Expandir todo' }}
-        </button>
       </div>
     </div>
 

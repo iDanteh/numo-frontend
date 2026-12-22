@@ -264,43 +264,70 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     });
   });
 
-  // ── Export Póliza NI (2026-12-22) — mismo patrón de blob-download que
-  // conciliacion-real-panel.component.spec.ts#exportarNoConciliados() ──────────────────
-  describe('exportarPolizaNi()', () => {
-    it('sin corrida seleccionada: no hace nada', () => {
+  // ── Export Póliza NI (2026-12-22) — modal propio para el folio (reemplaza el
+  // window.prompt() genérico de la primera versión) + mismo patrón de blob-download
+  // que conciliacion-real-panel.component.spec.ts#exportarNoConciliados() ────────────
+  describe('exportarPolizaNi() / confirmarExportPolizaNi()', () => {
+    it('sin corrida seleccionada: no abre el modal', () => {
       component.exportarPolizaNi();
+      expect(component.exportFolioModalAbierto).toBe(false);
       expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
     });
 
-    it('usuario cancela el prompt del folio: no llama al servicio', () => {
+    it('con corrida seleccionada: abre el modal con el campo de folio vacío', () => {
       fixture.detectChanges(); // auto-selecciona run-1
-      spyOn(window, 'prompt').and.returnValue(null);
+      component.exportFolioInput = 'resto-de-una-vez-anterior';
 
       component.exportarPolizaNi();
 
+      expect(component.exportFolioModalAbierto).toBe(true);
+      expect(component.exportFolioInput).toBe('');
       expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
     });
 
-    it('folio no numérico o menor a 1: muestra error y no llama al servicio', () => {
+    it('cerrarExportFolioModal: cierra el modal sin llamar al servicio', () => {
       fixture.detectChanges();
-      spyOn(window, 'prompt').and.returnValue('abc');
-
       component.exportarPolizaNi();
+
+      component.cerrarExportFolioModal();
+
+      expect(component.exportFolioModalAbierto).toBe(false);
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+    });
+
+    it('Escape cierra el modal de folio (tiene prioridad sobre el drawer de historial)', () => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+
+      component.onEscapeKey();
+
+      expect(component.exportFolioModalAbierto).toBe(false);
+    });
+
+    it('folio no numérico o menor a 1: muestra error dentro del modal, sin llamar al servicio ni cerrarlo', () => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+      component.exportFolioInput = 'abc';
+
+      component.confirmarExportPolizaNi();
 
       expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
       expect(component.exportPolizaNiError).toContain('entero mayor a 0');
+      expect(component.exportFolioModalAbierto).toBe(true);
     });
 
-    it('éxito: llama al servicio con runId y folio, y dispara la descarga del blob', () => {
+    it('éxito: cierra el modal, llama al servicio con runId y folio, y dispara la descarga del blob', () => {
       fixture.detectChanges();
-      spyOn(window, 'prompt').and.returnValue('198');
+      component.exportarPolizaNi();
+      component.exportFolioInput = '198';
       const blob = new Blob(['excel']);
       serviceSpy.exportarPolizaNi.and.returnValue(of(blob));
       const createObjectURLSpy = spyOn(URL, 'createObjectURL').and.returnValue('blob:fake');
       spyOn(URL, 'revokeObjectURL');
 
-      component.exportarPolizaNi();
+      component.confirmarExportPolizaNi();
 
+      expect(component.exportFolioModalAbierto).toBe(false);
       expect(serviceSpy.exportarPolizaNi).toHaveBeenCalledWith('run-1', 198);
       expect(createObjectURLSpy).toHaveBeenCalledWith(blob);
       expect(component.exportandoPolizaNi).toBe(false);
@@ -309,11 +336,12 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
 
     it('error entregado como Blob: lo lee como texto y muestra el mensaje real', (done) => {
       fixture.detectChanges();
-      spyOn(window, 'prompt').and.returnValue('198');
+      component.exportarPolizaNi();
+      component.exportFolioInput = '198';
       const errorBlob = new Blob([JSON.stringify({ error: 'No hay depósitos pendientes de póliza NI en esta corrida' })], { type: 'application/json' });
       serviceSpy.exportarPolizaNi.and.returnValue(throwError(() => ({ error: errorBlob })));
 
-      component.exportarPolizaNi();
+      component.confirmarExportPolizaNi();
 
       setTimeout(() => {
         expect(component.exportPolizaNiError).toBe('No hay depósitos pendientes de póliza NI en esta corrida');
@@ -322,14 +350,13 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       }, 50);
     });
 
-    it('no permite exportar 2 veces en simultáneo', () => {
+    it('no permite abrir el modal 2 veces mientras ya está exportando', () => {
       fixture.detectChanges();
-      spyOn(window, 'prompt').and.returnValue('198');
       component.exportandoPolizaNi = true;
 
       component.exportarPolizaNi();
 
-      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+      expect(component.exportFolioModalAbierto).toBe(false);
     });
   });
 });

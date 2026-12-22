@@ -194,9 +194,9 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
    *  Facturado/No facturado: no tienen ningún CxC con el que coincidir.
    *
    *  Memoizado (2026-12-22): antes refiltraba `lineas` completo en cada acceso -- con
-   *  OnPush siguen siendo pocos los ciclos de CD, pero el template lee este getter 2-3
-   *  veces por ciclo (el `*ngIf` de "sin resultados", el `*ngFor`, y `todosExpandidos`),
-   *  así que sin cache se filtraba 2-3 veces lo mismo en cada tecla del buscador. */
+   *  OnPush siguen siendo pocos los ciclos de CD, pero el template lee este getter 2
+   *  veces por ciclo (el `*ngIf` de "sin resultados" y el `*ngFor`), así que sin cache
+   *  se filtraba 2 veces lo mismo en cada tecla del buscador. */
   get lineasFiltradas(): LineaConCruce[] {
     const clave = `${this.filtroFacturado}|${this.filtroResultado}|${this.filtroTipo}|${this.busqueda}`;
     if (this.lineas !== this._filtradasCacheLineas || clave !== this._filtradasCacheClave) {
@@ -329,15 +329,6 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   cerrarPanel(): void {
     this.panelAbierto = null;
-  }
-
-  get todosExpandidos(): boolean {
-    return this.lineasFiltradas.length > 0 && this.lineasFiltradas.every((l) => this.isExpanded(l.idx));
-  }
-
-  toggleExpandirTodo(): void {
-    if (this.todosExpandidos) { this._expandedIdx.clear(); return; }
-    this.lineasFiltradas.forEach((l) => this._expandedIdx.add(l.idx));
   }
 
   /** Total de CxCs de una línea, sumando todos sus movimientos — para mostrar un

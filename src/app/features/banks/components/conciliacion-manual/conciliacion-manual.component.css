@@ -41,7 +41,10 @@
   position: sticky; top: 0; z-index: 5; background: var(--cm-canvas); padding-top: 1.25rem;
 }
 
-.cm-head { margin-bottom: .75rem; }
+/* Volver al mismo nivel que el título (pedido explícito del usuario, 2026-12-22):
+   antes .cm-head era una fila propia arriba de .cm-barra -- ahora vive dentro de
+   .cm-barra-titulo, en línea con "Conciliación Manual". */
+.cm-titulo-fila { display: flex; align-items: center; gap: .6rem; }
 .cm-back-btn {
   display: inline-flex; align-items: center; gap: .3rem; width: fit-content;
   padding: .28rem .55rem; border: 1px solid var(--cm-line); border-radius: 7px;
@@ -87,9 +90,12 @@
   transition: background .12s, color .12s;
 }
 .cm-periodo-flecha:hover { background: var(--cm-accent-soft); color: var(--cm-accent); }
-.cm-periodo-label {
+/* Reemplaza el <span> de solo lectura (pedido explícito del usuario, 2026-12-22: antes
+   había que ir mes a mes con las flechas, tardado para saltar varios meses). */
+.cm-periodo-mes {
   font-family: var(--cm-font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px;
   font-weight: 600; color: var(--cm-ink); white-space: nowrap; min-width: 6.5rem; text-align: center;
+  border: none; background: none; cursor: pointer; padding: 0;
 }
 .cm-periodo-anio {
   width: 3.2rem; border: none; border-left: 1px solid var(--cm-line); border-radius: 0;
@@ -252,3 +258,31 @@
 .cm-wrap :is(button, select, input, a, [tabindex]):focus-visible {
   outline: 2px solid var(--cm-accent); outline-offset: 2px;
 }
+
+/* Modal de folio de la Póliza NI -- mismo lenguaje visual que
+   conciliacion-manual-vincular-modal.component.css (backdrop + tarjeta centrada). */
+.cm-folio-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 950;
+  display: flex; align-items: center; justify-content: center; padding: 1rem;
+}
+.cm-folio-modal {
+  background: var(--cm-surface); border-radius: 12px; padding: 1.1rem 1.2rem; width: 100%;
+  max-width: 320px; box-shadow: 0 16px 48px rgba(0,0,0,.2); font-family: inherit;
+}
+.cm-folio-titulo { font-family: var(--cm-font-display); font-size: 1.02rem; font-weight: 700; color: var(--cm-ink); margin: 0; }
+.cm-folio-sub { font-size: .8rem; color: var(--cm-ink-subtle); margin: .25rem 0 .8rem; }
+.cm-folio-campo { display: flex; flex-direction: column; gap: .25rem; font-size: 11.5px; font-weight: 600; color: var(--cm-ink-subtle); }
+.cm-folio-campo input {
+  border: 1px solid var(--cm-line); border-radius: 7px; padding: .5rem .6rem; font-size: 13px;
+  color: var(--cm-ink); font-family: var(--cm-font-mono);
+}
+.cm-folio-error { font-size: 11.5px; color: var(--cm-rose); margin: .5rem 0 0; }
+.cm-folio-acciones { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.cm-folio-btn {
+  border-radius: 7px; padding: .4rem .9rem; font-size: 12.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer; border: 1px solid transparent;
+}
+.cm-folio-btn--secundario { border-color: var(--cm-line); background: var(--cm-surface); color: var(--cm-ink); }
+.cm-folio-btn--secundario:hover { background: var(--cm-accent-soft); }
+.cm-folio-btn--primario { background: var(--cm-accent); color: #fff; }
+.cm-folio-btn--primario:hover { background: var(--cm-accent-hover); }

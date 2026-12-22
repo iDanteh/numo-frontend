@@ -50,13 +50,6 @@
 .cmt-modo-btn + .cmt-modo-btn { border-left: 1px solid var(--cm-line, #E2E8F0); }
 .cmt-modo-btn--activo { background: var(--cm-accent-soft, #EFF6FF); color: var(--cm-accent, #1D4ED8); }
 
-.cmt-expandir-btn {
-  margin-left: auto; border: 1px dashed var(--cm-line, #E2E8F0); background: none; border-radius: 7px;
-  padding: .35rem .7rem; font-size: 11.5px; font-weight: 600; color: var(--cm-ink-muted, #475569);
-  font-family: inherit; cursor: pointer;
-}
-.cmt-expandir-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
-
 .cmt-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: var(--cm-ink-subtle, #64748B); font-weight: 600; }
 /* `<select>` nativo (semántica intacta, sin reemplazarlo por un dropdown custom) con
    el mismo lenguaje visual --cm-* que el resto de la vista (botones/inputs ya

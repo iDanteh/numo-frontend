@@ -153,6 +153,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.exportFolioModalAbierto) { this.cerrarExportFolioModal(); return; }
     if (this.historialDrawerAbierto) this.cerrarHistorialDrawer();
   }
 
@@ -344,23 +345,42 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   exportandoPolizaNi = false;
   exportPolizaNiError: string | null = null;
 
+  /** Modal de folio (pedido explícito del usuario, 2026-12-22: reemplaza el
+   *  window.prompt() genérico que se usó en la primera versión de este export) --
+   *  mismo patrón visual que conciliacion-manual-vincular-modal.component.css
+   *  (backdrop fijo + tarjeta centrada), pero sin un componente aparte: un solo
+   *  campo numérico no justifica el overhead de otro componente standalone. */
+  exportFolioModalAbierto = false;
+  exportFolioInput = '';
+
   /** Export de Póliza NI (Depósitos No Identificados) de la corrida seleccionada --
    *  pedido explícito del usuario (2026-12-22), deliberadamente separado de la feature
-   *  Pólizas DNI (poliza-dni.component.ts). Sin estado: el folio se captura a mano con
-   *  window.prompt() -- mismo patrón ya establecido en admin-ops-panel.component.ts para
-   *  folios puntuales (reset-recompute/backfill), no un modal nuevo para un solo campo.
-   *  Descarga del blob: mismo patrón que conciliacion-real-panel.component.ts#
-   *  exportarNoConciliados (createObjectURL -> <a download> -> revokeObjectURL). */
+   *  Pólizas DNI (poliza-dni.component.ts). Sin estado: el folio se captura a mano en
+   *  el modal de abajo. Abre el modal; la llamada real al servicio la hace
+   *  confirmarExportPolizaNi(). */
   exportarPolizaNi(): void {
+    if (!this.corridaSeleccionada || this.exportandoPolizaNi) return;
+    this.exportFolioInput = '';
+    this.exportPolizaNiError = null;
+    this.exportFolioModalAbierto = true;
+  }
+
+  cerrarExportFolioModal(): void {
+    this.exportFolioModalAbierto = false;
+  }
+
+  /** Confirmar del modal de folio -- valida y dispara la descarga del blob. Mismo
+   *  patrón que conciliacion-real-panel.component.ts#exportarNoConciliados
+   *  (createObjectURL -> <a download> -> revokeObjectURL). */
+  confirmarExportPolizaNi(): void {
     const corrida = this.corridaSeleccionada;
-    if (!corrida || this.exportandoPolizaNi) return;
-    const folioTexto = window.prompt('Folio de la póliza NI (CONTPAQ):');
-    if (!folioTexto) return;
-    const folio = Number(folioTexto.trim());
+    if (!corrida) return;
+    const folio = Number(this.exportFolioInput.trim());
     if (!Number.isInteger(folio) || folio < 1) {
       this.exportPolizaNiError = 'El folio debe ser un número entero mayor a 0.';
       return;
     }
+    this.exportFolioModalAbierto = false;
     this.exportandoPolizaNi = true;
     this.exportPolizaNiError = null;
     this.service.exportarPolizaNi(corrida.runId, folio).subscribe({
