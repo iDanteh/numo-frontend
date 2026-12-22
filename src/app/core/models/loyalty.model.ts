@@ -814,6 +814,11 @@ export interface LoyaltyKoreVentaLogListResult {
 export interface LoyaltyCongelamientoKoreEvento {
   tipoEvento: 'desactivacion_tarjeta' | 'cancelacion_puntos';
   cardId: string;
+  // Teléfono/nombre de la tarjeta asociada (2026-12-22, pedido explícito del usuario: la columna
+  // "Tarjeta" mostraba el UUID crudo) — vienen de un join de solo lectura, null si por lo que sea
+  // la tarjeta ya no existe (no debería pasar, cardId no es borrable, pero no se asume).
+  telefono: string | null;
+  nombreCliente: string | null;
   fecha: string;
   usuarioId: string | null;
   usuarioNombre: string | null;
@@ -832,6 +837,10 @@ export interface LoyaltyCongelamientoKoreFilter {
   hasta?: string;
   limit?: number;
   offset?: number;
+  // Buscador (2026-12-22, pedido explícito del usuario) — mismo criterio que LoyaltyCardListFilter:
+  // prefijo de teléfono O coincidencia parcial de nombre, resuelto por el backend contra la
+  // tarjeta asociada.
+  search?: string;
 }
 
 export interface LoyaltyCongelamientoKoreListResult {

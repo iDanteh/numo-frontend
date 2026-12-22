@@ -220,6 +220,8 @@
     <!-- ═══════════════════ CONGELAMIENTO KORE: desactivacion_tarjeta + cancelacion_puntos ═══════════════════ -->
     <ng-container *ngIf="pestana === 'congelamiento-kore' && canVerCongelamientoKore()">
       <div class="al-filters">
+        <input class="al-input" type="text" placeholder="Teléfono o nombre del cliente"
+               [(ngModel)]="searchCongelamiento" (keyup.enter)="aplicarFiltrosCongelamiento()">
         <app-date-range-popover variant="field" [fechaInicio]="desdeCongelamiento" [fechaFin]="hastaCongelamiento" (rangeChange)="onRangoCongelamiento($event)"></app-date-range-popover>
 
         <button type="button" class="al-filter-btn" (click)="aplicarFiltrosCongelamiento()">Filtrar</button>
@@ -240,6 +242,7 @@
           <tr>
             <th>Fecha</th>
             <th>Tarjeta</th>
+            <th>Cliente</th>
             <th>Evento</th>
             <th>Detalle</th>
             <th class="al-th-chevron"></th>
@@ -248,7 +251,14 @@
         <tbody>
           <tr *ngFor="let ev of eventosCongelamiento">
             <td class="al-fecha">{{ ev.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
-            <td class="al-telefono">{{ ev.cardId }}</td>
+            <td class="al-telefono">
+              <span *ngIf="ev.telefono; else sinTarjeta" class="al-telefono-link" role="link" tabindex="0"
+                    title="Ver tarjeta"
+                    (click)="irATarjetaPorTelefono(ev.telefono, $event)"
+                    (keyup.enter)="irATarjetaPorTelefono(ev.telefono, $event)">{{ ev.telefono }}</span>
+              <ng-template #sinTarjeta>—</ng-template>
+            </td>
+            <td>{{ ev.nombreCliente || '—' }}</td>
             <td>
               <span class="al-badge" [class.al-badge--fallo]="ev.tipoEvento === 'cancelacion_puntos'">
                 {{ tipoEventoCongelamientoLabel(ev.tipoEvento) }}
@@ -258,7 +268,7 @@
             <td class="al-row-chevron"></td>
           </tr>
           <tr *ngIf="!loadingCongelamiento && !eventosCongelamiento.length">
-            <td colspan="5" class="al-empty">Sin eventos para estos filtros.</td>
+            <td colspan="6" class="al-empty">Sin eventos para estos filtros.</td>
           </tr>
         </tbody>
       </table>

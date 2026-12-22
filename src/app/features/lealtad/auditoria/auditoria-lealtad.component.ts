@@ -85,6 +85,10 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
   desdeCongelamiento = '';
   hastaCongelamiento = '';
   offsetCongelamiento = 0;
+  // Buscador por teléfono/nombre (2026-12-22, pedido explícito del usuario) — mismo criterio que
+  // el resto de pestañas: el backend resuelve contra la tarjeta asociada (join), acá solo se
+  // arma el param.
+  searchCongelamiento = '';
 
   readonly TIPOS: { value: LoyaltySecurityEventTipo; label: string; grupo: string }[] = [
     { value: 'solicitud_codigo', label: 'Solicitud de código', grupo: 'Consulta pública' },
@@ -346,6 +350,7 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
       hasta: this.hastaCongelamiento || undefined,
       limit: this.LIMIT,
       offset: this.offsetCongelamiento,
+      search: this.searchCongelamiento.trim() || undefined,
     }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (res) => {
         this.eventosCongelamiento = res.eventos;
@@ -367,11 +372,12 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
   limpiarFiltrosCongelamiento(): void {
     this.desdeCongelamiento = '';
     this.hastaCongelamiento = '';
+    this.searchCongelamiento = '';
     this.aplicarFiltrosCongelamiento();
   }
 
   get filtrosCongelamientoActivos(): boolean {
-    return !!(this.desdeCongelamiento || this.hastaCongelamiento);
+    return !!(this.desdeCongelamiento || this.hastaCongelamiento || this.searchCongelamiento.trim());
   }
 
   onRangoCongelamiento(rango: { fechaInicio: string; fechaFin: string }): void {
@@ -432,9 +438,10 @@ export class AuditoriaLealtadComponent implements OnInit, OnDestroy {
   exportarCongelamientoCsv(): void {
     exportarCsv(
       `lealtad-congelamiento-kore-${this._fechaHoy()}.csv`,
-      ['Fecha', 'Tarjeta', 'Evento', 'Detalle'],
+      ['Fecha', 'Teléfono', 'Cliente', 'Evento', 'Detalle'],
       this.eventosCongelamiento.map((ev) => [
-        ev.fecha, ev.cardId, this.tipoEventoCongelamientoLabel(ev.tipoEvento), this.detalleCongelamiento(ev),
+        ev.fecha, ev.telefono ?? '', ev.nombreCliente ?? '',
+        this.tipoEventoCongelamientoLabel(ev.tipoEvento), this.detalleCongelamiento(ev),
       ]),
     );
   }
