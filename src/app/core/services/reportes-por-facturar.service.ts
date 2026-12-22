@@ -251,6 +251,8 @@ export class ReportesPorFacturarService {
     motivo?: string; agregar?: string[];
     /** Por qué se agregan las ventas (obligatorio si se agregan, 2026-12-17). */
     motivoAgregar?: string;
+    /** Ventas que se mueven de categoría (`a` = destino) y por qué (2026-12-22, permiso mover). */
+    mover?: VentaPorMover[]; motivoMover?: string;
     /** 2026-12-17: cálculo de la ficha generada (vale 10 min en el servidor): guardar sin volver a Kore. */
     calculoId?: string | null;
   }): Observable<FichaGuardada> {
@@ -411,6 +413,9 @@ export interface GlobalMostradorFicha {
 }
 
 /** Un cobro / salida de la caja que forma la ficha (rastro venta → factura / global). */
+/** Venta que se mueve de categoría al guardar la ficha (2026-12-22). */
+export interface VentaPorMover { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null; a: string; }
+
 export interface DetalleFicha {
   dia:          string;
   serie:        string;
@@ -450,6 +455,10 @@ export interface DetalleFicha {
   motivoAgregar?:    string | null;
   conceptoOriginal?: string | null;
   ventaQuitadaId?:   string | null;
+  /** Movida de categoría (2026-12-22): de cuál, por qué y quién. */
+  conceptoMovidoDe?: keyof MontosFicha | null;
+  motivoMover?:      string | null;
+  movidaPor?:        string | null;
   fecha:        string;
   importe:      number;
 }
