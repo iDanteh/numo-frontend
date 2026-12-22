@@ -5,9 +5,9 @@ import { ConciliacionManualCruceDetalleComponent } from './conciliacion-manual-c
 import { CxcConPolizas } from '../../../../core/models/conciliacion-manual.model';
 
 describe('ConciliacionManualCruceDetalleComponent (TestBed, Chrome real vía Karma)', () => {
-  function crear(cxc: CxcConPolizas) {
+  function crear(cxc: Omit<CxcConPolizas, 'erpId'> & { erpId?: string | null }) {
     const fixture = TestBed.createComponent(ConciliacionManualCruceDetalleComponent);
-    fixture.componentInstance.cxc = cxc;
+    fixture.componentInstance.cxc = { erpId: null, ...cxc };
     fixture.detectChanges();
     return fixture;
   }

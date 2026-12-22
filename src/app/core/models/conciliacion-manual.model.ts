@@ -7,9 +7,16 @@
  * consume el endpoint nuevo `GET /conciliacion-real/corridas/:runId/cruce-polizas`,
  * no los 4 endpoints ya existentes de Fase A/B.
  *
- * Alcance explícito: vista de SOLO LECTURA, con UNA excepción puntual (pedido explícito
- * del usuario, 2026-12-22) -- justificación manual de un retiro sin CxC/ficha, ver
- * `MovimientoConCxcs.justificacionManual` más abajo. Ninguna otra acción de escritura.
+ * Alcance explícito: vista de SOLO LECTURA, con 2 excepciones puntuales (pedido explícito
+ * del usuario, 2026-12-22): justificación manual de un retiro sin CxC/ficha (ver
+ * `MovimientoConCxcs.justificacionManual`), y vincular/desvincular CxC/ficha/Ficha de
+ * efectivo vía un modal simplificado propio (ver conciliacion-manual-vincular-modal.
+ * component.ts) -- NO reusa erp-modal.component.ts (2800+ líneas, acoplado al panel de
+ * Cobro y a la búsqueda en vivo contra Kore de la pantalla principal de Bancos; reusarlo
+ * acá hubiera sido mucho esfuerzo y riesgo de romper esa otra pantalla). El modal nuevo
+ * reusa solo los métodos ya existentes de bank.service.ts (buscarCfdis,
+ * resolverCuentaPorSerieFolio, setErpIds/removeErpId, buscarFichasEfectivoCandidatas,
+ * setFichaEfectivoIds/removeFichaEfectivoId, setFicha/deleteFicha) -- ninguno nuevo.
  */
 
 import { ConciliacionRealResultadoLinea } from './conciliacion-real.model';
@@ -32,6 +39,10 @@ export interface CxcPoliza {
 /** Una CxC vinculada a un BankMovement (snapshot de erpLinks[], backend) ya cruzada
  *  contra Fase B. */
 export interface CxcConPolizas {
+  /** erpLinks[].erpId real (pedido explícito del usuario, 2026-12-22) -- hace falta para
+   *  poder desvincularla (bankService.removeErpId) desde el modal simplificado de esta
+   *  vista; antes la proyección de solo lectura nunca lo necesitaba. */
+  erpId: string | null;
   serie: string | null;
   folioExterno: string | null;
   folioFiscal: string | null;
@@ -41,6 +52,8 @@ export interface CxcConPolizas {
 /** Una Ficha de efectivo vinculada a un BankMovement (snapshot de fichaEfectivoLinks[],
  *  backend) — "Fichas de efectivo ↔ Depósito en efectivo". */
 export interface FichaEfectivoLink {
+  /** fichaEfectivoLinks[].fichaEfectivoId real -- mismo motivo que `erpId` arriba. */
+  fichaEfectivoId: string | null;
   folio: number | null;
   anio: number | null;
   sucursal: string | null;

@@ -220,7 +220,10 @@
     </div>
 
     <div class="cmt-etapa">
-      <div class="cmt-etapa-titulo">03. Póliza CONTPAQ · Fase B</div>
+      <div class="cmt-etapa-titulo">
+        03. Póliza CONTPAQ · Fase B
+        <button type="button" class="cmt-vincular-btn" (click)="abrirVincular(mov)">Vincular / Ajustar</button>
+      </div>
       <div *ngIf="mov.cxcs.length === 0 && mov.ficha" class="cmt-con-ficha">
         Identificado con ficha {{ mov.ficha }} (sin CxC: no corresponde a factura/pago en el ERP).
       </div>
@@ -276,3 +279,10 @@
   [movimiento]="diferenciaAbierta.movimiento"
   (cerrar)="cerrarDiferencia()">
 </app-conciliacion-manual-diferencia-modal>
+
+<app-conciliacion-manual-vincular-modal
+  *ngIf="vincularAbierto"
+  [movimiento]="vincularAbierto"
+  (cerrado)="cerrarVincular()"
+  (guardado)="onVincularGuardado()">
+</app-conciliacion-manual-vincular-modal>

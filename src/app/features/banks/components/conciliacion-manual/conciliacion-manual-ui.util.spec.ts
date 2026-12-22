@@ -20,7 +20,7 @@ function movimiento(overrides: Partial<MovimientoConCxcs> = {}): MovimientoConCx
 }
 
 function cxc(overrides: Partial<CxcConPolizas> = {}): CxcConPolizas {
-  return { serie: 'E0', folioExterno: '1', folioFiscal: null, polizas: [], ...overrides };
+  return { erpId: null, serie: 'E0', folioExterno: '1', folioFiscal: null, polizas: [], ...overrides };
 }
 
 describe('conciliacion-manual-ui.util', () => {

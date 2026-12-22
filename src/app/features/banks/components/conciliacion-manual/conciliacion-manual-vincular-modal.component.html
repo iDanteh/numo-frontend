@@ -1,0 +1,89 @@
+<div class="cmvm-backdrop" (click)="cerrar()">
+  <div class="cmvm-modal" role="dialog" aria-modal="true" aria-label="Vincular movimiento" (click)="$event.stopPropagation()">
+    <div class="cmvm-head">
+      <span class="cmvm-title">Vincular — Folio NUMO {{ movimiento.folioNumo ?? 'N/D' }}</span>
+      <button type="button" class="cmvm-cerrar" (click)="cerrar()" aria-label="Cerrar">✕</button>
+    </div>
+
+    <!-- ── CxC ──────────────────────────────────────────────────────────────── -->
+    <div class="cmvm-seccion" *ngIf="auth.hasPermission('banks:erp:read')">
+      <span class="cmvm-seccion-titulo">Cuentas por cobrar (CxC)</span>
+
+      <div class="cmvm-cxc-chip" *ngFor="let cxc of movimiento.cxcs">
+        <span>{{ cxc.serie ?? '—' }}-{{ cxc.folioExterno ?? '—' }}</span>
+        <button type="button" class="cmvm-chip-rm" *ngIf="auth.hasPermission('banks:erp:unlink') && cxc.erpId"
+                [disabled]="cxcUnlinkingId === cxc.erpId"
+                (click)="desvincularCxc(cxc.erpId!)" title="Desvincular">
+          {{ cxcUnlinkingId === cxc.erpId ? '…' : '✕' }}
+        </button>
+      </div>
+
+      <div class="cmvm-buscador" *ngIf="auth.hasPermission('banks:erp:link')">
+        <input type="text" class="cmvm-input" placeholder="Serie-Folio (ej. E0-123456)"
+               [(ngModel)]="cxcSearchInput" (keyup.enter)="buscarCxc()">
+        <button type="button" class="cmvm-btn" [disabled]="cxcSearching" (click)="buscarCxc()">
+          {{ cxcSearching ? 'Buscando…' : 'Buscar' }}
+        </button>
+      </div>
+
+      <div class="cmvm-error" *ngIf="cxcSearchError">{{ cxcSearchError }}</div>
+
+      <ul class="cmvm-resultados" *ngIf="cxcResultados.length > 0">
+        <li *ngFor="let r of cxcResultados">
+          <span>{{ r.serie }}-{{ r.folio }} · {{ r.total | number:'1.2-2' }}</span>
+          <button type="button" class="cmvm-btn cmvm-btn--sm" [disabled]="!!cxcLinkingId"
+                  (click)="vincularCxc(r)">
+            {{ cxcLinkingId === r.uuid ? 'Vinculando…' : 'Vincular' }}
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <!-- ── Ficha simple ─────────────────────────────────────────────────────── -->
+    <div class="cmvm-seccion" *ngIf="auth.hasPermission('banks:ficha') || movimiento.ficha">
+      <span class="cmvm-seccion-titulo">Ficha</span>
+      <div class="cmvm-buscador" *ngIf="auth.hasPermission('banks:ficha')">
+        <input type="text" class="cmvm-input" placeholder="Ficha (ej. ticket de depósito)" [(ngModel)]="fichaInput">
+        <button type="button" class="cmvm-btn" [disabled]="fichaSaving || !fichaInput.trim()" (click)="guardarFicha()">
+          {{ fichaSaving ? 'Guardando…' : 'Guardar' }}
+        </button>
+        <button type="button" class="cmvm-btn" *ngIf="movimiento.ficha" [disabled]="fichaSaving" (click)="eliminarFicha()">
+          Eliminar
+        </button>
+      </div>
+      <div class="cmvm-error" *ngIf="fichaError">{{ fichaError }}</div>
+    </div>
+
+    <!-- ── Ficha de efectivo ────────────────────────────────────────────────── -->
+    <div class="cmvm-seccion" *ngIf="auth.hasPermission('banks:ficha-efectivo:buscar')">
+      <span class="cmvm-seccion-titulo">Ficha de efectivo</span>
+
+      <div class="cmvm-cxc-chip" *ngFor="let fe of movimiento.fichaEfectivoLinks">
+        <span>{{ fe.folio ?? '—' }}/{{ fe.anio ?? '—' }}<ng-container *ngIf="fe.sucursal"> ({{ fe.sucursal }})</ng-container></span>
+        <button type="button" class="cmvm-chip-rm" *ngIf="auth.hasPermission('banks:erp:unlink') && fe.fichaEfectivoId"
+                [disabled]="fichaEfectivoUnlinkingId === fe.fichaEfectivoId"
+                (click)="desvincularFichaEfectivo(fe.fichaEfectivoId!)" title="Desvincular">
+          {{ fichaEfectivoUnlinkingId === fe.fichaEfectivoId ? '…' : '✕' }}
+        </button>
+      </div>
+
+      <button type="button" class="cmvm-btn" *ngIf="auth.hasPermission('banks:erp:link')"
+              [disabled]="fichaEfectivoLoading" (click)="buscarFichasEfectivo()">
+        {{ fichaEfectivoLoading ? 'Buscando…' : 'Buscar candidatas vigentes' }}
+      </button>
+
+      <div class="cmvm-error" *ngIf="fichaEfectivoError">{{ fichaEfectivoError }}</div>
+
+      <ul class="cmvm-resultados" *ngIf="fichaEfectivoCandidatas.length > 0">
+        <li *ngFor="let c of fichaEfectivoCandidatas">
+          <span>{{ c.folio ?? '—' }}/{{ c.anio ?? '—' }}<ng-container *ngIf="c.sucursal"> ({{ c.sucursal }})</ng-container> · {{ c.importe | number:'1.2-2' }}</span>
+          <button type="button" class="cmvm-btn cmvm-btn--sm"
+                  [disabled]="fichaEfectivoYaVinculada(c.id) || !!fichaEfectivoLinkingId"
+                  (click)="vincularFichaEfectivo(c)">
+            {{ fichaEfectivoYaVinculada(c.id) ? 'Ya vinculada' : (fichaEfectivoLinkingId === c.id ? 'Vinculando…' : 'Vincular') }}
+          </button>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>

@@ -129,7 +129,7 @@ describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)'
             saldoErp: null,
             justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
             cxcs: [{
-              serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
+              erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
               polizas: [{ polizaId: 348, polizaNumero: 802, folioContpaq: { folio: 802, tipo: 'contado' } }],
             }],
           }],

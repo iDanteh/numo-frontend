@@ -334,6 +334,13 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
       });
   }
 
+  /** El modal de vinculación simplificado (conciliacion-manual-vincular-modal.component.ts)
+   *  ya persistió su propio cambio -- acá solo se recarga el cruce completo, mismo criterio
+   *  que guardarJustificacionManual/eliminarJustificacionManual de arriba. */
+  onVincularGuardado(): void {
+    if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada);
+  }
+
   mesLabel(month: number): string {
     return this.MESES.find(m => m.value === month)?.label ?? String(month);
   }

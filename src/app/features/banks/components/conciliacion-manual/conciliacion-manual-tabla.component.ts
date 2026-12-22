@@ -66,6 +66,14 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   @Output() guardarJustificacion = new EventEmitter<{ movimiento: MovimientoConCxcs; nota: string }>();
   @Output() eliminarJustificacion = new EventEmitter<MovimientoConCxcs>();
 
+  /** Modal de vinculación simplificado (pedido explícito del usuario, 2026-12-22) -- a
+   *  diferencia del resto de esta vista, SÍ hace sus propias llamadas HTTP (inyecta
+   *  BankService directamente, ver conciliacion-manual-vincular-modal.component.ts) en vez
+   *  de emitir la intención hacia arriba: se emite `vincularGuardado` recién tras CADA
+   *  mutación exitosa, para que el container recargue el cruce completo (mismo criterio
+   *  que ya usa la justificación manual). */
+  @Output() vincularGuardado = new EventEmitter<void>();
+
   /** Borrador en memoria de la justificación en edición, por `movementId` -- separado de
    *  `mov.justificacionManual` (el valor ya guardado) para no pisarlo mientras se escribe. */
   drafts: Record<string, string> = {};
@@ -117,6 +125,10 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
    *  Diferencia") — null cuando está cerrado. */
   diferenciaAbierta: { linea: LineaConCruce; movimiento: MovimientoConCxcs } | null = null;
 
+  /** Modal de vinculación simplificado -- null cuando está cerrado, igual que
+   *  `diferenciaAbierta`. Solo necesita el movimiento (no la línea completa). */
+  vincularAbierto: MovimientoConCxcs | null = null;
+
   private _expandedIdx = new Set<number>();
 
   readonly RESULTADO_LABELS = RESULTADO_LABELS;
@@ -151,6 +163,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     if (!changes['lineas']) return;
     this.panelAbierto = null;
     this.diferenciaAbierta = null;
+    this.vincularAbierto = null;
     this._expandedIdx.clear();
     // Cualquier edición de justificación en curso apunta a un objeto `MovimientoConCxcs`
     // de la corrida anterior -- igual que el resto del estado de inspección de arriba, se
@@ -265,6 +278,21 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   cerrarDiferencia(): void {
     this.diferenciaAbierta = null;
+  }
+
+  abrirVincular(mov: MovimientoConCxcs): void {
+    this.vincularAbierto = mov;
+  }
+
+  cerrarVincular(): void {
+    this.vincularAbierto = null;
+  }
+
+  /** El modal de vinculación ya persistió -- se cierra y se avisa al container para que
+   *  recargue el cruce completo (mismo criterio que guardarJustificacion/eliminarJustificacion). */
+  onVincularGuardado(): void {
+    this.cerrarVincular();
+    this.vincularGuardado.emit();
   }
 
   resultadoLabel(resultado: ConciliacionRealResultadoLinea): string {
@@ -399,6 +427,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.vincularAbierto) { this.cerrarVincular(); return; }
     if (this.diferenciaAbierta) { this.cerrarDiferencia(); return; }
     if (this.panelAbierto) { this.cerrarPanel(); }
   }

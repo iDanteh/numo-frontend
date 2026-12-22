@@ -204,7 +204,15 @@
 .cmt-etapa-titulo {
   font-size: 9.5px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase;
   letter-spacing: .05em; margin-bottom: .4rem;
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
 }
+/* Modal de vinculación simplificado (2026-12-22) -- disparador del "03. Póliza CONTPAQ". */
+.cmt-vincular-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 6px;
+  padding: .2rem .5rem; font-size: 9.5px; font-weight: 700; text-transform: none; letter-spacing: normal;
+  color: var(--cm-ink, #0F172A); cursor: pointer; white-space: nowrap;
+}
+.cmt-vincular-btn:hover { background: var(--cm-chip-bg, #F1F5F9); }
 .cmt-etapa-datos { display: grid; grid-template-columns: auto 1fr; gap: .3rem .6rem; margin: 0; }
 .cmt-etapa-datos dt { font-size: 10px; color: var(--cm-ink-subtle, #94A3B8); white-space: nowrap; }
 .cmt-etapa-datos dd {

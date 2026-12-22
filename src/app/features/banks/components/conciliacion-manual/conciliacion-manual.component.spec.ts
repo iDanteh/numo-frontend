@@ -43,7 +43,7 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
       fichaEfectivoLinks: [],
       saldoErp: null,
       justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
-      cxcs: [{ serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
+      cxcs: [{ erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
     }],
   }],
 };

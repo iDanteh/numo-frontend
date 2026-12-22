@@ -127,7 +127,8 @@
         *ngIf="cruce"
         [lineas]="cruce.lineas"
         (guardarJustificacion)="guardarJustificacionManual($event)"
-        (eliminarJustificacion)="eliminarJustificacionManual($event)">
+        (eliminarJustificacion)="eliminarJustificacionManual($event)"
+        (vincularGuardado)="onVincularGuardado()">
       </app-conciliacion-manual-tabla>
     </ng-container>
 

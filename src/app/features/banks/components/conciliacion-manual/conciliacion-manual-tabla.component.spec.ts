@@ -17,7 +17,7 @@ const LINEA_CON_POLIZA: LineaConCruce = {
     saldoErp: null,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
     cxcs: [{
-      serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
+      erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
       polizas: [{ polizaId: 348, polizaNumero: 802, folioContpaq: { folio: 802, tipo: 'contado' } }],
     }],
   }],
@@ -32,7 +32,7 @@ const LINEA_SIN_POLIZA: LineaConCruce = {
     fichaEfectivoLinks: [],
     saldoErp: null,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
-    cxcs: [{ serie: 'B0', folioExterno: '260801108', folioFiscal: null, polizas: [] }],
+    cxcs: [{ erpId: 'CXC-2', serie: 'B0', folioExterno: '260801108', folioFiscal: null, polizas: [] }],
   }],
 };
 
@@ -68,7 +68,7 @@ const LINEA_CON_FICHA_EFECTIVO: LineaConCruce = {
     movementId: 'mov-5',
     folioNumo: '056252',
     ficha: null,
-    fichaEfectivoLinks: [{ folio: 1234, anio: 2026, sucursal: 'CEDIS', importe: 5667.46 }],
+    fichaEfectivoLinks: [{ fichaEfectivoId: 'FE-1', folio: 1234, anio: 2026, sucursal: 'CEDIS', importe: 5667.46 }],
     saldoErp: 5667.46,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
     cxcs: [],
