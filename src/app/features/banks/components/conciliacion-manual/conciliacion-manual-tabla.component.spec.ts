@@ -222,12 +222,15 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     });
 
     it('cerrar el modal limpia diferenciaAbierta', () => {
+      // OnPush: abrirDiferencia()/cerrarDiferencia() se disparan vía clicks reales (y el
+      // `(cerrar)` output del modal), no por llamada directa al método -- igual que en
+      // producción, solo un evento despachado por Angular marca la vista como dirty.
       const fixture = crear([LINEA_DIFERENCIA]);
-      fixture.componentInstance.abrirDiferencia(LINEA_DIFERENCIA, LINEA_DIFERENCIA.movimientos[0]);
+      (fixture.nativeElement.querySelector('.cmt-folio-numo-item--clickable') as HTMLElement).click();
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('app-conciliacion-manual-diferencia-modal')).not.toBeNull();
 
-      fixture.componentInstance.cerrarDiferencia();
+      (fixture.nativeElement.querySelector('.cmdm-cerrar') as HTMLElement).click();
       fixture.detectChanges();
 
       expect(fixture.componentInstance.diferenciaAbierta).toBeNull();
@@ -290,6 +293,24 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       return Array.from(fixture.nativeElement.querySelectorAll('tr.cmt-fila'));
     }
 
+    // El componente usa OnPush: mutar `busqueda`/`filtroFacturado` directamente en el
+    // componentInstance (bypasseando el DOM) nunca marca la vista como dirty, igual que en
+    // producción -- así que estos helpers disparan el mismo evento real (input/change) que
+    // dispara [(ngModel)] cuando un usuario de verdad escribe o elige una opción.
+    function setBusqueda(fixture: any, valor: string): void {
+      const input = fixture.nativeElement.querySelector('.cmt-busqueda-inp') as HTMLInputElement;
+      input.value = valor;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    function setFiltroFacturado(fixture: any, valor: string): void {
+      const select = fixture.nativeElement.querySelector('.cmt-toolbar-fila--secundaria select') as HTMLSelectElement;
+      select.value = valor;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+
     it('por defecto (sin filtros) muestra todas las líneas', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
       expect(filas(fixture).length).toBe(2);
@@ -297,8 +318,7 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
     it('filtroFacturado = "facturado": solo líneas con al menos un CxC con folioFiscal', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.filtroFacturado = 'facturado';
-      fixture.detectChanges();
+      setFiltroFacturado(fixture, 'facturado');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('PAGO E0');
@@ -307,8 +327,7 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
     it('filtroFacturado = "no_facturado": solo líneas con al menos un CxC sin folioFiscal', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.filtroFacturado = 'no_facturado';
-      fixture.detectChanges();
+      setFiltroFacturado(fixture, 'no_facturado');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
@@ -317,8 +336,7 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
     it('líneas sin movimientos (falta/fuera_mes) se excluyen al filtrar por Facturado/No facturado', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_FALTA_SIN_MOVIMIENTOS]);
-      fixture.componentInstance.filtroFacturado = 'facturado';
-      fixture.detectChanges();
+      setFiltroFacturado(fixture, 'facturado');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).not.toContain('SOLO BANCO');
@@ -326,8 +344,7 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
     it('busqueda por importe: substring sobre el valor absoluto de depósito/retiro', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_CON_RETIRO]);
-      fixture.componentInstance.busqueda = '777.5';
-      fixture.detectChanges();
+      setBusqueda(fixture, '777.5');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('RETIRO SUCURSAL');
@@ -335,17 +352,17 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     });
 
     it('busqueda por importe: ignora el signo (depósito/retiro negativo también matchea)', () => {
-      const fixture = crear([{ ...LINEA_CON_RETIRO, retiro: -777.5 }]);
-      fixture.componentInstance.busqueda = '777.5';
-      fixture.detectChanges();
+      const fixture = crear([LINEA_CON_POLIZA, { ...LINEA_CON_RETIRO, retiro: -777.5 }]);
+      setBusqueda(fixture, '777.5');
 
       expect(filas(fixture).length).toBe(1);
+      expect(fixture.nativeElement.textContent).toContain('RETIRO SUCURSAL');
+      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
     });
 
     it('busqueda por folio NUMO: parcial y case-insensitive sobre cualquier movimiento de la línea', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.busqueda = 'nm-000456';
-      fixture.detectChanges();
+      setBusqueda(fixture, 'nm-000456');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
@@ -354,9 +371,8 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
     it('busqueda y filtroFacturado se combinan con AND: una línea debe pasar ambos filtros', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.filtroFacturado = 'no_facturado';
-      fixture.componentInstance.busqueda = 'NM-000123'; // folio de LINEA_CON_POLIZA (facturada)
-      fixture.detectChanges();
+      setFiltroFacturado(fixture, 'no_facturado');
+      setBusqueda(fixture, 'NM-000123'); // folio de LINEA_CON_POLIZA (facturada)
 
       expect(filas(fixture).length).toBe(0);
     });

@@ -93,7 +93,7 @@
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let linea of lineasFiltradas">
+          <ng-container *ngFor="let linea of lineasFiltradas; trackBy: trackByIdx">
             <tr class="cmt-fila"
                 [class.cmt-fila--activa]="panelAbierto?.idx === linea.idx"
                 [attr.aria-expanded]="modoInspeccion === 'fila' ? isExpanded(linea.idx) : null"

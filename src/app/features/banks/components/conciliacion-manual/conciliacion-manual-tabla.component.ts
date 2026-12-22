@@ -1,5 +1,6 @@
 import {
-  AfterViewInit, Component, ElementRef, HostListener, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild,
+  AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, Input,
+  OnChanges, OnDestroy, SimpleChanges, ViewChild,
 } from '@angular/core';
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
 import { LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
@@ -44,6 +45,16 @@ export type ModoInspeccion = 'fila' | 'panel';
   selector: 'app-conciliacion-manual-tabla',
   templateUrl: './conciliacion-manual-tabla.component.html',
   styleUrls: ['./conciliacion-manual-tabla.component.css'],
+  // Perf (2026-12-22, pedido explícito del usuario — demora real reportada con una corrida
+  // grande): sin OnPush, Angular corría change detection completo en cada tecla del buscador,
+  // cada click, cada ResizeObserver -- y `lineasFiltradas`/`conteoPorResultado` eran getters sin
+  // cachear, evaluados VARIAS veces por ciclo (uno por cada referencia en el template) sobre el
+  // array ENTERO de líneas. Con OnPush, Angular solo corre CD cuando cambia @Input() lineas o
+  // cuando un evento se origina DENTRO de este componente (click/ngModel/HostListener de Angular
+  // -- todos cuentan como "locales", no hace falta tratarlos distinto). El único punto que SÍ
+  // necesitaba ajuste es el setTimeout de copiar() (ver más abajo): un timer no es un evento
+  // local, necesita markForCheck() explícito o el badge "Copiado ✓" quedaría pegado en pantalla.
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConciliacionManualTablaComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() lineas: LineaConCruce[] = [];
@@ -98,11 +109,31 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   readonly RESULTADO_LABELS = RESULTADO_LABELS;
 
+  /** Cache de `lineasFiltradas` (ver el getter más abajo) -- solo se recalcula si `lineas`
+   *  cambia de referencia o si algún filtro cambia; evita refiltrar el array completo en
+   *  cada ciclo de CD, que antes se repetía 2-3 veces por ciclo (una por cada lugar del
+   *  template que lee el getter). */
+  private _filtradasCacheLineas: LineaConCruce[] | null = null;
+  private _filtradasCacheClave = '';
+  private _filtradasCache: LineaConCruce[] = [];
+
+  /** Cache de `conteoPorResultado` -- solo depende de `lineas` (nunca de los filtros, ver
+   *  docstring del getter original), así que solo se recalcula si cambia la referencia. */
+  private _conteoCacheLineas: LineaConCruce[] | null = null;
+  private _conteoCache: Record<ConciliacionRealResultadoLinea, number> | null = null;
+
+  /** `faseB(linea)`/`totalCxcs(linea)` se llaman desde el template por cada fila visible, en
+   *  cada ciclo de CD -- WeakMap cachea el resultado por objeto `linea` (identidad), sin
+   *  necesidad de invalidarlo a mano: al llegar una `lineas` nueva, los objetos viejos dejan de
+   *  ser referenciados y el GC se encarga solo. */
+  private readonly _faseBCache = new WeakMap<LineaConCruce, FaseBResumenUi>();
+  private readonly _totalCxcsCache = new WeakMap<LineaConCruce, number>();
+
   /** Al reasignar `lineas` (nueva corrida elegida desde el drawer de historial) hay
    *  que resetear todo estado de inspección que apunte a un objeto `LineaConCruce`
    *  de la corrida anterior -- si no, el panel lateral/modal de diferencia/fila
    *  expandida siguen mostrando datos de la corrida vieja. */
-  constructor(private readonly _host: ElementRef<HTMLElement>) {}
+  constructor(private readonly _host: ElementRef<HTMLElement>, private readonly _cdr: ChangeDetectorRef) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['lineas']) return;
@@ -130,22 +161,40 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   }
 
   /** Líneas sin movimientos (falta/fuera_mes) quedan fuera en cuanto se filtra por
-   *  Facturado/No facturado: no tienen ningún CxC con el que coincidir. */
+   *  Facturado/No facturado: no tienen ningún CxC con el que coincidir.
+   *
+   *  Memoizado (2026-12-22): antes refiltraba `lineas` completo en cada acceso -- con
+   *  OnPush siguen siendo pocos los ciclos de CD, pero el template lee este getter 2-3
+   *  veces por ciclo (el `*ngIf` de "sin resultados", el `*ngFor`, y `todosExpandidos`),
+   *  así que sin cache se filtraba 2-3 veces lo mismo en cada tecla del buscador. */
   get lineasFiltradas(): LineaConCruce[] {
-    return this.lineas.filter(
-      (linea) => this._coincideFacturado(linea) && this._coincideResultado(linea)
-        && this._coincideTipo(linea) && this._coincideBusqueda(linea),
-    );
+    const clave = `${this.filtroFacturado}|${this.filtroResultado}|${this.filtroTipo}|${this.busqueda}`;
+    if (this.lineas !== this._filtradasCacheLineas || clave !== this._filtradasCacheClave) {
+      this._filtradasCacheLineas = this.lineas;
+      this._filtradasCacheClave = clave;
+      this._filtradasCache = this.lineas.filter(
+        (linea) => this._coincideFacturado(linea) && this._coincideResultado(linea)
+          && this._coincideTipo(linea) && this._coincideBusqueda(linea),
+      );
+    }
+    return this._filtradasCache;
   }
 
   /** Conteos en vivo por `resultado` (Fase A) sobre `lineas[]` SIN aplicar el resto
    *  de los filtros -- son los contadores de las pestañas segmentadas, mismo
-   *  criterio que un conteo "a secas" de la corrida completa. */
+   *  criterio que un conteo "a secas" de la corrida completa.
+   *
+   *  Memoizado (2026-12-22): el template lo lee una vez por pestaña (6 veces por ciclo
+   *  de CD) -- sin cache, recorría `lineas` completo 6 veces seguidas por cada acceso. */
   get conteoPorResultado(): Record<ConciliacionRealResultadoLinea, number> {
-    const out = {} as Record<ConciliacionRealResultadoLinea, number>;
-    for (const r of this.resultadoKeys) out[r] = 0;
-    for (const linea of this.lineas) out[linea.resultado] += 1;
-    return out;
+    if (this.lineas !== this._conteoCacheLineas || !this._conteoCache) {
+      this._conteoCacheLineas = this.lineas;
+      const out = {} as Record<ConciliacionRealResultadoLinea, number>;
+      for (const r of this.resultadoKeys) out[r] = 0;
+      for (const linea of this.lineas) out[linea.resultado] += 1;
+      this._conteoCache = out;
+    }
+    return this._conteoCache;
   }
 
   get hayFiltrosActivos(): boolean {
@@ -247,18 +296,36 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   }
 
   /** Total de CxCs de una línea, sumando todos sus movimientos — para mostrar un
-   *  contador sin tener que expandir la fila. */
+   *  contador sin tener que expandir la fila.
+   *
+   *  Cacheado por objeto `linea` (2026-12-22, ver WeakMap arriba): antes recorría
+   *  `movimientos[].cxcs` desde cero en CADA ciclo de CD, por CADA fila visible. */
   totalCxcs(linea: LineaConCruce): number {
-    return linea.movimientos.reduce((acc, m) => acc + m.cxcs.length, 0);
+    let valor = this._totalCxcsCache.get(linea);
+    if (valor === undefined) {
+      valor = linea.movimientos.reduce((acc, m) => acc + m.cxcs.length, 0);
+      this._totalCxcsCache.set(linea, valor);
+    }
+    return valor;
   }
 
   readonly FASE_B_LABELS_UI = FASE_B_LABELS_UI;
 
   /** Estado de Fase B (columna CONTPAQ) de una línea — ver
    *  conciliacion-manual-ui.util.ts#calcularFaseB (puramente derivado de
-   *  movimientos[].cxcs[].polizas[] ya reales, nada inventado). */
+   *  movimientos[].cxcs[].polizas[] ya reales, nada inventado).
+   *
+   *  Cacheado por objeto `linea` (2026-12-22, mismo criterio que totalCxcs). */
   faseB(linea: LineaConCruce): FaseBResumenUi {
-    return calcularFaseB(linea);
+    if (!this._faseBCache.has(linea)) this._faseBCache.set(linea, calcularFaseB(linea));
+    return this._faseBCache.get(linea)!;
+  }
+
+  /** `trackBy` (2026-12-22): evita que Angular destruya/recree el DOM de cada fila cuando
+   *  `lineasFiltradas` se recalcula (cambia de filtro/búsqueda) -- `idx` es estable por línea
+   *  (viene del backend, ver conciliacion-real.service.js#obtenerCruceConPolizas). */
+  trackByIdx(_index: number, linea: LineaConCruce): number {
+    return linea.idx;
   }
 
   async copiar(texto: string | null | undefined, key: string): Promise<void> {
@@ -266,8 +333,18 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
     this.copiadoKey = key;
     this.copiadoOk = ok;
+    // OnPush: la continuación post-`await` corre en un microtask, no en el evento (click)
+    // síncrono que originó el método -- igual que el setTimeout de abajo, necesita
+    // markForCheck() propio para que el badge "Copiado"/"No se pudo copiar" se pinte.
+    this._cdr.markForCheck();
     if (this._copiadoTimeout) clearTimeout(this._copiadoTimeout);
-    this._copiadoTimeout = setTimeout(() => { this.copiadoKey = null; }, 1400);
+    // OnPush (2026-12-22): un setTimeout NO es un evento "local" del componente -- sin
+    // markForCheck() acá, el badge "Copiado ✓" quedaría pegado en pantalla hasta que algún
+    // otro evento disparara un ciclo de CD por otra razón.
+    this._copiadoTimeout = setTimeout(() => {
+      this.copiadoKey = null;
+      this._cdr.markForCheck();
+    }, 1400);
   }
 
   ngOnDestroy(): void {
