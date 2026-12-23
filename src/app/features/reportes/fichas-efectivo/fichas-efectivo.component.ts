@@ -1132,6 +1132,11 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return f.totales.mostradorKoreEfectivo == null ? 0 : (f.totales.contadoFacturadoEfectivo ?? 0);
   }
 
+  /** Recibí efectivo › cobrado y aún sin factura (2026-12-23). Sin "Mostrador Kore - Efectivo" ya va en el mostrador → 0. */
+  pendienteFacturar(f: FichaVista): number {
+    return f.totales.mostradorKoreEfectivo == null ? 0 : (f.totales.pendienteFacturarEfectivo ?? 0);
+  }
+
   /** "Cobrado en días anteriores, facturado hoy" por día de cobro (2026-11-27), del anexo. */
   /**
    * Desglose de "Recibí efectivo" (2026-12-01, pedido del usuario: "dame el desglose… y ponle si está
@@ -1148,6 +1153,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       const globales = f.cortes.flatMap(c => (c.mostradorGlobales ?? []).map(g => ({ ...g, serie: c.serie, dia: c.dia })));
       const secciones = [
         { clave: 'contadoFacturadoEfectivo', etiqueta: 'Contado facturado (factura individual)' },
+        // Fichas de antes del 23/12/26 no traen este renglón (2026-12-23).
+        ...(f.totales.pendienteFacturarEfectivo != null ? [{ clave: 'pendienteFacturarEfectivo', etiqueta: 'Cobrado, pendiente de facturar' }] : []),
         { clave: 'recibidoCobranza', etiqueta: 'Cobranza - Efectivo' },
         { clave: 'recibidoOtrasSucursales', etiqueta: 'Sucursales' },
       ].map(s => {
