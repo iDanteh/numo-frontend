@@ -123,16 +123,6 @@
       <ng-container *ngIf="cruce && metricas as m">
         <div class="cm-metricas">
           <div class="cm-metrica">
-            <span class="cm-metrica-label">Total depósitos</span>
-            <span class="cm-metrica-valor">{{ m.totalDepositos | number:'1.2-2' }}</span>
-          </div>
-
-          <div class="cm-metrica">
-            <span class="cm-metrica-label">Total retiros</span>
-            <span class="cm-metrica-valor">{{ m.totalRetiros | number:'1.2-2' }}</span>
-          </div>
-
-          <div class="cm-metrica">
             <span class="cm-metrica-label">Fase A · Conciliación Real</span>
             <span class="cm-metrica-valor">{{ m.faseA.conciliado }} de {{ m.faseA.total }}</span>
             <span class="cm-metrica-sub">{{ m.faseA.pendiente }} por revisar · {{ m.faseA.sinConciliar }} sin conciliar</span>

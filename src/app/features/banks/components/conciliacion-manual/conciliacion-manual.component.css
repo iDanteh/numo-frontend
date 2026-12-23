@@ -68,8 +68,7 @@
 .cm-barra-controles { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; }
 .cm-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: var(--cm-ink-subtle); font-weight: 600; }
 /* `<select>` nativo (semántica intacta) con el mismo lenguaje visual --cm-* que el
-   resto de la barra (botones/periodo ya estilizados abajo) -- mismo patrón que
-   .cmt-campo select en conciliacion-manual-tabla.component.css (Facturación/Tipo). */
+   resto de la barra (botones/periodo ya estilizados abajo). */
 .cm-campo select {
   border: 1px solid var(--cm-line); border-radius: 7px; padding: .4rem 1.8rem .4rem .6rem; font-size: 12.5px; color: var(--cm-ink);
   font-family: inherit; min-width: 120px;

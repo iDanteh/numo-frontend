@@ -33,11 +33,7 @@ const RESULTADO_LABELS: Record<ConciliacionRealResultadoLinea, string> = {
  * color por categoría). Esta tabla define su propia paleta mínima y neutra por
  * `resultado`, sin inventar ni forzar una reutilización que no existe en el código.
  */
-export type FiltroFacturado = 'todos' | 'facturado' | 'no_facturado';
 export type FiltroResultado = 'todos' | ConciliacionRealResultadoLinea;
-/** Depósito/retiro -- puramente del lado del banco (`linea.deposito`/`linea.retiro`),
- *  mismo criterio 100% en memoria que el resto de los filtros de esta tabla. */
-export type FiltroTipo = 'todos' | 'deposito' | 'retiro';
 export type ModoInspeccion = 'fila' | 'panel';
 
 @Component({
@@ -79,8 +75,8 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   drafts: Record<string, string> = {};
   private _editandoJustificacion = new Set<string>();
 
-  /** Altura real del toolbar (2 filas, con `flex-wrap`: su alto varía según ancho
-   *  de viewport/zoom/cuántos filtros secundarios entren en una línea) -- el thead
+  /** Altura real del toolbar (con `flex-wrap`: su alto varía según ancho de
+   *  viewport/zoom/cuántos elementos entren en una línea) -- el thead
    *  de la tabla necesita este valor exacto como `top` para pegarse justo debajo
    *  sin traslaparse. Un `top` fijo en rem adivinando la altura (versión anterior:
    *  "5.5rem" a ciegas) se desincroniza en cuanto el toolbar envuelve distinto y el
@@ -90,20 +86,13 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   @ViewChild('toolbarRef') private _toolbarRef?: ElementRef<HTMLElement>;
   private _toolbarResizeObserver?: ResizeObserver;
 
-  /** Filtro en memoria sobre `lineas[]` ya cargadas — sin ida al backend. */
-  filtroFacturado: FiltroFacturado = 'todos';
-
   /** Filtro en memoria por `resultado` de línea (Fase A) — mismo criterio que
-   *  filtroFacturado, sin ida al backend. */
+   *  el resto de los filtros de esta tabla, sin ida al backend. */
   filtroResultado: FiltroResultado = 'todos';
 
   /** Búsqueda en memoria sobre `lineas[]` ya cargadas — mismo criterio que
-   *  filtroFacturado, sin ida al backend (dataset chico: una corrida a la vez). */
+   *  filtroResultado, sin ida al backend (dataset chico: una corrida a la vez). */
   busqueda = '';
-
-  /** Filtro secundario por tipo de movimiento bancario — mismo criterio 100% en
-   *  memoria que los demás filtros de esta tabla. */
-  filtroTipo: FiltroTipo = 'todos';
 
   /** "En fila" (acordeón inline, comportamiento histórico) vs "Panel lateral"
    *  (inspector fijo al costado, sin reflow de las filas de abajo) — mismo detalle
@@ -198,13 +187,12 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
    *  veces por ciclo (el `*ngIf` de "sin resultados" y el `*ngFor`), así que sin cache
    *  se filtraba 2 veces lo mismo en cada tecla del buscador. */
   get lineasFiltradas(): LineaConCruce[] {
-    const clave = `${this.filtroFacturado}|${this.filtroResultado}|${this.filtroTipo}|${this.busqueda}`;
+    const clave = `${this.filtroResultado}|${this.busqueda}`;
     if (this.lineas !== this._filtradasCacheLineas || clave !== this._filtradasCacheClave) {
       this._filtradasCacheLineas = this.lineas;
       this._filtradasCacheClave = clave;
       this._filtradasCache = this.lineas.filter(
-        (linea) => this._coincideFacturado(linea) && this._coincideResultado(linea)
-          && this._coincideTipo(linea) && this._coincideBusqueda(linea),
+        (linea) => this._coincideResultado(linea) && this._coincideBusqueda(linea),
       );
     }
     return this._filtradasCache;
@@ -228,31 +216,17 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   }
 
   get hayFiltrosActivos(): boolean {
-    return this.filtroFacturado !== 'todos' || this.filtroResultado !== 'todos'
-      || this.filtroTipo !== 'todos' || this.busqueda.trim() !== '';
+    return this.filtroResultado !== 'todos' || this.busqueda.trim() !== '';
   }
 
   limpiarFiltros(): void {
-    this.filtroFacturado = 'todos';
     this.filtroResultado = 'todos';
-    this.filtroTipo = 'todos';
     this.busqueda = '';
-  }
-
-  private _coincideFacturado(linea: LineaConCruce): boolean {
-    if (this.filtroFacturado === 'todos') return true;
-    const buscaFacturado = this.filtroFacturado === 'facturado';
-    return linea.movimientos.some((m) => m.cxcs.some((c) => !!c.folioFiscal === buscaFacturado));
   }
 
   private _coincideResultado(linea: LineaConCruce): boolean {
     if (this.filtroResultado === 'todos') return true;
     return linea.resultado === this.filtroResultado;
-  }
-
-  private _coincideTipo(linea: LineaConCruce): boolean {
-    if (this.filtroTipo === 'todos') return true;
-    return this.filtroTipo === 'deposito' ? !!linea.deposito : !!linea.retiro;
   }
 
   /** Coincide por importe (depósito o retiro, el que no sea cero/null, comparado sin
@@ -297,6 +271,20 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   resultadoLabel(resultado: ConciliacionRealResultadoLinea): string {
     return RESULTADO_LABELS[resultado] ?? resultado;
+  }
+
+  /** Color del badge de resultado — `diferencia` se bifurca por signo de
+   *  `linea.diferencia` (erp-cuadre.util.js#erpDiferencia: montoBanco - saldoErp):
+   *  positivo (banco > ERP) sigue rojo, negativo (banco < ERP) pasa a ámbar, como
+   *  clase propia (`cmt-badge--diferencia-ambar`, NO alias de `cmt-badge--ambiguo`,
+   *  son conceptos distintos). `null`/`undefined`/`0` no debería pasar nunca para
+   *  'diferencia' (invariante de dominio), pero cae al rojo de siempre por las dudas.
+   *  Cualquier otro `resultado` no cambia. */
+  claseBadgeResultado(linea: LineaConCruce): string {
+    if (linea.resultado === 'diferencia' && linea.diferencia != null && linea.diferencia < 0) {
+      return 'cmt-badge--diferencia-ambar';
+    }
+    return `cmt-badge--${linea.resultado}`;
   }
 
   isExpanded(idx: number): boolean {

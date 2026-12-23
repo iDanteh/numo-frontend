@@ -124,6 +124,39 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     expect(fixture.componentInstance.resultadoLabel('fuera_mes')).toBe('Fuera de mes');
   });
 
+  // Badge de "Diferencia" bifurcado por signo (erp-cuadre.util.js#erpDiferencia:
+  // montoBanco - saldoErp) -- positivo (banco > ERP) rojo de siempre, negativo
+  // (banco < ERP) ámbar como clase PROPIA, no alias de 'ambiguo'.
+  describe('claseBadgeResultado', () => {
+    it('diferencia > 0 (banco > ERP): clase roja de siempre', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: 25.5 }))
+        .toBe('cmt-badge--diferencia');
+    });
+
+    it('diferencia < 0 (banco < ERP): clase ámbar propia, distinta de "ambiguo"', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: -25.5 }))
+        .toBe('cmt-badge--diferencia-ambar');
+    });
+
+    it('diferencia null/undefined/0 con resultado "diferencia": fallback defensivo a la clase roja', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: null }))
+        .toBe('cmt-badge--diferencia');
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: undefined as any }))
+        .toBe('cmt-badge--diferencia');
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: 0 }))
+        .toBe('cmt-badge--diferencia');
+    });
+
+    it('resultado distinto de "diferencia": comportamiento sin cambios (clase por resultado)', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado(LINEA_SIN_POLIZA)).toBe('cmt-badge--ambiguo');
+      expect(fixture.componentInstance.claseBadgeResultado(LINEA_CON_POLIZA)).toBe('cmt-badge--registrado');
+    });
+  });
+
   it('totalCxcs: suma los cxcs de todos los movimientos de la línea', () => {
     const fixture = crear([]);
     expect(fixture.componentInstance.totalCxcs(LINEA_CON_POLIZA)).toBe(1);
@@ -452,10 +485,10 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       return Array.from(fixture.nativeElement.querySelectorAll('tr.cmt-fila'));
     }
 
-    // El componente usa OnPush: mutar `busqueda`/`filtroFacturado` directamente en el
-    // componentInstance (bypasseando el DOM) nunca marca la vista como dirty, igual que en
-    // producción -- así que estos helpers disparan el mismo evento real (input/change) que
-    // dispara [(ngModel)] cuando un usuario de verdad escribe o elige una opción.
+    // El componente usa OnPush: mutar `busqueda` directamente en el componentInstance
+    // (bypasseando el DOM) nunca marca la vista como dirty, igual que en producción -- así
+    // que este helper dispara el mismo evento real (input) que dispara [(ngModel)] cuando
+    // un usuario de verdad escribe.
     function setBusqueda(fixture: any, valor: string): void {
       const input = fixture.nativeElement.querySelector('.cmt-busqueda-inp') as HTMLInputElement;
       input.value = valor;
@@ -463,42 +496,9 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       fixture.detectChanges();
     }
 
-    function setFiltroFacturado(fixture: any, valor: string): void {
-      const select = fixture.nativeElement.querySelector('.cmt-toolbar-fila--secundaria select') as HTMLSelectElement;
-      select.value = valor;
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-    }
-
     it('por defecto (sin filtros) muestra todas las líneas', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
       expect(filas(fixture).length).toBe(2);
-    });
-
-    it('filtroFacturado = "facturado": solo líneas con al menos un CxC con folioFiscal', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      setFiltroFacturado(fixture, 'facturado');
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain('PAGO E0');
-      expect(fixture.nativeElement.textContent).not.toContain('PAGO AMBIGUO');
-    });
-
-    it('filtroFacturado = "no_facturado": solo líneas con al menos un CxC sin folioFiscal', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      setFiltroFacturado(fixture, 'no_facturado');
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
-      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
-    });
-
-    it('líneas sin movimientos (falta/fuera_mes) se excluyen al filtrar por Facturado/No facturado', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_FALTA_SIN_MOVIMIENTOS]);
-      setFiltroFacturado(fixture, 'facturado');
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).not.toContain('SOLO BANCO');
     });
 
     it('busqueda por importe: substring sobre el valor absoluto de depósito/retiro', () => {
@@ -526,14 +526,6 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
       expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
-    });
-
-    it('busqueda y filtroFacturado se combinan con AND: una línea debe pasar ambos filtros', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      setFiltroFacturado(fixture, 'no_facturado');
-      setBusqueda(fixture, 'NM-000123'); // folio de LINEA_CON_POLIZA (facturada)
-
-      expect(filas(fixture).length).toBe(0);
     });
   });
 });

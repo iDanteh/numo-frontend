@@ -14,8 +14,6 @@ import { FASE_A_GRUPO, calcularFaseB } from './conciliacion-manual-ui.util';
  *  no en la tabla, porque no depende de los filtros en memoria de esta última (la
  *  franja siempre resume la corrida completa, aunque la tabla esté filtrada). */
 interface MetricasCruceUi {
-  totalDepositos: number;
-  totalRetiros: number;
   faseA: { conciliado: number; pendiente: number; sinConciliar: number; total: number };
   faseB: { contabilizadas: number; aplicables: number; porcentaje: number };
 }
@@ -45,7 +43,7 @@ interface MetricasCruceUi {
   styleUrls: ['./conciliacion-manual.component.css'],
 })
 export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDestroy {
-  readonly bancos: string[] = ['BBVA', 'Banamex'];
+  readonly bancos: string[] = ['BBVA', 'Banamex', 'Santander', 'Azteca'];
 
   readonly MESES = [
     { value: 1, label: 'Enero' }, { value: 2, label: 'Febrero' }, { value: 3, label: 'Marzo' },
@@ -199,16 +197,11 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   }
 
   private _calcularMetricas(lineas: LineaConCruce[]): MetricasCruceUi {
-    let totalDepositos = 0;
-    let totalRetiros = 0;
     const faseA = { conciliado: 0, pendiente: 0, sinConciliar: 0, total: lineas.length };
     let faseBContabilizadas = 0;
     let faseBAplicables = 0;
 
     for (const linea of lineas) {
-      if (linea.deposito) totalDepositos += linea.deposito;
-      if (linea.retiro) totalRetiros += linea.retiro;
-
       switch (FASE_A_GRUPO[linea.resultado]) {
         case 'conciliado':     faseA.conciliado += 1; break;
         case 'pendiente':      faseA.pendiente += 1; break;
@@ -223,7 +216,6 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     }
 
     return {
-      totalDepositos, totalRetiros,
       faseA,
       faseB: {
         contabilizadas: faseBContabilizadas,
