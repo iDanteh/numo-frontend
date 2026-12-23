@@ -26,7 +26,7 @@ const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', '
 
 /**
  * Pólizas DNI — depósitos no identificados (2026-12-21, pedido del usuario). Por periodo: los
- * depósitos que en Bancos siguen en "No identificado" → una póliza por banco (una pestaña por
+ * depósitos que en Bancos siguen en "No identificado" o "Por conciliar" → una póliza por banco (una pestaña por
  * banco en el mismo Excel CONTPAQ), cargo al banco y abono a 2103030001. Reversión: los depósitos
  * de pólizas DNI que se identificaron en el periodo → cargo 2103030001 / abono banco.
  * Solo se registra: Bancos no cambia. Vista con el mismo patrón que Pólizas de Ingreso.
@@ -301,6 +301,6 @@ export class PolizaDniComponent implements OnInit {
   }
 
   estadoActualLabel(s: string | undefined): string {
-    return ({ identificado: 'Identificado', otros: 'Otros', reclasificado: 'Reclasificado', oculto: 'Oculto', eliminado: 'Eliminado' } as Record<string, string>)[s ?? ''] ?? (s ?? '');
+    return ({ no_identificado: 'No identificado', identificado: 'Identificado', otros: 'Otros', reclasificado: 'Por conciliar', oculto: 'Oculto', eliminado: 'Eliminado' } as Record<string, string>)[s ?? ''] ?? (s ?? '');
   }
 }
