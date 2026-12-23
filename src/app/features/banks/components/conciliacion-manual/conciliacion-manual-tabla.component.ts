@@ -299,6 +299,20 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     return RESULTADO_LABELS[resultado] ?? resultado;
   }
 
+  /** Color del badge de resultado — `diferencia` se bifurca por signo de
+   *  `linea.diferencia` (erp-cuadre.util.js#erpDiferencia: montoBanco - saldoErp):
+   *  positivo (banco > ERP) sigue rojo, negativo (banco < ERP) pasa a ámbar, como
+   *  clase propia (`cmt-badge--diferencia-ambar`, NO alias de `cmt-badge--ambiguo`,
+   *  son conceptos distintos). `null`/`undefined`/`0` no debería pasar nunca para
+   *  'diferencia' (invariante de dominio), pero cae al rojo de siempre por las dudas.
+   *  Cualquier otro `resultado` no cambia. */
+  claseBadgeResultado(linea: LineaConCruce): string {
+    if (linea.resultado === 'diferencia' && linea.diferencia != null && linea.diferencia < 0) {
+      return 'cmt-badge--diferencia-ambar';
+    }
+    return `cmt-badge--${linea.resultado}`;
+  }
+
   isExpanded(idx: number): boolean {
     return this._expandedIdx.has(idx);
   }

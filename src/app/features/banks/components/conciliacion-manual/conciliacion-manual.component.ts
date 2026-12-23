@@ -45,7 +45,7 @@ interface MetricasCruceUi {
   styleUrls: ['./conciliacion-manual.component.css'],
 })
 export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDestroy {
-  readonly bancos: string[] = ['BBVA', 'Banamex'];
+  readonly bancos: string[] = ['BBVA', 'Banamex', 'Santander', 'Azteca'];
 
   readonly MESES = [
     { value: 1, label: 'Enero' }, { value: 2, label: 'Febrero' }, { value: 3, label: 'Marzo' },

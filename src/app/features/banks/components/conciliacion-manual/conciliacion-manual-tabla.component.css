@@ -131,6 +131,7 @@
 .cmt-badge--conciliado  { color: var(--cm-emerald, #166534); background: #DCFCE7; }
 .cmt-badge--registrado  { color: var(--cm-accent, #3730A3); background: #E0E7FF; }
 .cmt-badge--diferencia  { color: var(--cm-rose, #B91C1C); background: #FEE2E2; }
+.cmt-badge--diferencia-ambar { color: var(--cm-amber, #92400E); background: #FEF3C7; }
 .cmt-badge--ambiguo     { color: var(--cm-amber, #92400E); background: #FEF3C7; }
 .cmt-badge--falta       { color: var(--cm-slate, #475569); background: #F1F5F9; }
 .cmt-badge--fuera_mes   { color: var(--cm-slate, #475569); background: #F1F5F9; }

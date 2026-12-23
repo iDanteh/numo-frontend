@@ -102,7 +102,7 @@
               <td class="cmt-deposito">{{ linea.deposito | number:'1.2-2' }}</td>
               <td class="cmt-retiro">{{ linea.retiro | number:'1.2-2' }}</td>
               <td>
-                <span class="cmt-badge" [ngClass]="'cmt-badge--' + linea.resultado">
+                <span class="cmt-badge" [ngClass]="claseBadgeResultado(linea)">
                   {{ resultadoLabel(linea.resultado) }}
                 </span>
               </td>
@@ -198,7 +198,7 @@
       <div class="cmt-etapa-titulo">02. Conciliación Real · Fase A</div>
       <dl class="cmt-etapa-datos">
         <dt>Resultado</dt>
-        <dd><span class="cmt-badge" [ngClass]="'cmt-badge--' + linea.resultado">{{ resultadoLabel(linea.resultado) }}</span></dd>
+        <dd><span class="cmt-badge" [ngClass]="claseBadgeResultado(linea)">{{ resultadoLabel(linea.resultado) }}</span></dd>
         <dt>Folio NUMO</dt>
         <dd>
           <span *ngIf="mov.folioNumo; else sinFolio" class="cmt-folio-numo-item cmt-folio-numo-item--clickable"

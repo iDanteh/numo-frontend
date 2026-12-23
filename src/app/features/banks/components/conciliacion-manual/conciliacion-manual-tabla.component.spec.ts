@@ -124,6 +124,39 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     expect(fixture.componentInstance.resultadoLabel('fuera_mes')).toBe('Fuera de mes');
   });
 
+  // Badge de "Diferencia" bifurcado por signo (erp-cuadre.util.js#erpDiferencia:
+  // montoBanco - saldoErp) -- positivo (banco > ERP) rojo de siempre, negativo
+  // (banco < ERP) ámbar como clase PROPIA, no alias de 'ambiguo'.
+  describe('claseBadgeResultado', () => {
+    it('diferencia > 0 (banco > ERP): clase roja de siempre', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: 25.5 }))
+        .toBe('cmt-badge--diferencia');
+    });
+
+    it('diferencia < 0 (banco < ERP): clase ámbar propia, distinta de "ambiguo"', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: -25.5 }))
+        .toBe('cmt-badge--diferencia-ambar');
+    });
+
+    it('diferencia null/undefined/0 con resultado "diferencia": fallback defensivo a la clase roja', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: null }))
+        .toBe('cmt-badge--diferencia');
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: undefined as any }))
+        .toBe('cmt-badge--diferencia');
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: 0 }))
+        .toBe('cmt-badge--diferencia');
+    });
+
+    it('resultado distinto de "diferencia": comportamiento sin cambios (clase por resultado)', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado(LINEA_SIN_POLIZA)).toBe('cmt-badge--ambiguo');
+      expect(fixture.componentInstance.claseBadgeResultado(LINEA_CON_POLIZA)).toBe('cmt-badge--registrado');
+    });
+  });
+
   it('totalCxcs: suma los cxcs de todos los movimientos de la línea', () => {
     const fixture = crear([]);
     expect(fixture.componentInstance.totalCxcs(LINEA_CON_POLIZA)).toBe(1);
