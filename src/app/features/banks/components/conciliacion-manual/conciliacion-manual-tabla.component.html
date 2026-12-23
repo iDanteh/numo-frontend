@@ -44,27 +44,6 @@
           </button>
         </div>
       </div>
-
-      <!-- Fila 2: filtros secundarios compactos (Facturación, Tipo) -->
-      <div class="cmt-toolbar-fila cmt-toolbar-fila--secundaria">
-        <label class="cmt-campo">
-          <span>Facturación</span>
-          <select [(ngModel)]="filtroFacturado">
-            <option value="todos">Todas</option>
-            <option value="facturado">Facturado</option>
-            <option value="no_facturado">No facturado</option>
-          </select>
-        </label>
-
-        <label class="cmt-campo">
-          <span>Tipo</span>
-          <select [(ngModel)]="filtroTipo">
-            <option value="todos">Todos</option>
-            <option value="deposito">Depósito</option>
-            <option value="retiro">Retiro</option>
-          </select>
-        </label>
-      </div>
     </div>
 
     <div *ngIf="lineasFiltradas.length === 0" class="cmt-empty">

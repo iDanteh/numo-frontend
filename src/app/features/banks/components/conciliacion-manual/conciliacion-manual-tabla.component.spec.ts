@@ -485,10 +485,10 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       return Array.from(fixture.nativeElement.querySelectorAll('tr.cmt-fila'));
     }
 
-    // El componente usa OnPush: mutar `busqueda`/`filtroFacturado` directamente en el
-    // componentInstance (bypasseando el DOM) nunca marca la vista como dirty, igual que en
-    // producción -- así que estos helpers disparan el mismo evento real (input/change) que
-    // dispara [(ngModel)] cuando un usuario de verdad escribe o elige una opción.
+    // El componente usa OnPush: mutar `busqueda` directamente en el componentInstance
+    // (bypasseando el DOM) nunca marca la vista como dirty, igual que en producción -- así
+    // que este helper dispara el mismo evento real (input) que dispara [(ngModel)] cuando
+    // un usuario de verdad escribe.
     function setBusqueda(fixture: any, valor: string): void {
       const input = fixture.nativeElement.querySelector('.cmt-busqueda-inp') as HTMLInputElement;
       input.value = valor;
@@ -496,42 +496,9 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       fixture.detectChanges();
     }
 
-    function setFiltroFacturado(fixture: any, valor: string): void {
-      const select = fixture.nativeElement.querySelector('.cmt-toolbar-fila--secundaria select') as HTMLSelectElement;
-      select.value = valor;
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-    }
-
     it('por defecto (sin filtros) muestra todas las líneas', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
       expect(filas(fixture).length).toBe(2);
-    });
-
-    it('filtroFacturado = "facturado": solo líneas con al menos un CxC con folioFiscal', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      setFiltroFacturado(fixture, 'facturado');
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain('PAGO E0');
-      expect(fixture.nativeElement.textContent).not.toContain('PAGO AMBIGUO');
-    });
-
-    it('filtroFacturado = "no_facturado": solo líneas con al menos un CxC sin folioFiscal', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      setFiltroFacturado(fixture, 'no_facturado');
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
-      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
-    });
-
-    it('líneas sin movimientos (falta/fuera_mes) se excluyen al filtrar por Facturado/No facturado', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_FALTA_SIN_MOVIMIENTOS]);
-      setFiltroFacturado(fixture, 'facturado');
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).not.toContain('SOLO BANCO');
     });
 
     it('busqueda por importe: substring sobre el valor absoluto de depósito/retiro', () => {
@@ -559,14 +526,6 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
       expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
-    });
-
-    it('busqueda y filtroFacturado se combinan con AND: una línea debe pasar ambos filtros', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      setFiltroFacturado(fixture, 'no_facturado');
-      setBusqueda(fixture, 'NM-000123'); // folio de LINEA_CON_POLIZA (facturada)
-
-      expect(filas(fixture).length).toBe(0);
     });
   });
 });
