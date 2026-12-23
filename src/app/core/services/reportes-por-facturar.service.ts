@@ -387,6 +387,8 @@ export interface MontosFicha {
   mostradorKoreEfectivo?: number;
   /** 2026-11-30: efectivo del día con factura individual (hoja CONTADO FACTURADO del Excel). */
   contadoFacturadoEfectivo?: number;
+  /** Mostrador cobrado ese día y aún sin factura: suma en "Recibí efectivo", no en el total a depositar (2026-12-23). */
+  pendienteFacturarEfectivo?: number;
   /** 2026-12-17: dotaciones de caja (transferencias entre cajas de Kore), solo informativas. */
   dotacionFondo?: number;
   regresoFondo?: number;
