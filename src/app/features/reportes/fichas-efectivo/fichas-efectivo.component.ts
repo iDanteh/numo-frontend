@@ -315,6 +315,18 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   // ── Fuera de plazo (2026-12-17, pedido del usuario) ─────────────────────────────────────
   // Ventas retiradas que pasaron el periodo de Alertas de efectivo sin agregarse: bloquean su sucursal.
   // Quien tiene el permiso las autoriza con el motivo del vencimiento; van obligatorias en la siguiente ficha.
+  /** Historial de ventas retiradas (2026-12-23): ventana abierta y texto del buscador. */
+  histVenta: { rfc: string; ventaId: string | null; q: string | null } | null = null;
+  textoHistVenta = '';
+
+  verHistorialVenta(ventaId: string | null, ev?: Event): void {
+    ev?.stopPropagation();
+    const rfc = this.rfc;
+    const q = this.textoHistVenta.trim();
+    if (!rfc || (!ventaId && q.length < 4)) return;
+    this.histVenta = { rfc, ventaId, q: ventaId ? null : q };
+  }
+
   fp: VentaFueraPlazo[] | null = null;
   fpDesde: string | null = null;
   cargandoFP = false;

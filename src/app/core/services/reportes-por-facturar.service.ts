@@ -285,6 +285,11 @@ export class ReportesPorFacturarService {
     return this.api.post<{ autorizadas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo/autorizar`, { rfc, ids, motivo });
   }
 
+  /** Historial (2026-12-23): movimientos de una venta retirada o de las que coincidan con remisión, factura o cobro. */
+  historialVentas(rfc: string, filtro: { ventaId: string } | { q: string }): Observable<{ ventas: HistorialVentaRetirada[]; hayMas: boolean }> {
+    return this.api.get<{ ventas: HistorialVentaRetirada[]; hayMas: boolean }>(`${this.path}/fichas/ventas-historial`, { rfc, ...filtro });
+  }
+
   /** Alertas de efectivo (2026-12-17): configuración que solo ve y cambia el administrador. */
   alertasEfectivo(): Observable<AlertasEfectivoConfig> {
     return this.api.get<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`);
@@ -645,6 +650,21 @@ export interface VentaFueraPlazo {
     numero: string; en: string; por: string | null; destino: string; destinoTexto: string;
     responsable: string; referencia: string | null; explicacion: string;
   } | null;
+}
+
+export interface EventoVentaRetirada {
+  tipo: 'retirada' | 'bloqueo' | 'autorizada' | 'liberada' | 'revertida' | 'agregada' | 'cancelada_retiro' | 'cancelada_agregado';
+  en: string; por: string | null; motivo: string | null; fichaFolio: string | null;
+  autorizacion: {
+    numero: string; destinoTexto?: string | null; responsable?: string | null; referencia?: string | null; explicacion?: string | null;
+  } | null;
+}
+
+export interface HistorialVentaRetirada {
+  sucursal: string | null; serie: string; dia: string; concepto: string; remision: string | null; factura: string | null;
+  cobro: string | null; cliente: string | null; importe: number;
+  estado: 'quitada' | 'autorizada' | 'agregada' | 'liberada' | 'sin_retirar';
+  eventos: EventoVentaRetirada[];
 }
 
 export interface FormatoLiberacion {
