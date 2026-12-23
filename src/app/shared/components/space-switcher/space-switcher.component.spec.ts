@@ -187,7 +187,7 @@ describe('SpaceSwitcherComponent', () => {
     const trigger = fixture.nativeElement.querySelector('.ssw__trigger');
     const img = trigger.querySelector('.ssw__logo-icon') as HTMLImageElement;
     expect(img).not.toBeNull();
-    expect(img.getAttribute('src')).toBe('MaestroBetoGrande.png');
+    expect(img.getAttribute('src')).toBe('maestro-llave.svg');
     expect(trigger.querySelector('.ssw__logo-icon--svg')).toBeNull();
 
     expect(trigger.querySelector('.ssw__logo-name').textContent.trim()).toBe('Tuberos');

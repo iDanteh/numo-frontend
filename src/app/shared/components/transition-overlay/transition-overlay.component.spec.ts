@@ -24,22 +24,22 @@ describe('TransitionOverlayComponent', () => {
     expect(fixture.nativeElement.querySelector('.transition-overlay')).toBeNull();
   });
 
-  it('renders the MaestroBetoGrande CSS variant when the service plays "to-lealtad"', () => {
+  it('renders the maestro-llave CSS variant when the service plays "to-lealtad"', () => {
     service.play('to-lealtad');
     fixture.detectChanges();
 
     const overlay = fixture.nativeElement.querySelector('.transition-overlay');
     expect(overlay).not.toBeNull();
-    expect(overlay.querySelector('.transition-overlay__maestro')).not.toBeNull();
+    expect(overlay.querySelector('.transition-overlay__maestro-llave')).not.toBeNull();
     expect(overlay.querySelector('.transition-overlay__ledger-svg')).toBeNull();
 
     // Halo radial pulsante (sistema-lealtad) — también presente en to-numo
-    // (ver test de abajo), y SIN la clase transition-overlay__maestro (no
-    // debe poder disparar el filtro de onAnimationEnd() como si fuera el
+    // (ver test de abajo), y SIN la clase transition-overlay__maestro-llave
+    // (no debe poder disparar el filtro de onAnimationEnd() como si fuera el
     // maestro).
     const halo = overlay.querySelector('.transition-overlay__halo');
     expect(halo).not.toBeNull();
-    expect(halo.classList.contains('transition-overlay__maestro')).toBe(false);
+    expect(halo.classList.contains('transition-overlay__maestro-llave')).toBe(false);
     // to-lealtad usa el ámbar por default, nunca el modificador azul de to-numo.
     expect(halo.classList.contains('transition-overlay__halo--blue')).toBe(false);
   });
@@ -69,15 +69,15 @@ describe('TransitionOverlayComponent', () => {
     const overlay = fixture.nativeElement.querySelector('.transition-overlay');
     expect(overlay).not.toBeNull();
     expect(overlay.querySelector('.transition-overlay__ledger-svg')).not.toBeNull();
-    expect(overlay.querySelector('.transition-overlay__maestro')).toBeNull();
+    expect(overlay.querySelector('.transition-overlay__maestro-llave')).toBeNull();
 
     // Halo radial pulsante — también presente en to-numo, detrás del ledger
     // SVG, y SIN ninguna de las dos clases que onAnimationEnd() usa como
-    // filtro de "elemento final" (transition-overlay__maestro /
+    // filtro de "elemento final" (transition-overlay__maestro-llave /
     // transition-overlay__ledger-check), para no poder disparar ese filtro.
     const halo = overlay.querySelector('.transition-overlay__halo');
     expect(halo).not.toBeNull();
-    expect(halo.classList.contains('transition-overlay__maestro')).toBe(false);
+    expect(halo.classList.contains('transition-overlay__maestro-llave')).toBe(false);
     expect(halo.classList.contains('transition-overlay__ledger-check')).toBe(false);
     // to-numo pisa el color por default (ámbar) con el modificador azul.
     expect(halo.classList.contains('transition-overlay__halo--blue')).toBe(true);
@@ -93,7 +93,7 @@ describe('TransitionOverlayComponent', () => {
     const played = service.play('to-lealtad');
     fixture.detectChanges();
 
-    component.onAnimationEnd(animationEndFrom('transition-overlay__maestro'));
+    component.onAnimationEnd(animationEndFrom('transition-overlay__maestro-llave'));
     fixture.detectChanges();
 
     await played; // rejects the test (timeout) if complete() was never called
