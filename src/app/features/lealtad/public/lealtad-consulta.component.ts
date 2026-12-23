@@ -369,13 +369,32 @@ export class LealtadConsultaComponent implements OnDestroy {
     });
   }
 
-  /** Agrupa `movimientosFiltrados` por mes/año para los subencabezados cronológicos (sección 4.5)
-   *  — conserva el orden descendente que ya trae el backend, sin reordenar nada. */
+  // Día actual en zona America/Mexico_City, como 'YYYY-MM-DD' (2026-12-23) — mismo criterio que
+  // tarjeta-detail.component.ts#periodoActualMexico(): compara por el día real en México, nunca
+  // por el huso horario del navegador del cliente (puede estar consultando desde otro país). El
+  // locale 'en-CA' formatea directo como YYYY-MM-DD, listo para comparar como string o partir.
+  private static diaMx(fecha: Date): string {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(fecha);
+  }
+
+  /** Agrupa `movimientosFiltrados` para los subencabezados cronológicos (sección 4.5, mockup
+   *  "02. Historial y filtros") — conserva el orden descendente que ya trae el backend, sin
+   *  reordenar nada. El día de HOY (en México, ver diaMx) tiene su propio grupo con la fecha
+   *  completa ("22 de diciembre, 2026"); cualquier otro día, aunque sea del mismo mes en curso,
+   *  colapsa a "Mes, Año" (Title Case, coma — nunca "de" entre mes y año, ver mockup). */
   get movimientosAgrupados(): { mesLabel: string; items: LoyaltyConsultaMovimientoPublico[] }[] {
     const grupos: { mesLabel: string; items: LoyaltyConsultaMovimientoPublico[] }[] = [];
+    const hoyMx = LealtadConsultaComponent.diaMx(new Date());
     for (const m of this.movimientosFiltrados) {
       const fecha = new Date(m.fecha);
-      const mesLabel = `${MESES_ES[fecha.getMonth()]} de ${fecha.getFullYear()}`;
+      const diaMx = LealtadConsultaComponent.diaMx(fecha);
+      const [anio, mes, dia] = diaMx.split('-');
+      const nombreMes = MESES_ES[Number(mes) - 1];
+      const mesLabel = diaMx === hoyMx
+        ? `${Number(dia)} de ${nombreMes}, ${anio}`
+        : `${nombreMes.charAt(0).toUpperCase()}${nombreMes.slice(1)}, ${anio}`;
       const ultimo = grupos[grupos.length - 1];
       if (ultimo && ultimo.mesLabel === mesLabel) {
         ultimo.items.push(m);

@@ -532,6 +532,61 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
       fixture.detectChanges();
       expect(fixture.componentInstance.vista).toBe('resumen');
     });
+
+    // Gap-analysis vs. mockup "Tuberos — Referencia de rediseño móvil" (2026-12-23) — el día de
+    // HOY (zona America/Mexico_City) tiene su propio grupo con fecha completa, separado de los
+    // meses anteriores (Title Case, coma, nunca "de" entre mes y año).
+    it('agrupa el movimiento de HOY con su fecha completa, separado de un mes anterior en Title Case', () => {
+      const conHistorialHoy: LoyaltyConsultaPublicaResult = {
+        nombre: 'Juan', nivel: 'Plata', saldoPuntos: 123.45,
+        movimientos: [
+          { fecha: new Date().toISOString(), tipoLabel: 'Ajuste', puntos: 10, saldoAnterior: 113.45, saldoActual: 123.45 },
+          { fecha: '2026-10-20T10:00:00.000Z', tipoLabel: 'Bonificación', puntos: 100, saldoAnterior: 23.45, saldoActual: 123.45 },
+        ],
+      };
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(conHistorialHoy));
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+
+      const grupos = fixture.componentInstance.movimientosAgrupados;
+      expect(grupos.length).toBe(2);
+      expect(grupos[0].mesLabel).toMatch(/^\d{1,2} de [a-záéíóú]+, \d{4}$/);
+      expect(grupos[1].mesLabel).toBe('Octubre, 2026');
+    });
+
+    // Tabs sin contador en móvil (< 640px, sección 4.5 + mockup "02") — 100% CSS (nunca JS de
+    // resize): ambas etiquetas y el contador conviven en el DOM, el breakpoint solo decide cuál
+    // se ve. Acá solo se prueba que el markup exista, no el resultado visual del media query.
+    it('el tab "Acumulación" trae etiqueta corta/larga y los 4 tabs traen su contador bajo pc-tab-count', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-tab-movimientos"]').click();
+      fixture.detectChanges();
+
+      const tabs = fixture.nativeElement.querySelectorAll('.pc-tab');
+      expect(tabs.length).toBe(4);
+      expect(fixture.nativeElement.querySelectorAll('.pc-tab-count').length).toBe(4);
+
+      const tabAcumulacion = tabs[1] as HTMLElement;
+      expect(tabAcumulacion.querySelector('.pc-tab-label-corta')?.textContent).toBe('Abonos');
+      expect(tabAcumulacion.querySelector('.pc-tab-label-larga')?.textContent).toBe('Acumulación');
+    });
+
+    // Ícono "+" cuando el perfil está incompleto (mockup "02"/"03") — reemplaza el ícono de
+    // persona de antes; el check del estado completo no se toca (ver otro describe más abajo).
+    it('muestra el ícono "+" (no el de persona) en la tira cuando el perfil está incompleto', () => {
+      entrarConHistorial();
+      const icono: HTMLElement = fixture.nativeElement.querySelector('.pc-perfil-tira-icon');
+      const path = icono.querySelector('svg path');
+      expect(path?.getAttribute('d')).toBe('M12 5v14M5 12h14');
+      expect(icono.querySelector('circle')).toBeFalsy();
+    });
   });
 
   // Asistente guiado de 3 pasos (sección 4.7.3, 2026-12-23) — atajo de alta por primera vez desde

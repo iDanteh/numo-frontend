@@ -165,7 +165,7 @@
           <button type="button" class="pc-perfil-tira" data-testid="consulta-progreso" (click)="onTocarPerfilTira()">
             <span class="pc-perfil-tira-icon" [class.pc-perfil-tira-icon--ok]="perfilCamposCompletos === perfilCamposTotal" aria-hidden="true">
               <svg *ngIf="perfilCamposCompletos === perfilCamposTotal" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <svg *ngIf="perfilCamposCompletos !== perfilCamposTotal" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0" stroke-linecap="round"/></svg>
+              <svg *ngIf="perfilCamposCompletos !== perfilCamposTotal" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
             </span>
             <span class="pc-perfil-tira-texto">
               <strong>{{ perfilCamposCompletos === perfilCamposTotal ? '¡Tu perfil está completo!' : 'Completa tu información' }}</strong>
@@ -222,18 +222,21 @@
               <button type="button" class="pc-buscador-clear" *ngIf="busquedaMovimientos" (click)="busquedaMovimientos = ''" aria-label="Limpiar búsqueda">×</button>
             </div>
 
+            <!-- Etiqueta corta sin contador en móvil (< 640px, mockup "02") vs. etiqueta larga
+                 con contador en tablet+ (sección 4.5 del spec) — 100% CSS, nunca JS de resize
+                 (mismo criterio que .pc-header-nav/.pc-bottom-nav de este mismo archivo). -->
             <div class="pc-tabs">
               <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'todos'" (click)="filtroMovimiento = 'todos'">
-                Todos <span class="pc-tabular">{{ resumenPorBucket.todos.conteo }}</span>
+                Todos<span class="pc-tab-count pc-tabular"> {{ resumenPorBucket.todos.conteo }}</span>
               </button>
               <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'acumulacion'" (click)="filtroMovimiento = 'acumulacion'">
-                Acumulación <span class="pc-tabular">{{ resumenPorBucket.acumulacion.conteo }}</span>
+                <span class="pc-tab-label-corta">Abonos</span><span class="pc-tab-label-larga">Acumulación</span><span class="pc-tab-count pc-tabular"> {{ resumenPorBucket.acumulacion.conteo }}</span>
               </button>
               <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'ajustes'" (click)="filtroMovimiento = 'ajustes'">
-                Ajustes <span class="pc-tabular">{{ resumenPorBucket.ajustes.conteo }}</span>
+                Ajustes<span class="pc-tab-count pc-tabular"> {{ resumenPorBucket.ajustes.conteo }}</span>
               </button>
               <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'canjes'" (click)="filtroMovimiento = 'canjes'">
-                Canjes <span class="pc-tabular">{{ resumenPorBucket.canjes.conteo }}</span>
+                Canjes<span class="pc-tab-count pc-tabular"> {{ resumenPorBucket.canjes.conteo }}</span>
               </button>
             </div>
 
