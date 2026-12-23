@@ -764,6 +764,103 @@
   border: 2px solid #fff;
 }
 
+/* ── Asistente guiado de 3 pasos (sección 4.7.3, 2026-12-23) ───────────────────────────────────
+   Atajo de alta por primera vez, reusa los mismos .pc-input/.pc-label/.pc-error/.pc-foto-preview
+   de "Mi perfil" (sección 4.6) — nunca duplica esos estilos, solo el layout propio del modal. */
+.pc-wizard-box { text-align: left; }
+.pc-wizard-subtitulo { margin: 0 0 1rem; font-size: .78rem; color: var(--pc-text-muted); }
+
+.pc-wizard-segmentos { display: flex; gap: 4px; margin-bottom: .6rem; }
+.pc-wizard-segmento {
+  flex: 1 1 0;
+  height: 4px;
+  border-radius: var(--pc-radius-full);
+  background: var(--pc-surface-muted);
+}
+.pc-wizard-segmento--activo { background: var(--pc-blue-700); }
+
+.pc-wizard-labels { display: flex; justify-content: space-between; margin-bottom: 1.25rem; }
+.pc-wizard-label {
+  background: none;
+  border: 0;
+  padding: 4px;
+  min-height: 44px;
+  font-size: .68rem;
+  font-weight: 600;
+  color: var(--pc-text-subtle);
+  cursor: pointer;
+}
+.pc-wizard-label--activo { color: var(--pc-blue-700); }
+.pc-wizard-label:focus-visible { outline: 2px solid var(--pc-blue-700); outline-offset: 2px; }
+
+.pc-wizard-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--pc-radius-md);
+  background: var(--pc-blue-50);
+  color: var(--pc-blue-700);
+  margin-bottom: .75rem;
+}
+.pc-wizard-pregunta { margin: 0; font-family: var(--pc-font-display); font-size: 1rem; font-weight: 700; color: var(--pc-text-primary); }
+.pc-wizard-ayuda { margin: .25rem 0 1rem; font-size: .78rem; color: var(--pc-text-muted); }
+
+.pc-wizard-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  padding: 1rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: var(--pc-radius-md);
+  font-size: .8rem;
+  color: var(--pc-text-body);
+  cursor: pointer;
+  text-align: center;
+}
+.pc-wizard-dropzone:focus-within { outline: 2px solid var(--pc-blue-700); outline-offset: 2px; }
+.pc-wizard-dropzone input[type="file"] {
+  position: absolute;
+  width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+.pc-wizard-resumen { display: flex; flex-direction: column; gap: .9rem; margin-bottom: 1rem; }
+.pc-wizard-resumen-fila { display: flex; align-items: center; gap: .75rem; }
+.pc-wizard-resumen-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--pc-surface-muted);
+  color: var(--pc-text-subtle);
+}
+.pc-wizard-resumen-check--ok { background: var(--pc-success-50); color: var(--pc-success-600); }
+.pc-wizard-resumen-texto { display: flex; flex-direction: column; min-width: 0; }
+.pc-wizard-resumen-texto strong { font-size: .8rem; color: var(--pc-text-primary); }
+.pc-wizard-resumen-texto span { font-size: .74rem; color: var(--pc-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pc-wizard-footer { flex-wrap: wrap; }
+.pc-btn-wizard-guardar {
+  flex: 1 1 0;
+  min-height: 44px;
+  margin-top: 0;
+  border: 0;
+  border-radius: var(--pc-radius-md);
+  background: var(--pc-success-600);
+  color: #fff;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pc-btn-wizard-guardar:hover { background: var(--pc-success-700); }
+.pc-btn-wizard-guardar:focus-visible { outline: 2px solid var(--pc-success-600); outline-offset: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   .pc-page *, .pc-page *::before, .pc-page *::after {
     animation-duration: .001ms !important;

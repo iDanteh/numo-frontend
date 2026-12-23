@@ -533,6 +533,152 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
       expect(fixture.componentInstance.vista).toBe('resumen');
     });
   });
+
+  // Asistente guiado de 3 pasos (sección 4.7.3, 2026-12-23) — atajo de alta por primera vez desde
+  // la tira "Completa tu información", comparte el estado con "Mi perfil" (sección 4.6).
+  describe('wizard guiado de 3 pasos ("Completa tu perfil")', () => {
+    function entrarPerfilIncompleto(): void {
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(RESULT_CON_SESION)); // sin email/fecha/foto → incompleto
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+    }
+
+    it('con perfil incompleto, tocar la tira abre el wizard en el paso 1 (no navega a la pestaña Perfil)', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardAbierto).toBe(true);
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+      expect(fixture.componentInstance.vista).toBe('resumen'); // nunca navegó a "Mi perfil"
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-modal"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-email"]')).toBeTruthy();
+    });
+
+    it('con perfil YA completo, tocar la tira navega a "Mi perfil" de siempre (no abre el wizard)', () => {
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of({
+        ...RESULT_CON_SESION, emailContacto: 'ya@registrado.com', fechaNacimientoCliente: '2000-01-15', tieneFoto: true,
+      }));
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardAbierto).toBe(false);
+      expect(fixture.componentInstance.vista).toBe('perfil');
+    });
+
+    it('"Continuar" avanza de paso 1 a 2, y los segmentos de arriba permiten saltar libremente', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(2);
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-fecha"]')).toBeTruthy();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-ir-1"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+    });
+
+    it('"Omitir" limpia el campo del paso actual y avanza igual (cada campo es opcional)', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'algo-a-medio-escribir');
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-omitir"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.email).toBe('');
+      expect(fixture.componentInstance.wizardPaso).toBe(2);
+    });
+
+    it('"Atrás" retrocede un paso', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(2);
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-atras"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+    });
+
+    it('un correo con formato inválido no avanza de paso y muestra el error', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'no-es-un-correo');
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-email-error"]')).toBeTruthy();
+    });
+
+    it('llegar al paso 4 (resumen) y "Guardar información" guarda solo los campos con valor, y cierra el wizard', () => {
+      loyalty.guardarEmailConsulta.and.returnValue(of({ mensaje: 'ok', emailContacto: 'cliente@correo.com' }));
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'cliente@correo.com');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click(); // 1→2
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-omitir"]').click(); // 2→3 (sin fecha)
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-omitir"]').click(); // 3→4 (sin foto)
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardPaso).toBe(4);
+      const resumen: HTMLElement = fixture.nativeElement.querySelector('[data-testid="consulta-wizard-guardar"]').closest('.pc-modal-box');
+      expect(resumen.textContent).toContain('cliente@correo.com');
+      expect(resumen.textContent).toContain('Omitido');
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-guardar"]').click();
+      fixture.detectChanges();
+
+      expect(loyalty.guardarEmailConsulta).toHaveBeenCalledWith('5512345678', 'token-real', 'cliente@correo.com');
+      expect(fixture.componentInstance.wizardAbierto).toBe(false);
+    });
+
+    it('cerrar el wizard (click afuera) nunca limpia lo ya tipeado', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'cliente@correo.com');
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-modal"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardAbierto).toBe(false);
+      expect(fixture.componentInstance.email).toBe('cliente@correo.com');
+    });
+  });
 });
 
 describe('LealtadConsultaComponent (lógica directa)', () => {
@@ -1007,6 +1153,68 @@ describe('LealtadConsultaComponent (lógica directa)', () => {
 
       expect(comp.fotoBloqueada).toBe(false);
       expect(comp.fotoPreviewUrl).toBeNull();
+    });
+  });
+
+  describe('wizardGuardarInformacion() — un fallo parcial no bloquea el cierre del wizard', () => {
+    beforeEach(() => {
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(RESULT_CON_SESION));
+      comp.telefono = '5512345678';
+      comp.codigo = '654321';
+      comp.consultar();
+    });
+
+    it('correo falla, fecha tiene éxito → ambos se intentan y el wizard cierra igual', () => {
+      loyalty.guardarEmailConsulta.and.returnValue(throwError(() => ({ status: 500 })));
+      loyalty.guardarFechaNacimientoConsulta.and.returnValue(of({ mensaje: 'ok', fechaNacimientoCliente: '2000-01-15' }));
+      comp.wizardAbierto = true;
+      comp.email = 'cliente@correo.com';
+      comp.fechaNacimiento = '2000-01-15';
+
+      comp.wizardGuardarInformacion();
+
+      expect(loyalty.guardarEmailConsulta).toHaveBeenCalled();
+      expect(loyalty.guardarFechaNacimientoConsulta).toHaveBeenCalled();
+      expect(comp.fechaNacimientoBloqueada).toBe(true);
+      expect(comp.emailBloqueado).toBe(false);
+      expect(comp.wizardAbierto).toBe(false);
+    });
+
+    it('sin ningún campo pendiente (todo vacío) → cierra directo, sin llamar a ningún service', () => {
+      comp.wizardAbierto = true;
+      comp.email = '';
+      comp.fechaNacimiento = '';
+      comp.fotoArchivo = null;
+
+      comp.wizardGuardarInformacion();
+
+      expect(loyalty.guardarEmailConsulta).not.toHaveBeenCalled();
+      expect(loyalty.guardarFechaNacimientoConsulta).not.toHaveBeenCalled();
+      expect(loyalty.guardarFotoConsulta).not.toHaveBeenCalled();
+      expect(comp.wizardAbierto).toBe(false);
+    });
+  });
+
+  describe('abrirWizard() — salta directo al primer campo pendiente', () => {
+    beforeEach(() => {
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(RESULT_CON_SESION));
+      comp.telefono = '5512345678';
+      comp.codigo = '654321';
+      comp.consultar();
+    });
+
+    it('correo ya bloqueado, fecha pendiente → arranca en el paso 2', () => {
+      comp.emailBloqueado = true;
+      comp.abrirWizard();
+      expect(comp.wizardPaso).toBe(2);
+      expect(comp.wizardAbierto).toBe(true);
+    });
+
+    it('correo y fecha ya bloqueados, foto pendiente → arranca en el paso 3', () => {
+      comp.emailBloqueado = true;
+      comp.fechaNacimientoBloqueada = true;
+      comp.abrirWizard();
+      expect(comp.wizardPaso).toBe(3);
     });
   });
 

@@ -203,6 +203,14 @@ export class LealtadConsultaComponent implements OnDestroy {
   filtroMovimiento: FiltroMovimiento = 'todos';
   movimientoDetalle: LoyaltyConsultaMovimientoPublico | null = null;
 
+  // ── Asistente guiado de 3 pasos (2026-12-23, sección 4.7.3 de DESIGN_SPEC.md, mockup "03.
+  // Modal sin registro") — atajo de ALTA por primera vez, NO reemplaza la pestaña "Mi perfil"
+  // (sección 4.6, los 3 `pc-email-box` de siempre): comparte exactamente el mismo estado
+  // (email/fechaNacimiento/fotoArchivo/*Bloqueado(a)/*Error/*Guardado) y los mismos
+  // guardarX()/onFotoSeleccionada() — nunca duplica esa lógica, solo la encadena. ───────────────
+  wizardAbierto = false;
+  wizardPaso: 1 | 2 | 3 | 4 = 1;
+
   constructor(private loyalty: LoyaltyService) {}
 
   // 'Acumulación de puntos'/'Bonificación'/'Migración' comparten bucket (suman puntos, mismo
@@ -216,6 +224,99 @@ export class LealtadConsultaComponent implements OnDestroy {
   }
 
   cambiarVista(v: Vista): void { this.vista = v; }
+
+  /** Handler de la tira "Completa tu información" (sección 4.4) — completo navega a la pestaña
+   *  Perfil de siempre ("Ver ›"); incompleto abre el wizard guiado en vez de navegar
+   *  ("Agregar ›", pedido explícito del usuario tras ver el mockup). */
+  onTocarPerfilTira(): void {
+    if (this.perfilCamposCompletos === this.perfilCamposTotal) this.cambiarVista('perfil');
+    else this.abrirWizard();
+  }
+
+  /** Abre el wizard saltando directo al primer campo pendiente — si no falta ninguno (caso raro,
+   *  tira ya debería mostrar "Ver" en vez de "Agregar"), arranca en el paso 1 por default. */
+  abrirWizard(): void {
+    if (!this.emailBloqueado) this.wizardPaso = 1;
+    else if (!this.fechaNacimientoBloqueada) this.wizardPaso = 2;
+    else if (!this.fotoBloqueada) this.wizardPaso = 3;
+    else this.wizardPaso = 1;
+    this.wizardAbierto = true;
+  }
+
+  /** Solo cierra — nunca limpia lo ya tipeado: todavía no se guardó nada acá, así que no hay
+   *  riesgo, y así no se pierde si el cliente lo vuelve a abrir más tarde. */
+  cerrarWizard(): void {
+    this.wizardAbierto = false;
+  }
+
+  /** Los 3 segmentos de arriba son clicables — salto libre, sin validar el paso que se abandona. */
+  wizardIrAPaso(n: 1 | 2 | 3 | 4): void {
+    this.wizardPaso = n;
+  }
+
+  wizardAtras(): void {
+    if (this.wizardPaso > 1) this.wizardPaso = (this.wizardPaso - 1) as 1 | 2 | 3;
+  }
+
+  /** Limpia el campo del paso actual a su estado vacío (cada campo es opcional) y avanza como
+   *  wizardContinuar() — queda vacío, que siempre es válido, así que nunca bloquea el avance. */
+  wizardOmitir(): void {
+    if (this.wizardPaso === 1) {
+      this.email = '';
+      this.emailError = '';
+    } else if (this.wizardPaso === 2) {
+      this.fechaNacimiento = '';
+      this.fechaNacimientoError = '';
+    } else if (this.wizardPaso === 3) {
+      this.fotoArchivo = null;
+      this.limpiarPreviewFoto();
+      this.fotoError = '';
+    }
+    this.wizardContinuar();
+  }
+
+  /** Valida el campo del paso actual SOLO si tiene algo tipeado (cada campo es opcional, vacío
+   *  siempre es válido) reusando las mismas constantes de formato que el resto del archivo —
+   *  fecha de nacimiento (input type="date") y foto (ya validada en onFotoSeleccionada()) no
+   *  necesitan ninguna validación adicional acá. Si es inválido, deja el error visible y NO
+   *  avanza. */
+  wizardContinuar(): void {
+    if (this.wizardPaso === 1) {
+      const email = this.email.trim();
+      if (email && !EMAIL_RE.test(email)) {
+        this.emailError = EMAIL_ERROR_FORMATO;
+        return;
+      }
+    }
+    if (this.wizardPaso < 4) this.wizardPaso = (this.wizardPaso + 1) as 2 | 3 | 4;
+  }
+
+  /** Paso 4 ("Guardar información") — encadena guardarEmail()/guardarFechaNacimiento()/
+   *  guardarFoto() SOLO para los campos que tengan valor y no estén ya bloqueados (evita pisar un
+   *  dato ya guardado en una sesión anterior). Si no quedó nada pendiente de guardar (todo
+   *  omitido o ya completo), cierra directo. Un fallo parcial en alguno no bloquea el cierre del
+   *  wizard — el *Error correspondiente queda visible si el cliente abre "Mi perfil" después, y
+   *  puede reintentar ese campo desde ahí, como siempre. */
+  wizardGuardarInformacion(): void {
+    const tareas: Array<(onDone: () => void) => void> = [];
+    if (this.email.trim() && !this.emailBloqueado) tareas.push((onDone) => this.guardarEmail(onDone));
+    if (this.fechaNacimiento.trim() && !this.fechaNacimientoBloqueada) tareas.push((onDone) => this.guardarFechaNacimiento(onDone));
+    if (this.fotoArchivo && !this.fotoBloqueada) tareas.push((onDone) => this.guardarFoto(onDone));
+
+    if (!tareas.length) {
+      this.cerrarWizard();
+      return;
+    }
+
+    const ejecutar = (indice: number): void => {
+      if (indice >= tareas.length) {
+        this.cerrarWizard();
+        return;
+      }
+      tareas[indice](() => ejecutar(indice + 1));
+    };
+    ejecutar(0);
+  }
 
   /** Atajo de la franja de 3 columnas (sección 4.3) — filtra Y navega a la pestaña Movimientos en
    *  un solo tap, como pide el spec ("cada columna filtra el historial"). */
@@ -525,15 +626,18 @@ export class LealtadConsultaComponent implements OnDestroy {
    *  ignorarlo. Requiere la sesión abierta por consultar()/iniciarConsulta(), pero NO la consume
    *  (no toca usosRestantes). Al guardar con éxito, el campo vuelve a quedar bloqueado/opaco y la
    *  caja se contrae sola (2026-12-02) — ver actualizarEmail() para desbloquearla/expandirla de
-   *  nuevo. Nunca se llama directo desde el template — ver solicitarConfirmacionEmail() arriba. */
-  guardarEmail(): void {
-    if (this.emailLoading || !this.sesionToken) return;
+   *  nuevo. Nunca se llama directo desde el template — ver solicitarConfirmacionEmail() arriba.
+   *  `onDone` (2026-12-23, opcional): se llama en next Y en error — permite que
+   *  wizardGuardarInformacion() encadene este guardado con los otros 2, sin duplicar esta lógica. */
+  guardarEmail(onDone?: () => void): void {
+    if (this.emailLoading || !this.sesionToken) { onDone?.(); return; }
     const email = this.email.trim();
     this.emailError = '';
     this.emailGuardado = false;
 
     if (!EMAIL_RE.test(email)) {
       this.emailError = EMAIL_ERROR_FORMATO;
+      onDone?.();
       return;
     }
 
@@ -546,6 +650,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.emailBloqueado = true;
         if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
         this.emailColapsoTimeout = setTimeout(() => { this.emailColapsado = true; }, COLAPSO_AUTOMATICO_MS);
+        onDone?.();
       },
       // Acá SÍ se distingue el `code` (no el texto) — formato inválido no es parte del threat
       // model de enumeración (ver EMAIL_ERROR_FORMATO arriba), cualquier otra causa (sesión
@@ -553,6 +658,7 @@ export class LealtadConsultaComponent implements OnDestroy {
       error: (err: { error?: { code?: string } }) => {
         this.emailLoading = false;
         this.emailError = err?.error?.code === 'LOYALTY_EMAIL_INVALIDO' ? EMAIL_ERROR_FORMATO : EMAIL_ERROR_GENERICO;
+        onDone?.();
       },
     });
   }
@@ -586,14 +692,15 @@ export class LealtadConsultaComponent implements OnDestroy {
   /** Deja o actualiza la fecha de nacimiento que el cliente certifica él mismo (2026-11-23) —
    *  mismo patrón que guardarEmail(): opcional, requiere la sesión abierta, NO la consume. Nunca
    *  se llama directo desde el template — ver solicitarConfirmacionFechaNacimiento() arriba. */
-  guardarFechaNacimiento(): void {
-    if (this.fechaNacimientoLoading || !this.sesionToken) return;
+  guardarFechaNacimiento(onDone?: () => void): void {
+    if (this.fechaNacimientoLoading || !this.sesionToken) { onDone?.(); return; }
     const fechaNacimiento = this.fechaNacimiento.trim();
     this.fechaNacimientoError = '';
     this.fechaNacimientoGuardado = false;
 
     if (!fechaNacimiento) {
       this.fechaNacimientoError = FECHA_NACIMIENTO_ERROR_FORMATO;
+      onDone?.();
       return;
     }
 
@@ -606,6 +713,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fechaNacimientoBloqueada = true;
         if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
         this.fechaNacimientoColapsoTimeout = setTimeout(() => { this.fechaNacimientoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
+        onDone?.();
       },
       // Mismo criterio que guardarEmail(): se distingue el `code` de formato/rango inválido (no es
       // parte del threat model de enumeración), cualquier otra causa comparte el mensaje genérico.
@@ -613,6 +721,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fechaNacimientoLoading = false;
         this.fechaNacimientoError = err?.error?.code === 'LOYALTY_FECHA_NACIMIENTO_INVALIDA'
           ? FECHA_NACIMIENTO_ERROR_FORMATO : FECHA_NACIMIENTO_ERROR_GENERICO;
+        onDone?.();
       },
     });
   }
@@ -673,8 +782,8 @@ export class LealtadConsultaComponent implements OnDestroy {
    *  la consume. Nunca pide un fotoUrl de vuelta (D6-D8, payload mínimo) — el preview local ya
    *  elegido sigue siendo la única imagen que se muestra, incluso después de guardar con éxito.
    *  Nunca se llama directo desde el template — ver solicitarConfirmacionFoto() arriba. */
-  guardarFoto(): void {
-    if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) return;
+  guardarFoto(onDone?: () => void): void {
+    if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) { onDone?.(); return; }
     this.fotoError = '';
     this.fotoGuardada = false;
 
@@ -686,12 +795,14 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fotoBloqueada = true;
         if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
         this.fotoColapsoTimeout = setTimeout(() => { this.fotoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
+        onDone?.();
       },
       // Mismo criterio que guardarEmail()/guardarFechaNacimiento(): se distingue el `code` de
       // tipo/tamaño inválido, cualquier otra causa comparte el mensaje genérico.
       error: (err: { error?: { code?: string } }) => {
         this.fotoLoading = false;
         this.fotoError = err?.error?.code === 'LOYALTY_FOTO_INVALIDA' ? FOTO_ERROR_TIPO : FOTO_ERROR_GENERICO;
+        onDone?.();
       },
     });
   }
@@ -797,6 +908,8 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.vista = 'resumen';
     this.limpiarFiltrosMovimientos();
     this.movimientoDetalle = null;
+    this.wizardAbierto = false;
+    this.wizardPaso = 1;
   }
 
   /** Limpia el estado EN MEMORIA de la sesión/email/fecha de nacimiento/foto (nunca el
