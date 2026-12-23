@@ -55,6 +55,15 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  // Rediseño DESIGN_SPEC.md (2026-12-23): correo/fecha de nacimiento/foto ahora viven detrás de
+  // la pestaña "Perfil" (antes siempre visibles en la vista de resultado) — los tests que los
+  // ejercitan necesitan cambiar de pestaña primero. Pura navegación de UI, el comportamiento real
+  // (guardar/bloquear/actualizar) es exactamente el mismo de siempre.
+  function irAPerfil(): void {
+    fixture.nativeElement.querySelector('[data-testid="consulta-tab-perfil"]').click();
+    fixture.detectChanges();
+  }
+
   it('starts on paso 1 (teléfono) with no sidebar/staff chrome, no NIP field', () => {
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
@@ -69,7 +78,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     const header: HTMLElement = fixture.nativeElement.querySelector('.pc-header');
     expect(header.querySelector('img[src="tyc-logo.png"]')).toBeTruthy();
-    expect(header.querySelector('img[src="MaestroBetoGrande.png"]')).toBeFalsy();
+    expect(header.querySelector('img[src="maestro-llave.svg"]')).toBeFalsy();
     expect(header.querySelector('.pc-header-badge')).toBeFalsy();
     expect(header.textContent).not.toContain('TUBEROS');
     expect(header.textContent).not.toContain('LEALTAD');
@@ -86,7 +95,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
 
     const header: HTMLElement = fixture.nativeElement.querySelector('.pc-header');
     expect(header.querySelector('img[src="tyc-logo.png"]')).toBeTruthy();
-    expect(header.querySelector('img[src="MaestroBetoGrande.png"]')).toBeFalsy();
+    expect(header.querySelector('img[src="maestro-llave.svg"]')).toBeFalsy();
   });
 
   it('requesting a code moves to paso 2 and shows the generic mensaje from the backend', () => {
@@ -137,9 +146,9 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-historial"]')).toBeFalsy();
 
     // 2026-11-03: una vez autenticado (result truthy), el header vuelve al badge circular
-    // con MaestroBetoGrande.png de siempre, con el título de marca ahora en "TUBEROS".
+    // con maestro-llave.svg de siempre, con el título de marca ahora en "TUBEROS".
     const header: HTMLElement = fixture.nativeElement.querySelector('.pc-header');
-    expect(header.querySelector('img[src="MaestroBetoGrande.png"]')).toBeTruthy();
+    expect(header.querySelector('img[src="maestro-llave.svg"]')).toBeTruthy();
     expect(header.querySelector('.pc-header-badge')).toBeTruthy();
     expect(header.textContent).toContain('TUBEROS');
     expect(header.textContent).not.toContain('LEALTAD');
@@ -279,6 +288,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
     setInput('consulta-email', 'cliente@correo.com');
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-email-guardar"]').click();
@@ -320,6 +330,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
     tick();
     fixture.detectChanges();
 
@@ -368,6 +379,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
     setInput('consulta-fecha-nacimiento', '2000-01-15');
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-fecha-nacimiento-guardar"]').click();
@@ -398,6 +410,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
 
     const archivo = new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' });
     const fileInput: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="consulta-foto-input"]');
@@ -419,6 +432,106 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     expect(fileInput.disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-foto-guardar"]')).toBeFalsy();
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-foto-actualizar"]')).toBeTruthy();
+  });
+
+  // Rediseño DESIGN_SPEC.md (2026-12-23) — pestañas Resumen/Movimientos/Perfil, franja de
+  // filtro y modal de detalle. Puramente de UI (nunca toca el backend), ver comentario de
+  // Vista/FiltroMovimiento en el componente.
+  describe('rediseño: pestañas, filtro de movimientos y modal de detalle', () => {
+    const conHistorial: LoyaltyConsultaPublicaResult = {
+      nombre: 'Juan', nivel: 'Plata', saldoPuntos: 123.45,
+      movimientos: [
+        { fecha: '2026-12-01T13:20:00.000Z', tipoLabel: 'Ajuste', puntos: 200, saldoAnterior: 214.76, saldoActual: 414.76 },
+        { fecha: '2026-11-20T10:00:00.000Z', tipoLabel: 'Canje', puntos: -10, saldoAnterior: 133.45, saldoActual: 123.45 },
+        { fecha: '2026-10-20T10:00:00.000Z', tipoLabel: 'Bonificación', puntos: 100, saldoAnterior: 33.45, saldoActual: 133.45 },
+      ],
+    };
+
+    function entrarConHistorial(): void {
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(conHistorial));
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+    }
+
+    it('arranca en la pestaña Resumen, con la vista previa de movimientos (no la lista completa)', () => {
+      entrarConHistorial();
+      expect(fixture.componentInstance.vista).toBe('resumen');
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-historial"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-movs-buscador"]')).toBeFalsy();
+    });
+
+    it('"Ver todos" (resumen) y la pestaña inferior "Movimientos" llevan al mismo modo completo', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-resumen-ver-todos"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.vista).toBe('movimientos');
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-movs-buscador"]')).toBeTruthy();
+      const texto = fixture.nativeElement.textContent as string;
+      expect(texto).toContain('Ajuste');
+      expect(texto).toContain('Canje');
+      expect(texto).toContain('Bonificación');
+    });
+
+    it('la franja de resumen filtra por bucket y navega a Movimientos en un solo tap', () => {
+      entrarConHistorial();
+      const botones = fixture.nativeElement.querySelectorAll('.pc-pass-strip-cell');
+      (botones[2] as HTMLButtonElement).click(); // 3ra columna: Canjes
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.vista).toBe('movimientos');
+      expect(fixture.componentInstance.filtroMovimiento).toBe('canjes');
+      const filas = fixture.nativeElement.querySelectorAll('.pc-mov-row--full');
+      expect(filas.length).toBe(1);
+      expect((filas[0] as HTMLElement).textContent).toContain('Canje');
+    });
+
+    it('el buscador de texto filtra por tipoLabel dentro de la pestaña Movimientos', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-tab-movimientos"]').click();
+      fixture.detectChanges();
+      setInput('consulta-movs-buscador', 'bonific');
+      fixture.detectChanges();
+
+      const filas = fixture.nativeElement.querySelectorAll('.pc-mov-row--full');
+      expect(filas.length).toBe(1);
+      expect((filas[0] as HTMLElement).textContent).toContain('Bonificación');
+    });
+
+    it('tocar un movimiento abre el modal de detalle con saldo anterior/posterior, sin folio/sucursal (no existen en el payload)', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('.pc-mov-row').click();
+      fixture.detectChanges();
+
+      const modal: HTMLElement = fixture.nativeElement.querySelector('[data-testid="consulta-mov-detalle-modal"]');
+      expect(modal).toBeTruthy();
+      expect(modal.textContent).toContain('214.76');
+      expect(modal.textContent).toContain('414.76');
+      expect(modal.textContent).not.toContain('Sucursal');
+      expect(modal.textContent).not.toContain('Folio');
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-mov-detalle-cerrar"]').click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-mov-detalle-modal"]')).toBeFalsy();
+    });
+
+    it('nuevaConsulta() ("Salir") vuelve la vista a Resumen', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-tab-movimientos"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.vista).toBe('movimientos');
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-salir"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.vista).toBe('resumen');
+    });
   });
 });
 

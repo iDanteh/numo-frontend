@@ -1,5 +1,6 @@
 import { Component, OnDestroy } from '@angular/core';
 import { LoyaltyService, LoyaltyConsultaPublicaResult } from '../../../core/services/loyalty.service';
+import { LoyaltyConsultaMovimientoPublico } from '../../../core/models/loyalty.model';
 import { TELEFONO_RE } from '../lealtad.constants';
 
 const CODIGO_RE = /^\d{6}$/;
@@ -48,6 +49,23 @@ const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intenta de nuevo.';
 const COLAPSO_AUTOMATICO_MS = 1500;
 
 type Paso = 'telefono' | 'codigo';
+
+// Rediseño de la vista (2026-12-23, DESIGN_SPEC.md) — pestañas Resumen/Movimientos/Perfil,
+// buscador y filtro del historial, y modal de detalle de un movimiento. Puramente de
+// PRESENTACIÓN: ningún método de abajo toca el backend ni cambia un contrato de red, solo
+// recorta/agrupa `result.movimientos` (ya en memoria) de distinta forma para la plantilla.
+type Vista = 'resumen' | 'movimientos' | 'perfil';
+type FiltroMovimiento = 'todos' | 'acumulacion' | 'ajustes' | 'canjes';
+
+// Meses en español hardcodeados a propósito (2026-12-23) — Angular `formatDate`/`date` con
+// `MMMM` requiere locale data de Angular registrada (`registerLocaleData`) para nombres de mes en
+// español; no hay evidencia de que esta app la registre globalmente (el resto de esta pantalla
+// solo usa formatos numéricos como 'dd/MM/yyyy', que no la necesitan). Evita un crash en
+// producción ("Missing locale data") por depender de un registro que puede no existir.
+const MESES_ES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
 
 /**
  * Consulta pública (/lealtad/consulta, sin guard — ver app-routing.module.ts
@@ -177,7 +195,115 @@ export class LealtadConsultaComponent implements OnDestroy {
   saldoAnimado = 0;
   private saldoAnimFrame: number | null = null;
 
+  // ── Rediseño DESIGN_SPEC.md (2026-12-23) — estado de UI puro, ver comentario de Vista/
+  // FiltroMovimiento arriba. Nunca persistido, se resetea en nuevaConsulta() como el resto del
+  // estado visible. ─────────────────────────────────────────────────────────────────────────
+  vista: Vista = 'resumen';
+  busquedaMovimientos = '';
+  filtroMovimiento: FiltroMovimiento = 'todos';
+  movimientoDetalle: LoyaltyConsultaMovimientoPublico | null = null;
+
   constructor(private loyalty: LoyaltyService) {}
+
+  // 'Acumulación de puntos'/'Bonificación'/'Migración' comparten bucket (suman puntos, mismo
+  // color/ícono en el spec) — 'Ajuste' y 'Canje' son los otros 2 baldes. Nunca null/'otro': los 5
+  // tipoLabel reales del backend (ver TIPO_LABELS_PUBLICOS en loyalty-ledger.service.js) ya caen
+  // en alguno de los 3 a propósito.
+  private static bucketDeTipo(tipoLabel: string): FiltroMovimiento {
+    if (tipoLabel === 'Ajuste') return 'ajustes';
+    if (tipoLabel === 'Canje') return 'canjes';
+    return 'acumulacion';
+  }
+
+  cambiarVista(v: Vista): void { this.vista = v; }
+
+  /** Atajo de la franja de 3 columnas (sección 4.3) — filtra Y navega a la pestaña Movimientos en
+   *  un solo tap, como pide el spec ("cada columna filtra el historial"). */
+  filtrarPorBucket(f: FiltroMovimiento): void {
+    this.filtroMovimiento = f;
+    this.vista = 'movimientos';
+  }
+
+  limpiarFiltrosMovimientos(): void {
+    this.busquedaMovimientos = '';
+    this.filtroMovimiento = 'todos';
+  }
+
+  abrirDetalleMovimiento(m: LoyaltyConsultaMovimientoPublico): void { this.movimientoDetalle = m; }
+  cerrarDetalleMovimiento(): void { this.movimientoDetalle = null; }
+
+  /** Los últimos 4 (orden ya descendente del backend) — modo "vista previa" de la pestaña Resumen
+   *  (sección 4.5). Nunca aplica buscador/filtro: esos solo viven en la pestaña Movimientos. */
+  get movimientosRecientes(): LoyaltyConsultaMovimientoPublico[] {
+    return this.result?.movimientos.slice(0, 4) ?? [];
+  }
+
+  /** Suma SOLO de los movimientos ya cargados (máximo 20, ver listarMovimientosPublicos en el
+   *  backend) — deliberadamente NO es un total histórico/de por vida, el payload de este endpoint
+   *  anónimo nunca trae más que eso. La plantilla lo rotula como "recientes", nunca como "total". */
+  get resumenPorBucket(): Record<FiltroMovimiento, { puntos: number; conteo: number }> {
+    const acc: Record<FiltroMovimiento, { puntos: number; conteo: number }> = {
+      todos: { puntos: 0, conteo: 0 },
+      acumulacion: { puntos: 0, conteo: 0 },
+      ajustes: { puntos: 0, conteo: 0 },
+      canjes: { puntos: 0, conteo: 0 },
+    };
+    for (const m of this.result?.movimientos ?? []) {
+      const bucket = LealtadConsultaComponent.bucketDeTipo(m.tipoLabel);
+      acc[bucket].puntos += m.puntos;
+      acc[bucket].conteo += 1;
+      acc.todos.puntos += m.puntos;
+      acc.todos.conteo += 1;
+    }
+    return acc;
+  }
+
+  get movimientosFiltrados(): LoyaltyConsultaMovimientoPublico[] {
+    const texto = this.busquedaMovimientos.trim().toLowerCase();
+    return (this.result?.movimientos ?? []).filter((m) => {
+      if (this.filtroMovimiento !== 'todos' && LealtadConsultaComponent.bucketDeTipo(m.tipoLabel) !== this.filtroMovimiento) {
+        return false;
+      }
+      return !texto || m.tipoLabel.toLowerCase().includes(texto);
+    });
+  }
+
+  /** Agrupa `movimientosFiltrados` por mes/año para los subencabezados cronológicos (sección 4.5)
+   *  — conserva el orden descendente que ya trae el backend, sin reordenar nada. */
+  get movimientosAgrupados(): { mesLabel: string; items: LoyaltyConsultaMovimientoPublico[] }[] {
+    const grupos: { mesLabel: string; items: LoyaltyConsultaMovimientoPublico[] }[] = [];
+    for (const m of this.movimientosFiltrados) {
+      const fecha = new Date(m.fecha);
+      const mesLabel = `${MESES_ES[fecha.getMonth()]} de ${fecha.getFullYear()}`;
+      const ultimo = grupos[grupos.length - 1];
+      if (ultimo && ultimo.mesLabel === mesLabel) {
+        ultimo.items.push(m);
+      } else {
+        grupos.push({ mesLabel, items: [m] });
+      }
+    }
+    return grupos;
+  }
+
+  /** Avatar con foto real (sección 4.3) — el backend NUNCA devuelve la URL de Drive a este
+   *  endpoint anónimo (`tieneFoto` es solo un booleano, ver loyalty-recovery.service.js), así que
+   *  solo existe un avatar real en la MISMA sesión en que el cliente acaba de subirla (preview
+   *  local, `fotoPreviewUrl`). Un reingreso con `tieneFoto: true` pero sin preview en memoria cae
+   *  al criterio "sin foto" del spec — nunca se muestra una caja/ícono sustituto. */
+  get avatarUrl(): string | null {
+    return this.fotoPreviewUrl;
+  }
+
+  // Parte entera/decimal del saldo animado separadas (sección 4.3: peso visual distinto para
+  // cada una) — se calculan acá, no con `.split('.')` encadenado sobre un pipe en la plantilla,
+  // para que el formato quede en un solo lugar testeable.
+  get saldoParteEntera(): string {
+    return Math.trunc(this.saldoAnimado).toLocaleString('es-MX');
+  }
+
+  get saldoParteDecimal(): string {
+    return (Math.abs(this.saldoAnimado) % 1).toFixed(2).slice(1); // ".XX"
+  }
 
   // Rating visual de 3 estrellas (mockup de diseño) — 2026-12-02 (pedido explícito del usuario):
   // YA NO compara `nivel` a texto plano (`=== 'Oro'`/`'Plata'`). Kore es dueño del catálogo de
@@ -668,6 +794,9 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.cancelarEsperaRegeneracion();
     this.esperaSegundos = 0;
     this.confirmModal = null;
+    this.vista = 'resumen';
+    this.limpiarFiltrosMovimientos();
+    this.movimientoDetalle = null;
   }
 
   /** Limpia el estado EN MEMORIA de la sesión/email/fecha de nacimiento/foto (nunca el

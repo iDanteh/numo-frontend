@@ -1,25 +1,43 @@
 <div class="pc-page">
-  <div class="pc-card">
+  <div class="pc-card" [class.pc-card--result]="result">
 
+    <!-- Barra superior (sección 4.1) — logo ancho pre-login (igual que siempre); una vez
+         autenticado, el badge+TUBEROS+nav de pestañas (desktop)+Salir. -->
     <div class="pc-header">
       <div class="pc-header-decor pc-header-decor--1" aria-hidden="true"></div>
       <div class="pc-header-decor pc-header-decor--2" aria-hidden="true"></div>
 
       <!-- 2026-11-03: logo ancho tyc-logo.png solo en los pasos de login/verificación
-           (!result) — sin badge circular (pensado para MaestroBetoGrande.png, retrato).
+           (!result) — sin badge circular (pensado para maestro-llave.svg, retrato).
            El branch de result (ya autenticado) se deja intacto a propósito. -->
       <ng-container *ngIf="result; else headerLogoWide">
-        <div class="pc-header-badge" aria-hidden="true">
-          <div class="pc-header-badge-halo"></div>
-          <img src="MaestroBetoGrande.png" alt="" class="pc-header-badge-icon">
+        <div class="pc-header-row">
+          <div class="pc-header-brand">
+            <div class="pc-header-badge" aria-hidden="true">
+              <div class="pc-header-badge-halo"></div>
+              <img src="maestro-llave.svg" alt="" class="pc-header-badge-icon">
+            </div>
+            <span class="pc-header-title">TUBEROS</span>
+          </div>
+
+          <!-- Nav de pestañas en texto (solo escritorio, sección 4.1.2) — misma navegación que
+               la barra inferior de abajo, nunca duplica contenido: solo cambia `vista`. -->
+          <nav class="pc-header-nav" aria-label="Secciones">
+            <button type="button" class="pc-header-nav-link" [class.pc-header-nav-link--active]="vista === 'resumen'" (click)="cambiarVista('resumen')">Resumen</button>
+            <button type="button" class="pc-header-nav-link" [class.pc-header-nav-link--active]="vista === 'movimientos'" (click)="cambiarVista('movimientos')">Movimientos</button>
+            <button type="button" class="pc-header-nav-link" [class.pc-header-nav-link--active]="vista === 'perfil'" (click)="cambiarVista('perfil')">Mi perfil</button>
+          </nav>
+
+          <button type="button" class="pc-btn-exit" data-testid="consulta-salir" (click)="nuevaConsulta()">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Salir
+          </button>
         </div>
-        <div class="pc-header-title">TUBEROS</div>
       </ng-container>
       <ng-template #headerLogoWide>
         <img src="tyc-logo.png" alt="" class="pc-header-logo-wide">
+        <div class="pc-header-sub">Consulta el saldo de tus puntos</div>
       </ng-template>
-
-      <div class="pc-header-sub">Consulta el saldo de tus puntos</div>
     </div>
 
     <div class="pc-body">
@@ -27,7 +45,8 @@
       <!-- Tarjeta inactiva (2026-12-02, pedido explícito del usuario) — corta el flujo normal con
            un bloque propio en vez del <p class="pc-error"> genérico de los pasos de abajo, y
            reutiliza la variante solo-cara de la mascota de transición Numo→Lealtad
-           (MaestroBetoCara.png, recorte de MaestroBetoGrande.png). -->
+           (MaestroBetoCara.png, recorte de MaestroBetoGrande.png — fuera de alcance del rediseño
+           de maestro-llave.svg, ver memoria de esta misma sesión). -->
       <div class="pc-inactiva" *ngIf="!result && tarjetaInactiva" data-testid="consulta-inactiva">
         <img src="MaestroBetoCara.png" alt="" class="pc-inactiva-img">
         <p class="pc-inactiva-msg">{{ error }}</p>
@@ -38,15 +57,16 @@
 
       <!-- Paso 1: pedir el código -->
       <ng-container *ngIf="!result && !tarjetaInactiva && paso === 'telefono'">
-        <label class="pc-label" for="pc-telefono">Ingresa tu celular a 10 dígitos</label>
-        <input id="pc-telefono" class="pc-input" type="tel" maxlength="10" inputmode="numeric"
+        <p class="pc-intro">Ingresa tu celular a 10 dígitos y te mandamos un código para ver tu saldo.</p>
+        <label class="pc-label" for="pc-telefono">Celular</label>
+        <input id="pc-telefono" class="pc-input pc-input--tabular" type="tel" maxlength="10" inputmode="numeric"
                data-testid="consulta-telefono"
                [(ngModel)]="telefono" [disabled]="loading || esperaSegundos > 0" placeholder="ej. 5512345678">
 
         <!-- Backoff incremental al regenerar el código (2026-12-02) — cuenta regresiva en vivo,
              el botón de abajo queda deshabilitado hasta llegar a 0. -->
         <p *ngIf="esperaSegundos > 0" class="pc-error" data-testid="consulta-espera">
-          {{ mensajeSolicitud }} Puedes volver a intentar en {{ formatearEspera(esperaSegundos) }}.
+          {{ mensajeSolicitud }} Puedes volver a intentar en <span class="pc-tabular">{{ formatearEspera(esperaSegundos) }}</span>.
         </p>
         <p *ngIf="error" class="pc-error">{{ error }}</p>
 
@@ -66,7 +86,7 @@
         </div>
 
         <label class="pc-label" for="pc-codigo">Código de verificación (6 dígitos)</label>
-        <input id="pc-codigo" class="pc-input" type="text" maxlength="6" inputmode="numeric"
+        <input id="pc-codigo" class="pc-input pc-input--tabular" type="text" maxlength="6" inputmode="numeric"
                data-testid="consulta-codigo"
                [(ngModel)]="codigo" [disabled]="loading" placeholder="••••••">
 
@@ -83,184 +103,325 @@
       </ng-container>
 
       <div class="pc-result" *ngIf="result">
-        <div class="pc-result-greeting">
-          <div class="pc-result-greeting-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21a8 8 0 0 0-16 0" stroke-linecap="round"/><circle cx="12" cy="8" r="4.5"/></svg>
-          </div>
-          <div>
-            <div class="pc-result-greeting-label">¡Hola de nuevo!</div>
-            <div class="pc-result-greeting-name">{{ result.nombre }}</div>
-          </div>
-        </div>
 
-        <div class="pc-result-points">
-          <div class="pc-result-points-halo" aria-hidden="true"></div>
-          <div class="pc-result-points-inner">
-            <div class="pc-result-points-value">{{ saldoAnimado | number: '1.2-2' }}</div>
-            <div class="pc-result-points-label">puntos disponibles</div>
-          </div>
-        </div>
+        <!-- ── Pestaña Resumen ──────────────────────────────────────────────────────────── -->
+        <ng-container *ngIf="vista === 'resumen'">
 
-        <div class="pc-result-stars" aria-hidden="true">
-          <svg *ngFor="let n of [1, 2, 3]" class="pc-star" [class.pc-star--filled]="n <= tierRank"
-               viewBox="0 0 18 18" width="16" height="16">
-            <path d="M9 1.3l2.2 4.6 5 .7-3.6 3.6.9 5L9 12.8 4.5 15.2l.9-5-3.6-3.6 5-.7L9 1.3z"/>
-          </svg>
-        </div>
-        <div class="pc-result-tier">Categoría {{ result.nivel }}</div>
+          <!-- MemberPassCard (sección 4.3) — SIN códigos/QR/folio junto al nombre o el saldo. -->
+          <div class="pc-pass">
+            <div class="pc-pass-halo" aria-hidden="true"></div>
 
-        <!-- Historial de movimientos (2026-11-03, pedido explícito del usuario) — payload ya
-             recortado por el backend (D6-D8): fecha/tipoLabel/puntos/saldoAnterior/saldoActual,
-             nunca reasonId/usuarioId/justificacion. Solo se muestra si hay al menos un movimiento. -->
-        <div class="pc-movs" *ngIf="result.movimientos.length" data-testid="consulta-historial">
-          <div class="pc-movs-title">Historial de movimientos</div>
-          <div class="pc-movs-list">
-            <div class="pc-mov-row" *ngFor="let m of result.movimientos">
-              <div class="pc-mov-main">
-                <span class="pc-mov-tipo">{{ m.tipoLabel }}</span>
-                <span class="pc-mov-fecha">{{ m.fecha | date: 'dd/MM/yyyy HH:mm' }}</span>
+            <div class="pc-pass-top">
+              <div class="pc-pass-greeting">
+                <p class="pc-pass-hello">¡Hola de nuevo!</p>
+                <p class="pc-pass-name">{{ result.nombre }}</p>
               </div>
-              <span class="pc-mov-puntos" [class.pc-mov-puntos--negativo]="m.puntos < 0">
-                {{ m.puntos > 0 ? '+' : '' }}{{ m.puntos | number: '1.2-2' }}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Píldora de progreso de perfil (2026-12-02, pedido explícito del usuario) — incentivo
-             visual puro, sin recompensa de puntos. Cambia a estado "completo" cuando los 3 campos
-             opcionales de abajo ya están guardados, nunca se oculta (la idea es reforzar el logro,
-             no hacer desaparecer un elemento conocido de la pantalla). -->
-        <div class="pc-progreso" data-testid="consulta-progreso">
-          <div class="pc-progreso-bar">
-            <div class="pc-progreso-fill"
-                 [class.pc-progreso-fill--completo]="perfilCamposCompletos === perfilCamposTotal"
-                 [style.width.%]="(perfilCamposCompletos / perfilCamposTotal) * 100"></div>
-          </div>
-          <p class="pc-progreso-label">
-            {{ perfilCamposCompletos === perfilCamposTotal
-                ? '¡Tu perfil está completo!'
-                : 'Tu perfil: ' + perfilCamposCompletos + '/' + perfilCamposTotal + ' completo' }}
-          </p>
-        </div>
-
-        <!-- Email de contacto futuro (2026-11-09) — opcional, el cliente puede ignorarlo. Una vez
-             registrado, el campo queda bloqueado/opaco (:disabled) hasta que pide "Actualizar". -->
-        <div class="pc-email-box">
-          <div class="pc-campo-header">
-            <label class="pc-label" for="pc-email">Déjanos un correo para avisarte a futuro (opcional)</label>
-            <span class="pc-campo-badge" [class.pc-campo-badge--ok]="emailBloqueado">
-              {{ emailBloqueado ? '✓ Completo' : 'Pendiente' }}
-            </span>
-            <!-- Colapsar/expandir (2026-12-02) — solo tiene sentido una vez completo, mientras está
-                 pendiente no hay nada que ocultar. -->
-            <button type="button" class="pc-campo-toggle" *ngIf="emailBloqueado"
-                    data-testid="consulta-email-toggle"
-                    [attr.aria-expanded]="!emailColapsado" (click)="toggleEmailColapsado()">
-              {{ emailColapsado ? 'Ver' : 'Ocultar' }}
-            </button>
-          </div>
-
-          <div *ngIf="!emailColapsado">
-            <!-- [attr.disabled], no [disabled]: NgModel (Angular 19) declara "disabled" como alias
-                 de su propio input interno isDisabled (ver forms.mjs, NgModel.inputs) — un
-                 [disabled] plano acá queda interceptado por esa máquina de forms y termina sin
-                 aplicarse de forma confiable en el mismo tick. [attr.disabled] setea el atributo
-                 HTML directo, sin pasar por esa máquina de forms. -->
-            <input id="pc-email" class="pc-input" type="email" inputmode="email"
-                   data-testid="consulta-email" autocomplete="email"
-                   [(ngModel)]="email" [attr.disabled]="(emailLoading || emailBloqueado) ? '' : null"
-                   placeholder="tucorreo@ejemplo.com">
-            <p *ngIf="emailError" class="pc-error" data-testid="consulta-email-error">{{ emailError }}</p>
-            <p *ngIf="emailGuardado" class="pc-email-ok" data-testid="consulta-email-ok">¡Listo, guardamos tu correo!</p>
-
-            <button type="button" class="pc-btn-ghost" data-testid="consulta-email-guardar"
-                    *ngIf="!emailBloqueado" [disabled]="emailLoading" (click)="solicitarConfirmacionEmail()">
-              {{ emailLoading ? 'Guardando…' : 'Guardar correo' }}
-            </button>
-            <button type="button" class="pc-btn-ghost" data-testid="consulta-email-actualizar"
-                    *ngIf="emailBloqueado" (click)="actualizarEmail()">
-              Actualizar correo
-            </button>
-          </div>
-        </div>
-
-        <!-- Fecha de nacimiento certificada por el cliente (2026-11-23) — mismo patrón de bloqueo/
-             edición que el correo de arriba. -->
-        <div class="pc-email-box">
-          <div class="pc-campo-header">
-            <label class="pc-label" for="pc-fecha-nacimiento">Tu fecha de nacimiento (opcional)</label>
-            <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fechaNacimientoBloqueada">
-              {{ fechaNacimientoBloqueada ? '✓ Completo' : 'Pendiente' }}
-            </span>
-            <button type="button" class="pc-campo-toggle" *ngIf="fechaNacimientoBloqueada"
-                    data-testid="consulta-fecha-nacimiento-toggle"
-                    [attr.aria-expanded]="!fechaNacimientoColapsado" (click)="toggleFechaNacimientoColapsado()">
-              {{ fechaNacimientoColapsado ? 'Ver' : 'Ocultar' }}
-            </button>
-          </div>
-
-          <div *ngIf="!fechaNacimientoColapsado">
-            <input id="pc-fecha-nacimiento" class="pc-input" type="date"
-                   data-testid="consulta-fecha-nacimiento"
-                   [(ngModel)]="fechaNacimiento"
-                   [attr.disabled]="(fechaNacimientoLoading || fechaNacimientoBloqueada) ? '' : null">
-            <p *ngIf="fechaNacimientoError" class="pc-error" data-testid="consulta-fecha-nacimiento-error">{{ fechaNacimientoError }}</p>
-            <p *ngIf="fechaNacimientoGuardado" class="pc-email-ok" data-testid="consulta-fecha-nacimiento-ok">¡Listo, guardamos tu fecha de nacimiento!</p>
-
-            <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-guardar"
-                    *ngIf="!fechaNacimientoBloqueada" [disabled]="fechaNacimientoLoading" (click)="solicitarConfirmacionFechaNacimiento()">
-              {{ fechaNacimientoLoading ? 'Guardando…' : 'Guardar fecha de nacimiento' }}
-            </button>
-            <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-actualizar"
-                    *ngIf="fechaNacimientoBloqueada" (click)="actualizarFechaNacimiento()">
-              Actualizar fecha de nacimiento
-            </button>
-          </div>
-        </div>
-
-        <!-- Foto propia del cliente (2026-11-23) — mismo patrón de bloqueo/edición, con preview
-             local del archivo elegido antes de subirlo. -->
-        <div class="pc-email-box">
-          <div class="pc-campo-header">
-            <label class="pc-label" for="pc-foto">Tu foto (opcional)</label>
-            <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fotoBloqueada">
-              {{ fotoBloqueada ? '✓ Completo' : 'Pendiente' }}
-            </span>
-            <button type="button" class="pc-campo-toggle" *ngIf="fotoBloqueada"
-                    data-testid="consulta-foto-toggle"
-                    [attr.aria-expanded]="!fotoColapsado" (click)="toggleFotoColapsado()">
-              {{ fotoColapsado ? 'Ver' : 'Ocultar' }}
-            </button>
-          </div>
-
-          <div *ngIf="!fotoColapsado">
-            <div *ngIf="fotoPreviewUrl" class="pc-foto-preview">
-              <img [src]="fotoPreviewUrl" alt="Preview de la foto elegida" data-testid="consulta-foto-preview">
+              <img *ngIf="avatarUrl" [src]="avatarUrl" alt="" class="pc-pass-avatar">
             </div>
 
-            <input id="pc-foto" class="pc-input" type="file" accept="image/jpeg,image/png,image/webp"
-                   data-testid="consulta-foto-input"
-                   [disabled]="fotoLoading || fotoBloqueada"
-                   (change)="onFotoSeleccionada($event)">
-            <p *ngIf="fotoError" class="pc-error" data-testid="consulta-foto-error">{{ fotoError }}</p>
-            <p *ngIf="fotoGuardada" class="pc-email-ok" data-testid="consulta-foto-ok">¡Listo, guardamos tu foto!</p>
+            <div class="pc-pass-divider"></div>
 
-            <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-guardar"
-                    *ngIf="!fotoBloqueada" [disabled]="fotoLoading || !fotoArchivo" (click)="solicitarConfirmacionFoto()">
-              {{ fotoLoading ? 'Guardando…' : 'Guardar foto' }}
-            </button>
-            <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-actualizar"
-                    *ngIf="fotoBloqueada" (click)="actualizarFoto()">
-              Actualizar foto
+            <div class="pc-pass-bottom">
+              <div class="pc-pass-balance-col">
+                <p class="pc-pass-balance-label">Saldo disponible</p>
+                <div class="pc-pass-balance-row pc-tabular">
+                  <span class="pc-pass-balance">{{ saldoParteEntera }}</span><span class="pc-pass-balance pc-pass-balance--dec">{{ saldoParteDecimal }}</span>
+                  <span class="pc-pass-unit">puntos</span>
+                </div>
+                <div class="pc-pass-tier">
+                  <svg *ngFor="let n of [1, 2, 3]" class="pc-star" [class.pc-star--filled]="n <= tierRank"
+                       viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
+                    <path d="M9 1.3l2.2 4.6 5 .7-3.6 3.6.9 5L9 12.8 4.5 15.2l.9-5-3.6-3.6 5-.7L9 1.3z"/>
+                  </svg>
+                  <span class="pc-pass-tier-name">Categoría {{ result.nivel }}</span>
+                </div>
+              </div>
+              <img src="maestro-llave.svg" alt="" class="pc-pass-mascot">
+            </div>
+
+            <!-- Franja de 3 columnas (sección 4.3) — filtra Y navega a Movimientos. Rotulado
+                 "recientes" a propósito: el backend solo manda los últimos 20 movimientos (ver
+                 listarMovimientosPublicos en loyalty-ledger.service.js), nunca un total histórico. -->
+            <div class="pc-pass-strip">
+              <button type="button" class="pc-pass-strip-cell" (click)="filtrarPorBucket('acumulacion')">
+                <span class="pc-pass-strip-label">Acumulado</span>
+                <span class="pc-pass-strip-value pc-tabular pc-is-acumulacion">{{ resumenPorBucket.acumulacion.puntos > 0 ? '+' : '' }}{{ resumenPorBucket.acumulacion.puntos | number: '1.2-2' }}</span>
+              </button>
+              <button type="button" class="pc-pass-strip-cell" (click)="filtrarPorBucket('ajustes')">
+                <span class="pc-pass-strip-label">Ajustes</span>
+                <span class="pc-pass-strip-value pc-tabular pc-is-ajuste">{{ resumenPorBucket.ajustes.puntos > 0 ? '+' : '' }}{{ resumenPorBucket.ajustes.puntos | number: '1.2-2' }}</span>
+              </button>
+              <button type="button" class="pc-pass-strip-cell" (click)="filtrarPorBucket('canjes')">
+                <span class="pc-pass-strip-label">Canjes</span>
+                <span class="pc-pass-strip-value pc-tabular pc-is-canje">{{ resumenPorBucket.canjes.puntos | number: '1.2-2' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Tira compacta de estado de perfil (sección 4.4) -->
+          <button type="button" class="pc-perfil-tira" data-testid="consulta-progreso" (click)="cambiarVista('perfil')">
+            <span class="pc-perfil-tira-icon" [class.pc-perfil-tira-icon--ok]="perfilCamposCompletos === perfilCamposTotal" aria-hidden="true">
+              <svg *ngIf="perfilCamposCompletos === perfilCamposTotal" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg *ngIf="perfilCamposCompletos !== perfilCamposTotal" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0" stroke-linecap="round"/></svg>
+            </span>
+            <span class="pc-perfil-tira-texto">
+              <strong>{{ perfilCamposCompletos === perfilCamposTotal ? '¡Tu perfil está completo!' : 'Completa tu información' }}</strong>
+              <span>{{ perfilCamposCompletos }} de {{ perfilCamposTotal }} registrados · Correo, nacimiento y foto</span>
+            </span>
+            <span class="pc-perfil-tira-accion">{{ perfilCamposCompletos === perfilCamposTotal ? 'Ver' : 'Agregar' }} ›</span>
+          </button>
+
+          <!-- Historial de movimientos — modo vista previa (sección 4.5), solo los 4 más recientes. -->
+          <div class="pc-movs" *ngIf="result.movimientos.length" data-testid="consulta-historial">
+            <div class="pc-movs-header">
+              <span class="pc-movs-title">Movimientos recientes</span>
+              <button type="button" class="pc-movs-vertodos" data-testid="consulta-resumen-ver-todos" (click)="cambiarVista('movimientos')">Ver todos →</button>
+            </div>
+            <div class="pc-movs-list">
+              <button type="button" class="pc-mov-row" *ngFor="let m of movimientosRecientes" (click)="abrirDetalleMovimiento(m)">
+                <span class="pc-mov-icon" [ngClass]="'pc-mov-icon--' + (m.tipoLabel === 'Ajuste' ? 'ajuste' : m.tipoLabel === 'Canje' ? 'canje' : 'acumulacion')" aria-hidden="true">
+                  {{ m.tipoLabel === 'Ajuste' ? '⇄' : m.tipoLabel === 'Canje' ? '↙' : '↗' }}
+                </span>
+                <span class="pc-mov-main">
+                  <span class="pc-mov-tipo">{{ m.tipoLabel }}</span>
+                  <span class="pc-mov-fecha pc-tabular">{{ m.fecha | date: 'dd/MM/yyyy · HH:mm' }}</span>
+                </span>
+                <span class="pc-mov-right">
+                  <span class="pc-mov-puntos pc-tabular" [class.pc-mov-puntos--negativo]="m.puntos < 0">
+                    {{ m.puntos > 0 ? '+' : '' }}{{ m.puntos | number: '1.2-2' }}
+                  </span>
+                  <span class="pc-mov-saldo pc-tabular">Saldo {{ m.saldoActual | number: '1.2-2' }}</span>
+                </span>
+              </button>
+            </div>
+            <button type="button" class="pc-movs-footer" (click)="cambiarVista('movimientos')">
+              Ver historial completo ({{ result.movimientos.length }}) →
             </button>
           </div>
-        </div>
+        </ng-container>
 
-        <button type="button" class="pc-btn-ghost" data-testid="consulta-salir" (click)="nuevaConsulta()">Salir</button>
+        <!-- ── Pestaña Movimientos (modo completo, sección 4.5) ────────────────────────────── -->
+        <ng-container *ngIf="vista === 'movimientos'">
+          <div class="pc-movs-full">
+            <div class="pc-movs-full-header">
+              <div>
+                <p class="pc-movs-full-title">Historial de movimientos</p>
+                <p class="pc-movs-full-sub">Toca cualquier movimiento para ver el detalle completo.</p>
+              </div>
+              <span class="pc-movs-full-count pc-tabular">{{ result.movimientos.length }} movs.</span>
+            </div>
+
+            <div class="pc-buscador">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3" stroke-linecap="round"/></svg>
+              <input type="text" class="pc-buscador-input" placeholder="Buscar por tipo de movimiento"
+                     data-testid="consulta-movs-buscador"
+                     [(ngModel)]="busquedaMovimientos">
+              <button type="button" class="pc-buscador-clear" *ngIf="busquedaMovimientos" (click)="busquedaMovimientos = ''" aria-label="Limpiar búsqueda">×</button>
+            </div>
+
+            <div class="pc-tabs">
+              <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'todos'" (click)="filtroMovimiento = 'todos'">
+                Todos <span class="pc-tabular">{{ resumenPorBucket.todos.conteo }}</span>
+              </button>
+              <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'acumulacion'" (click)="filtroMovimiento = 'acumulacion'">
+                Acumulación <span class="pc-tabular">{{ resumenPorBucket.acumulacion.conteo }}</span>
+              </button>
+              <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'ajustes'" (click)="filtroMovimiento = 'ajustes'">
+                Ajustes <span class="pc-tabular">{{ resumenPorBucket.ajustes.conteo }}</span>
+              </button>
+              <button type="button" class="pc-tab" [class.pc-tab--active]="filtroMovimiento === 'canjes'" (click)="filtroMovimiento = 'canjes'">
+                Canjes <span class="pc-tabular">{{ resumenPorBucket.canjes.conteo }}</span>
+              </button>
+            </div>
+
+            <ng-container *ngIf="movimientosAgrupados.length; else sinMovimientos">
+              <div class="pc-mov-grupo" *ngFor="let grupo of movimientosAgrupados">
+                <div class="pc-mov-grupo-label">{{ grupo.mesLabel }}</div>
+                <button type="button" class="pc-mov-row pc-mov-row--full" *ngFor="let m of grupo.items" (click)="abrirDetalleMovimiento(m)">
+                  <span class="pc-mov-icon" [ngClass]="'pc-mov-icon--' + (m.tipoLabel === 'Ajuste' ? 'ajuste' : m.tipoLabel === 'Canje' ? 'canje' : 'acumulacion')" aria-hidden="true">
+                    {{ m.tipoLabel === 'Ajuste' ? '⇄' : m.tipoLabel === 'Canje' ? '↙' : '↗' }}
+                  </span>
+                  <span class="pc-mov-main">
+                    <span class="pc-mov-tipo">{{ m.tipoLabel }}</span>
+                    <span class="pc-mov-fecha pc-tabular">{{ m.fecha | date: 'dd/MM/yyyy · HH:mm' }}</span>
+                  </span>
+                  <span class="pc-mov-right">
+                    <span class="pc-mov-puntos pc-tabular" [class.pc-mov-puntos--negativo]="m.puntos < 0">
+                      {{ m.puntos > 0 ? '+' : '' }}{{ m.puntos | number: '1.2-2' }}
+                    </span>
+                    <span class="pc-mov-saldo pc-tabular">Saldo {{ m.saldoActual | number: '1.2-2' }}</span>
+                  </span>
+                  <span class="pc-mov-chevron" aria-hidden="true">›</span>
+                </button>
+              </div>
+            </ng-container>
+            <ng-template #sinMovimientos>
+              <div class="pc-movs-vacio">
+                <p>No encontramos movimientos con este filtro.</p>
+                <button type="button" class="pc-btn-ghost" (click)="limpiarFiltrosMovimientos()">Limpiar filtros</button>
+              </div>
+            </ng-template>
+          </div>
+        </ng-container>
+
+        <!-- ── Pestaña Perfil (sección 4.6) — misma lógica de guardado/edición de siempre, solo
+             restyleada: email/fecha de nacimiento/foto, cada una independiente con su propio
+             guardar+confirmar+actualizar, tal como ya funcionaba antes del rediseño. ──────────── -->
+        <ng-container *ngIf="vista === 'perfil'">
+          <div class="pc-perfil">
+            <div class="pc-perfil-header">
+              <span class="pc-perfil-titulo">Tu perfil</span>
+              <span class="pc-perfil-contador pc-tabular">{{ perfilCamposCompletos }} de {{ perfilCamposTotal }} completos</span>
+            </div>
+            <div class="pc-progreso-bar">
+              <div class="pc-progreso-fill" [class.pc-progreso-fill--completo]="perfilCamposCompletos === perfilCamposTotal"
+                   [style.width.%]="(perfilCamposCompletos / perfilCamposTotal) * 100"></div>
+            </div>
+            <p class="pc-perfil-descripcion">
+              {{ perfilCamposCompletos === perfilCamposTotal
+                  ? '¡Tu perfil está completo! Puedes revisar o actualizar tus datos cuando quieras.'
+                  : (perfilCamposCompletos === 0
+                      ? 'Aún no has registrado información adicional. Todo es opcional y te toma menos de un minuto.'
+                      : 'Te faltan ' + (perfilCamposTotal - perfilCamposCompletos) + ' dato(s) opcional(es) para completar tu perfil.') }}
+            </p>
+
+            <!-- Email de contacto futuro (2026-11-09) — opcional, el cliente puede ignorarlo. Una
+                 vez registrado, el campo queda bloqueado/opaco (:disabled) hasta "Actualizar". -->
+            <div class="pc-email-box">
+              <div class="pc-campo-header">
+                <label class="pc-label" for="pc-email">Correo electrónico (opcional)</label>
+                <span class="pc-campo-badge" [class.pc-campo-badge--ok]="emailBloqueado">
+                  {{ emailBloqueado ? '✓ Completo' : 'Pendiente' }}
+                </span>
+                <!-- Colapsar/expandir (2026-12-02) — solo tiene sentido una vez completo, mientras
+                     está pendiente no hay nada que ocultar. -->
+                <button type="button" class="pc-campo-toggle" *ngIf="emailBloqueado"
+                        data-testid="consulta-email-toggle"
+                        [attr.aria-expanded]="!emailColapsado" (click)="toggleEmailColapsado()">
+                  {{ emailColapsado ? 'Ver' : 'Ocultar' }}
+                </button>
+              </div>
+
+              <div *ngIf="!emailColapsado">
+                <!-- [attr.disabled], no [disabled]: NgModel (Angular 19) declara "disabled" como
+                     alias de su propio input interno isDisabled (ver forms.mjs, NgModel.inputs) —
+                     un [disabled] plano acá queda interceptado por esa máquina de forms y termina
+                     sin aplicarse de forma confiable en el mismo tick. [attr.disabled] setea el
+                     atributo HTML directo, sin pasar por esa máquina de forms. -->
+                <input id="pc-email" class="pc-input" type="email" inputmode="email"
+                       data-testid="consulta-email" autocomplete="email"
+                       [(ngModel)]="email" [attr.disabled]="(emailLoading || emailBloqueado) ? '' : null"
+                       placeholder="tucorreo@ejemplo.com">
+                <p *ngIf="emailError" class="pc-error" data-testid="consulta-email-error">{{ emailError }}</p>
+                <p *ngIf="emailGuardado" class="pc-email-ok" data-testid="consulta-email-ok">¡Listo, guardamos tu correo!</p>
+
+                <button type="button" class="pc-btn-ghost" data-testid="consulta-email-guardar"
+                        *ngIf="!emailBloqueado" [disabled]="emailLoading" (click)="solicitarConfirmacionEmail()">
+                  {{ emailLoading ? 'Guardando…' : 'Guardar correo' }}
+                </button>
+                <button type="button" class="pc-btn-ghost" data-testid="consulta-email-actualizar"
+                        *ngIf="emailBloqueado" (click)="actualizarEmail()">
+                  Actualizar correo
+                </button>
+              </div>
+            </div>
+
+            <!-- Fecha de nacimiento certificada por el cliente (2026-11-23) — mismo patrón de
+                 bloqueo/edición que el correo de arriba. -->
+            <div class="pc-email-box">
+              <div class="pc-campo-header">
+                <label class="pc-label" for="pc-fecha-nacimiento">Fecha de nacimiento (opcional)</label>
+                <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fechaNacimientoBloqueada">
+                  {{ fechaNacimientoBloqueada ? '✓ Completo' : 'Pendiente' }}
+                </span>
+                <button type="button" class="pc-campo-toggle" *ngIf="fechaNacimientoBloqueada"
+                        data-testid="consulta-fecha-nacimiento-toggle"
+                        [attr.aria-expanded]="!fechaNacimientoColapsado" (click)="toggleFechaNacimientoColapsado()">
+                  {{ fechaNacimientoColapsado ? 'Ver' : 'Ocultar' }}
+                </button>
+              </div>
+
+              <div *ngIf="!fechaNacimientoColapsado">
+                <input id="pc-fecha-nacimiento" class="pc-input" type="date"
+                       data-testid="consulta-fecha-nacimiento"
+                       [(ngModel)]="fechaNacimiento"
+                       [attr.disabled]="(fechaNacimientoLoading || fechaNacimientoBloqueada) ? '' : null">
+                <p *ngIf="fechaNacimientoError" class="pc-error" data-testid="consulta-fecha-nacimiento-error">{{ fechaNacimientoError }}</p>
+                <p *ngIf="fechaNacimientoGuardado" class="pc-email-ok" data-testid="consulta-fecha-nacimiento-ok">¡Listo, guardamos tu fecha de nacimiento!</p>
+
+                <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-guardar"
+                        *ngIf="!fechaNacimientoBloqueada" [disabled]="fechaNacimientoLoading" (click)="solicitarConfirmacionFechaNacimiento()">
+                  {{ fechaNacimientoLoading ? 'Guardando…' : 'Guardar fecha de nacimiento' }}
+                </button>
+                <button type="button" class="pc-btn-ghost" data-testid="consulta-fecha-nacimiento-actualizar"
+                        *ngIf="fechaNacimientoBloqueada" (click)="actualizarFechaNacimiento()">
+                  Actualizar fecha de nacimiento
+                </button>
+              </div>
+            </div>
+
+            <!-- Foto propia del cliente (2026-11-23) — mismo patrón de bloqueo/edición, con
+                 preview local del archivo elegido antes de subirlo. -->
+            <div class="pc-email-box">
+              <div class="pc-campo-header">
+                <label class="pc-label" for="pc-foto">Tu foto (opcional)</label>
+                <span class="pc-campo-badge" [class.pc-campo-badge--ok]="fotoBloqueada">
+                  {{ fotoBloqueada ? '✓ Completo' : 'Pendiente' }}
+                </span>
+                <button type="button" class="pc-campo-toggle" *ngIf="fotoBloqueada"
+                        data-testid="consulta-foto-toggle"
+                        [attr.aria-expanded]="!fotoColapsado" (click)="toggleFotoColapsado()">
+                  {{ fotoColapsado ? 'Ver' : 'Ocultar' }}
+                </button>
+              </div>
+
+              <div *ngIf="!fotoColapsado">
+                <div *ngIf="fotoPreviewUrl" class="pc-foto-preview">
+                  <img [src]="fotoPreviewUrl" alt="Preview de la foto elegida" data-testid="consulta-foto-preview">
+                </div>
+
+                <input id="pc-foto" class="pc-input" type="file" accept="image/jpeg,image/png,image/webp"
+                       data-testid="consulta-foto-input"
+                       [disabled]="fotoLoading || fotoBloqueada"
+                       (change)="onFotoSeleccionada($event)">
+                <p *ngIf="fotoError" class="pc-error" data-testid="consulta-foto-error">{{ fotoError }}</p>
+                <p *ngIf="fotoGuardada" class="pc-email-ok" data-testid="consulta-foto-ok">¡Listo, guardamos tu foto!</p>
+
+                <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-guardar"
+                        *ngIf="!fotoBloqueada" [disabled]="fotoLoading || !fotoArchivo" (click)="solicitarConfirmacionFoto()">
+                  {{ fotoLoading ? 'Guardando…' : 'Guardar foto' }}
+                </button>
+                <button type="button" class="pc-btn-ghost" data-testid="consulta-foto-actualizar"
+                        *ngIf="fotoBloqueada" (click)="actualizarFoto()">
+                  Actualizar foto
+                </button>
+              </div>
+            </div>
+          </div>
+        </ng-container>
       </div>
 
     </div>
+
+    <!-- Navegación inferior fija (sección 4.2, solo móvil/tablet) — misma navegación que el nav de
+         texto del header en escritorio, nunca duplica contenido: solo cambia `vista`. -->
+    <nav class="pc-bottom-nav" *ngIf="result">
+      <button type="button" class="pc-bottom-tab" data-testid="consulta-tab-resumen" [class.pc-bottom-tab--active]="vista === 'resumen'" (click)="cambiarVista('resumen')">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12l9-9 9 9M5 10v10h14V10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Resumen
+      </button>
+      <button type="button" class="pc-bottom-tab" data-testid="consulta-tab-movimientos" [class.pc-bottom-tab--active]="vista === 'movimientos'" (click)="cambiarVista('movimientos')">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/></svg>
+        Movimientos
+      </button>
+      <button type="button" class="pc-bottom-tab" data-testid="consulta-tab-perfil" [class.pc-bottom-tab--active]="vista === 'perfil'" (click)="cambiarVista('perfil')">
+        <span class="pc-bottom-tab-icon-wrap">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0" stroke-linecap="round"/></svg>
+          <span class="pc-bottom-tab-dot" *ngIf="perfilCamposCompletos < perfilCamposTotal" aria-hidden="true"></span>
+        </span>
+        Perfil
+      </button>
+    </nav>
   </div>
 
   <!-- Modal de confirmación antes de guardar (2026-12-02, pedido explícito del usuario) — hand-
@@ -268,6 +429,7 @@
        confirmModal en el componente. -->
   <div class="pc-modal-backdrop" *ngIf="confirmModal" (click)="cancelarConfirmacion()" data-testid="consulta-confirmar-modal">
     <div class="pc-modal-box" (click)="$event.stopPropagation()">
+      <div class="pc-modal-handle" aria-hidden="true"></div>
       <div class="pc-modal-title">Confirma tu información</div>
 
       <div class="pc-modal-body" [ngSwitch]="confirmModal.campo">
@@ -286,6 +448,30 @@
         <button type="button" class="pc-btn-primary" data-testid="consulta-confirmar-guardar" (click)="confirmarGuardado()">
           Sí, guardar
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de detalle de un movimiento (sección 4.7.1, adaptado a los datos reales — NUNCA se
+       muestra folio/sucursal/monto de compra: no existen en el payload del backend, ver
+       LoyaltyConsultaMovimientoPublico). -->
+  <div class="pc-modal-backdrop" *ngIf="movimientoDetalle" (click)="cerrarDetalleMovimiento()" data-testid="consulta-mov-detalle-modal">
+    <div class="pc-modal-box" (click)="$event.stopPropagation()">
+      <div class="pc-modal-handle" aria-hidden="true"></div>
+      <div class="pc-modal-title">{{ movimientoDetalle.tipoLabel }}</div>
+      <div class="pc-modal-mov-puntos pc-tabular" [class.pc-mov-puntos--negativo]="movimientoDetalle.puntos < 0">
+        {{ movimientoDetalle.puntos > 0 ? '+' : '' }}{{ movimientoDetalle.puntos | number: '1.2-2' }} puntos
+      </div>
+      <dl class="pc-modal-dl">
+        <dt>Fecha y hora</dt>
+        <dd class="pc-tabular">{{ movimientoDetalle.fecha | date: 'dd/MM/yyyy · HH:mm' }}</dd>
+        <dt>Saldo anterior</dt>
+        <dd class="pc-tabular">{{ movimientoDetalle.saldoAnterior | number: '1.2-2' }}</dd>
+        <dt>Saldo posterior</dt>
+        <dd class="pc-tabular">{{ movimientoDetalle.saldoActual | number: '1.2-2' }}</dd>
+      </dl>
+      <div class="pc-modal-actions">
+        <button type="button" class="pc-btn-ghost" data-testid="consulta-mov-detalle-cerrar" (click)="cerrarDetalleMovimiento()">Cerrar</button>
       </div>
     </div>
   </div>
