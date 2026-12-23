@@ -109,34 +109,36 @@
 
           <!-- MemberPassCard (sección 4.3) — SIN códigos/QR/folio junto al nombre o el saldo. -->
           <div class="pc-pass">
-            <div class="pc-pass-halo" aria-hidden="true"></div>
+            <div class="pc-pass-hero">
+              <div class="pc-pass-halo" aria-hidden="true"></div>
 
-            <div class="pc-pass-top">
-              <div class="pc-pass-greeting">
-                <p class="pc-pass-hello">¡Hola de nuevo!</p>
-                <p class="pc-pass-name">{{ result.nombre }}</p>
-              </div>
-              <img *ngIf="avatarUrl" [src]="avatarUrl" alt="" class="pc-pass-avatar">
-            </div>
-
-            <div class="pc-pass-divider"></div>
-
-            <div class="pc-pass-bottom">
-              <div class="pc-pass-balance-col">
-                <p class="pc-pass-balance-label">Saldo disponible</p>
-                <div class="pc-pass-balance-row pc-tabular">
-                  <span class="pc-pass-balance">{{ saldoParteEntera }}</span><span class="pc-pass-balance pc-pass-balance--dec">{{ saldoParteDecimal }}</span>
-                  <span class="pc-pass-unit">puntos</span>
+              <div class="pc-pass-top">
+                <div class="pc-pass-greeting">
+                  <p class="pc-pass-hello">¡Hola de nuevo!</p>
+                  <p class="pc-pass-name">{{ result.nombre }}</p>
                 </div>
-                <div class="pc-pass-tier">
-                  <svg *ngFor="let n of [1, 2, 3]" class="pc-star" [class.pc-star--filled]="n <= tierRank"
-                       viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
-                    <path d="M9 1.3l2.2 4.6 5 .7-3.6 3.6.9 5L9 12.8 4.5 15.2l.9-5-3.6-3.6 5-.7L9 1.3z"/>
-                  </svg>
-                  <span class="pc-pass-tier-name">Categoría {{ result.nivel }}</span>
-                </div>
+                <img *ngIf="avatarUrl" [src]="avatarUrl" alt="" class="pc-pass-avatar">
               </div>
-              <img src="maestro-llave.svg" alt="" class="pc-pass-mascot">
+
+              <div class="pc-pass-divider"></div>
+
+              <div class="pc-pass-bottom">
+                <div class="pc-pass-balance-col">
+                  <p class="pc-pass-balance-label">Saldo disponible</p>
+                  <div class="pc-pass-balance-row pc-tabular">
+                    <span class="pc-pass-balance">{{ saldoParteEntera }}</span><span class="pc-pass-balance pc-pass-balance--dec">{{ saldoParteDecimal }}</span>
+                    <span class="pc-pass-unit">puntos</span>
+                  </div>
+                  <div class="pc-pass-tier">
+                    <svg *ngFor="let n of [1, 2, 3]" class="pc-star" [class.pc-star--filled]="n <= tierRank"
+                         viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
+                      <path d="M9 1.3l2.2 4.6 5 .7-3.6 3.6.9 5L9 12.8 4.5 15.2l.9-5-3.6-3.6 5-.7L9 1.3z"/>
+                    </svg>
+                    <span class="pc-pass-tier-name">Categoría {{ result.nivel }}</span>
+                  </div>
+                </div>
+                <img src="maestro-llave.svg" alt="" class="pc-pass-mascot">
+              </div>
             </div>
 
             <!-- Franja de 3 columnas (sección 4.3) — filtra Y navega a Movimientos. Rotulado

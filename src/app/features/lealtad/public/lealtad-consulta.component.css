@@ -433,11 +433,15 @@
 .pc-pass-divider,
 .pc-pass-strip { position: relative; }
 
-.pc-pass::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  bottom: 50%;
+/* Fondo azul del encabezado (2026-12-23, fix real): antes era un ::before con
+   `bottom: 50%` sobre TODA la tarjeta (hero + franja blanca) — una adivinanza
+   que no seguía la altura real del contenido. Con un nombre largo o el ancho
+   real del saldo, ese 50% cortaba ANTES de llegar al número (texto blanco
+   sobre blanco, invisible). El degradado va directo en `.pc-pass-hero`, que
+   envuelve solo el contenido azul — su alto siempre es el del contenido real. */
+.pc-pass-hero {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, var(--pc-blue-950) 0%, var(--pc-blue-800) 55%, var(--pc-blue-700) 100%);
 }
 
