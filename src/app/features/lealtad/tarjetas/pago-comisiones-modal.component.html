@@ -27,6 +27,25 @@
 
   <!-- Paso 2: Serie-Folio + preview — solo habilitado con tarjeta ya elegida. -->
   <ng-container *ngIf="selectedCard">
+    <!-- Opción de bonificación (2026-12-24, pedido explícito del usuario) — % reales de
+         Configuración de Tuberos, nunca hardcodeados. Cambiarla invalida el preview ya mostrado
+         (ver onOpcionBonificacionChange en el componente). -->
+    <div class="form-field">
+      <label class="form-label">Bonificación a aplicar</label>
+      <div class="pc-opciones">
+        <label class="pc-opcion">
+          <input type="radio" name="opcionBonificacion" value="A" [(ngModel)]="opcionBonificacion"
+                 [disabled]="previewing || saving" (ngModelChange)="onOpcionBonificacionChange()">
+          <span>Opción A — {{ comisionBonificacionConfig?.opcionAEfectivo ?? '…' }}% efectivo / {{ comisionBonificacionConfig?.opcionAPuntos ?? '…' }}% puntos</span>
+        </label>
+        <label class="pc-opcion">
+          <input type="radio" name="opcionBonificacion" value="B" [(ngModel)]="opcionBonificacion"
+                 [disabled]="previewing || saving" (ngModelChange)="onOpcionBonificacionChange()">
+          <span>Opción B — {{ comisionBonificacionConfig?.opcionBEfectivo ?? '…' }}% efectivo / {{ comisionBonificacionConfig?.opcionBPuntos ?? '…' }}% puntos</span>
+        </label>
+      </div>
+    </div>
+
     <div class="form-field">
       <label class="form-label">Serie-Folio de la venta</label>
       <div class="pc-folio-row">
@@ -49,13 +68,19 @@
         <strong>{{ preview.total | currency: 'MXN' }}</strong>
       </div>
       <div class="pc-preview-row pc-preview-row--bono">
-        <span>Bonificación a la tarjeta (2%)</span>
+        <span>Bonificación a la tarjeta</span>
         <strong>{{ preview.bonificacionPuntos | number: '1.2-2' }} pts</strong>
       </div>
       <div class="pc-preview-row pc-preview-row--efectivo">
-        <span>Efectivo a entregar al cliente (8%)</span>
+        <span>Efectivo a entregar al cliente</span>
         <strong>{{ preview.efectivo | currency: 'MXN' }}</strong>
       </div>
+      <!-- 2026-12-24, pedido explícito del usuario: si la CxC ya había acumulado puntos (venta
+           acreditada automáticamente por el webhook de Kore), se retiran al confirmar el pago. -->
+      <p class="pc-preview-aviso" *ngIf="preview.puntosARetirar != null">
+        Esta venta ya acreditó {{ preview.puntosARetirar | number: '1.2-2' }} pts por Kore — se
+        retirarán de la tarjeta al confirmar el pago.
+      </p>
     </div>
 
     <!-- Agente/Recibe (2026-12-04, mismo nivel horizontal a pedido del usuario):

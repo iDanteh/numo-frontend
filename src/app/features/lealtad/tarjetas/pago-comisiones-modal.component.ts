@@ -4,6 +4,7 @@ import { debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/o
 import { of } from 'rxjs';
 import {
   LoyaltyService, LoyaltyCard, LoyaltyComisionesPreview, LoyaltyPagoComisionesResult,
+  LoyaltyComisionBonificacionConfig,
 } from '../../../core/services/loyalty.service';
 import { SERIE_FOLIO_RE } from '../lealtad.constants';
 
@@ -50,6 +51,12 @@ export class PagoComisionesModalComponent implements OnDestroy {
   preview: LoyaltyComisionesPreview | null = null;
   previewing = false;
 
+  // Opción de bonificación (2026-12-24, pedido explícito del usuario: "habilitar la opción de que
+  // el usuario seleccione") — solo 2 combinaciones posibles, % reales leídos de Configuración de
+  // Tuberos (nunca hardcodeados acá: si cambian la config, el modal refleja el valor vigente).
+  opcionBonificacion: 'A' | 'B' = 'A';
+  comisionBonificacionConfig: LoyaltyComisionBonificacionConfig | null = null;
+
   // ── Paso 3: confirmar ───────────────────────────────────────────────────────
   // Input manual (2026-12-03, el usuario confirmó explícitamente: por ahora no hay vendedor/agente
   // asociado a un cliente en el sistema) — se imprime tal cual en el comprobante.
@@ -89,6 +96,12 @@ export class PagoComisionesModalComponent implements OnDestroy {
       error: () => { this.cardResults = []; this.cardSearching = false; },
     });
 
+    this.loyalty.obtenerComisionBonificacionConfig().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => { this.comisionBonificacionConfig = cfg; },
+      // Silencioso a propósito: si falla, los radios igual funcionan (solo no muestran el % real
+      // hasta que el usuario reintente) — nunca bloquea el flujo de pago por esto.
+      error: () => {},
+    });
   }
 
   ngOnDestroy(): void {
@@ -129,6 +142,12 @@ export class PagoComisionesModalComponent implements OnDestroy {
     this.recibe = '';
   }
 
+  /** Cambiar de opción invalida el preview ya mostrado (los montos dependen del %) — obliga a
+   *  volver a consultar antes de confirmar, nunca deja un preview calculado con la opción vieja. */
+  onOpcionBonificacionChange(): void {
+    this.preview = null;
+  }
+
   /** Reusa el único consumidor real de SERIE_FOLIO_RE en el frontend (mismo regex que
    *  movimiento-modal, solo feedback inmediato — el backend siempre vuelve a validar). */
   consultar(): void {
@@ -141,7 +160,8 @@ export class PagoComisionesModalComponent implements OnDestroy {
     this.error = '';
     this.preview = null;
     this.previewing = true;
-    this.loyalty.previewComisiones(this.selectedCard.id, serieFolio).pipe(takeUntil(this.destroy$)).subscribe({
+    this.loyalty.previewComisiones(this.selectedCard.id, serieFolio, this.opcionBonificacion)
+      .pipe(takeUntil(this.destroy$)).subscribe({
       next: (preview) => {
         this.previewing = false;
         this.preview = preview;
@@ -162,7 +182,7 @@ export class PagoComisionesModalComponent implements OnDestroy {
     this.error = '';
     this.previewingComprobante = true;
     this.loyalty.previewComprobantePago(
-      this.selectedCard.id, this.preview.serieFolio,
+      this.selectedCard.id, this.preview.serieFolio, this.opcionBonificacion,
       this.agente.trim() || null, this.recibe.trim() || null,
     ).pipe(takeUntil(this.destroy$)).subscribe({
         next: (blob) => {
@@ -196,6 +216,7 @@ export class PagoComisionesModalComponent implements OnDestroy {
     const cardId = this.selectedCard.id;
     this.loyalty.registrarPagoComisiones(cardId, {
       serieFolio: this.preview.serieFolio,
+      opcionBonificacion: this.opcionBonificacion,
       justificacionEfectivo: justificacion,
       agente: agenteTrim,
       recibe: this.recibe.trim() || null,
