@@ -9,7 +9,7 @@ import {
   LoyaltyCambiarNipResult, LoyaltyMovimientoListResult, LoyaltyTierHistoryEntry, LoyaltyCardAuditLog,
   LoyaltyAcumulacionPayload, LoyaltyCanjePayload, LoyaltyAjustePayload, LoyaltyMovimientoResult,
   LoyaltyComisionesPreview, LoyaltyPagoComisionesPayload, LoyaltyPagoComisionesResult,
-  LoyaltyComprobanteComisionesConfig,
+  LoyaltyComprobanteComisionesConfig, LoyaltyComisionBonificacionConfig,
   LoyaltyPorcentajes, LoyaltyAdjustmentReason, LoyaltyAdjustmentReasonCategoria, LoyaltySucursal,
   LoyaltyGuardarPorcentajesPayload, LoyaltyConsultaCodigoMaxMesConfig,
   LoyaltySesionConsultaUsosMaxConfig, LoyaltyBackoffRegeneracionConfig,
@@ -159,8 +159,12 @@ export class LoyaltyService {
   // pantalla sí necesita mostrar subtotal/total/montos ANTES de que el cajero confirme. El `id`
   // de la tarjeta no afecta el cálculo (depende solo del Serie-Folio) pero viaja en la URL para
   // que el permiso/idempotencia se validen en el mismo contexto que el POST de abajo.
-  previewComisiones(cardId: string, serieFolio: string): Observable<LoyaltyComisionesPreview> {
-    return this.api.get<LoyaltyComisionesPreview>(`/loyalty/cards/${cardId}/comisiones/preview`, { serieFolio });
+  previewComisiones(
+    cardId: string, serieFolio: string, opcionBonificacion: 'A' | 'B',
+  ): Observable<LoyaltyComisionesPreview> {
+    return this.api.get<LoyaltyComisionesPreview>(
+      `/loyalty/cards/${cardId}/comisiones/preview`, { serieFolio, opcionBonificacion },
+    );
   }
 
   registrarPagoComisiones(cardId: string, payload: LoyaltyPagoComisionesPayload): Observable<LoyaltyPagoComisionesResult> {
@@ -173,11 +177,11 @@ export class LoyaltyService {
   // propósito distinto del oficial (ver pago-comisiones-modal.component.ts#confirmar): así nunca se
   // acumulan archivos descargados de operaciones que el cajero todavía no confirmó.
   previewComprobantePago(
-    cardId: string, serieFolio: string,
+    cardId: string, serieFolio: string, opcionBonificacion: 'A' | 'B',
     agente: string | null, recibe: string | null,
   ): Observable<Blob> {
     return this.api.downloadBlob(`/loyalty/cards/${cardId}/comisiones/preview/comprobante`, {
-      serieFolio, agente, recibe,
+      serieFolio, opcionBonificacion, agente, recibe,
     });
   }
 
@@ -207,6 +211,19 @@ export class LoyaltyService {
     valores: Partial<LoyaltyComprobanteComisionesConfig>,
   ): Observable<LoyaltyComprobanteComisionesConfig> {
     return this.api.put<LoyaltyComprobanteComisionesConfig>('/loyalty/config/comprobante-comisiones', valores);
+  }
+
+  /** Bonificación de Pago de comisiones (2026-12-24, pedido explícito del usuario: "hazlo
+   *  completamente configurable") — Opción A/B de % efectivo+puntos. Mismo criterio que
+   *  obtenerComprobanteComisionesConfig/guardarComprobanteComisionesConfig. */
+  obtenerComisionBonificacionConfig(): Observable<LoyaltyComisionBonificacionConfig> {
+    return this.api.get<LoyaltyComisionBonificacionConfig>('/loyalty/config/comision-bonificacion');
+  }
+
+  guardarComisionBonificacionConfig(
+    valores: Partial<LoyaltyComisionBonificacionConfig>,
+  ): Observable<LoyaltyComisionBonificacionConfig> {
+    return this.api.put<LoyaltyComisionBonificacionConfig>('/loyalty/config/comision-bonificacion', valores);
   }
 
   // Lectura de la config vigente — la edición (PUT /config/porcentajes, loyalty:config)

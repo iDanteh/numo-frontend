@@ -42,3 +42,15 @@
 .pc-preview-row { display: flex; justify-content: space-between; font-size: .85rem; }
 .pc-preview-row--bono strong { color: #1a7f37; }
 .pc-preview-row--efectivo strong { color: #b45309; }
+
+.pc-preview-aviso {
+  margin: .2rem 0 0; padding: .5rem .65rem; font-size: .78rem; line-height: 1.35;
+  color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;
+}
+
+.pc-opciones { display: flex; flex-direction: column; gap: .4rem; }
+.pc-opcion {
+  display: flex; align-items: center; gap: .5rem; font-size: .85rem;
+  color: var(--ink, #1c1917); cursor: pointer;
+}
+.pc-opcion input[type='radio'] { margin: 0; }

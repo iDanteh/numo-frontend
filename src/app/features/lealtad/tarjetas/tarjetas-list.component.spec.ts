@@ -1,12 +1,12 @@
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
 import { ElementRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { RouterModule, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { TarjetasListComponent } from './tarjetas-list.component';
 import { LoyaltyService } from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SocketService, LealtadClienteKoreActualizadoEvent } from '../../../core/services/socket.service';
-import { LoyaltyCardListResult } from '../../../core/models/loyalty.model';
+import { LoyaltyCardListResult, LoyaltyPagoComisionesResult } from '../../../core/models/loyalty.model';
 
 // Notificación en vivo (2026-11-17, bug real: la lista no se refrescaba sola cuando el webhook de
 // clientes de Kore activaba/desactivaba una tarjeta) — mismo patrón de stub que
@@ -267,9 +267,10 @@ describe('TarjetasListComponent (lógica directa)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listar', 'listarNivelesKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listar', 'listarNivelesKore', 'descargarComprobantePago']);
     loyalty.listar.and.returnValue(of(FIXTURE));
     loyalty.listarNivelesKore.and.returnValue(of([]));
+    loyalty.descargarComprobantePago.and.returnValue(of(new Blob(['pdf'], { type: 'application/pdf' })));
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
     auth.hasPermission.and.returnValue(true);
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
@@ -632,6 +633,70 @@ describe('TarjetasListComponent (lógica directa)', () => {
 
       expect(comp.nivelFiltro).toBe('Bronce');
       expect(loyalty.listar).toHaveBeenCalledTimes(1); // solo la carga inicial, sin recarga extra
+    });
+  });
+
+  // 2026-12-24 — revisión review-reliability: esta lógica no tenía ningún test, pese a construir
+  // el mensaje visible al cajero y cubrir un bug real ya corregido (descarga silenciosa del
+  // comprobante, ver comentario del método).
+  describe('onPagoComisionesRegistrado()', () => {
+    function resultadoFixture(overrides: Partial<LoyaltyPagoComisionesResult> = {}): LoyaltyPagoComisionesResult {
+      return {
+        movimientoPuntos: null,
+        movimientoEfectivo: { id: 42, cardId: '1' } as any,
+        movimientoRetiroPuntos: null,
+        puntosRetirados: 0,
+        remanentePuntosNoRecuperado: 0,
+        saldoPuntos: 100,
+        ...overrides,
+      };
+    }
+
+    beforeEach(() => {
+      spyOn(URL, 'createObjectURL').and.returnValue('blob:fake-comprobante');
+      spyOn(URL, 'revokeObjectURL');
+    });
+
+    it('remanente > 0: arma el aviso informativo con el monto exacto', () => {
+      comp.ngOnInit();
+      comp.onPagoComisionesRegistrado(resultadoFixture({ remanentePuntosNoRecuperado: 15 }));
+
+      expect(comp.avisoPuntosNoRecuperados).toContain('15');
+      expect(comp.avisoPuntosNoRecuperados).toContain('La comisión se pagó de todas formas');
+    });
+
+    it('remanente en 0: no deja ningún aviso', () => {
+      comp.ngOnInit();
+      comp.onPagoComisionesRegistrado(resultadoFixture({ remanentePuntosNoRecuperado: 0 }));
+
+      expect(comp.avisoPuntosNoRecuperados).toBe('');
+    });
+
+    it('cierra el modal, recarga la lista, y descarga el comprobante del movimiento de efectivo', () => {
+      comp.ngOnInit();
+      comp.showPagoComisionesModal = true;
+      loyalty.listar.calls.reset();
+
+      comp.onPagoComisionesRegistrado(resultadoFixture());
+
+      expect(comp.showPagoComisionesModal).toBe(false);
+      expect(loyalty.listar).toHaveBeenCalled();
+      expect(loyalty.descargarComprobantePago).toHaveBeenCalledWith('1', 42);
+      expect(comp.errorComprobanteComision).toBe('');
+    });
+
+    // Bug real 2026-12-04 ya corregido (ver comentario del método): antes esta falla quedaba
+    // completamente en silencio porque el modal (y su `takeUntil`) ya se habían destruido.
+    it('si la descarga del comprobante falla, avisa al usuario en vez de quedar en silencio', () => {
+      loyalty.descargarComprobantePago.and.returnValue(
+        throwError(() => ({ error: { error: 'Kore no respondió' } })),
+      );
+      comp.ngOnInit();
+
+      comp.onPagoComisionesRegistrado(resultadoFixture());
+
+      expect(comp.errorComprobanteComision).toContain('Kore no respondió');
+      expect(comp.errorComprobanteComision).toContain('reimprimirlo desde el historial');
     });
   });
 });

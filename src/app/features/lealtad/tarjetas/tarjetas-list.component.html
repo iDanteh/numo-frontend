@@ -53,6 +53,7 @@
 
   <p *ngIf="error" class="form-error">{{ error }}</p>
   <p *ngIf="errorComprobanteComision" class="form-error">{{ errorComprobanteComision }}</p>
+  <p *ngIf="avisoPuntosNoRecuperados" class="alert alert-warning">{{ avisoPuntosNoRecuperados }}</p>
 
   <div class="tl-skeleton" *ngIf="loading && !cards.length">
     <div class="spinner"></div>

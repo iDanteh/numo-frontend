@@ -431,10 +431,18 @@ export interface LoyaltyComisionesPreview {
   /** Nombre de la sucursal resuelta por la serie (ej. "TYC HIDALGO") — mismo mecanismo que
    *  ACUMULACION, nunca elegido a mano. Alimenta "GASTO CON CARGO A" del comprobante impreso. */
   centroCostoNombre: string;
+  /** Si Kore ya acreditó puntos sobre esta venta, se retirarán al confirmar el pago (2026-12-24,
+   *  pedido explícito del usuario) — null si Kore nunca acreditó nada sobre este folio. */
+  puntosARetirar: number | null;
 }
 
 export interface LoyaltyPagoComisionesPayload {
   serieFolio: string;
+  /** Opción elegida por el cajero (2026-12-24, pedido explícito del usuario): 'A' = los % hoy
+   *  configurados como default (históricamente 8% efectivo / 2% puntos), 'B' = la mitad
+   *  (históricamente 4%/1%) — ambos % son configurables en Configuración de Tuberos, nunca un
+   *  valor intermedio. */
+  opcionBonificacion: 'A' | 'B';
   /** Obligatoria (mínimo 5 caracteres) — único rastro de auditoría del pago en efectivo, que no
    *  tiene ningún otro mecanismo de conciliación en el sistema todavía. */
   justificacionEfectivo: string;
@@ -449,9 +457,17 @@ export interface LoyaltyPagoComisionesPayload {
 }
 
 export interface LoyaltyPagoComisionesResult {
-  /** Null si el 2% redondeó a $0 (venta demasiado pequeña) — mismo criterio que ACUMULACION. */
+  /** Null si el % de puntos redondeó a $0 (venta demasiado pequeña) — mismo criterio que ACUMULACION. */
   movimientoPuntos: LoyaltyMovimiento | null;
   movimientoEfectivo: LoyaltyMovimiento;
+  /** Retiro de los puntos que Kore ya haya acreditado sobre esta venta (2026-12-24, pedido
+   *  explícito del usuario) — null si Kore nunca acreditó nada sobre este folio. */
+  movimientoRetiroPuntos: LoyaltyMovimiento | null;
+  /** Cuántos puntos se pudieron retirar realmente (puede ser menor al remanente de Kore si el
+   *  cliente ya había gastado parte — nunca bloquea el pago, ver remanentePuntosNoRecuperado). */
+  puntosRetirados: number;
+  /** > 0 solo si el saldo no alcanzó para cubrir todo lo que Kore había acreditado. */
+  remanentePuntosNoRecuperado: number;
   saldoPuntos: number;
 }
 
@@ -466,6 +482,16 @@ export interface LoyaltyComprobanteComisionesConfig {
   correo: string;
   elabora: string;
   autoriza: string;
+}
+
+/** Bonificación de Pago de comisiones (2026-12-24, pedido explícito del usuario: "hazlo
+ *  completamente configurable") — Opción A/B de % efectivo+puntos, GlobalConfig sección
+ *  'lealtad'. Siempre tiene valor (default histórico 8/2/4/1 si nunca se configuró, D11). */
+export interface LoyaltyComisionBonificacionConfig {
+  opcionAEfectivo: number;
+  opcionAPuntos: number;
+  opcionBEfectivo: number;
+  opcionBPuntos: number;
 }
 
 // ── PR7: Config UI (tier %, reasons CRUD, sucursal flags) ───────────────────

@@ -367,10 +367,18 @@ export class TarjetasListComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   errorComprobanteComision = '';
+  // 2026-12-24, pedido explícito del usuario: si el saldo de puntos no alcanzó para retirar todo
+  // lo que Kore había acreditado sobre la venta, se avisa acá (el modal ya se destruyó para
+  // entonces) — la comisión igual se pagó, esto es solo informativo.
+  avisoPuntosNoRecuperados = '';
 
   onPagoComisionesRegistrado(result: LoyaltyPagoComisionesResult): void {
     this.showPagoComisionesModal = false;
     this.cargar();
+
+    this.avisoPuntosNoRecuperados = Number(result.remanentePuntosNoRecuperado) > 0
+      ? `El saldo de la tarjeta no alcanzó para retirar ${result.remanentePuntosNoRecuperado} pts que Kore había acreditado sobre esta venta. La comisión se pagó de todas formas.`
+      : '';
 
     // Descarga del comprobante oficial (2026-12-04, bug real corregido: esto vivía DENTRO del
     // modal, que se destruye en el mismo tick en que se cierra arriba — `takeUntil` ahí cancelaba
