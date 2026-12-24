@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ElementRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { RouterModule, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { TarjetasListComponent } from './tarjetas-list.component';
@@ -44,6 +44,9 @@ describe('TarjetasListComponent — template real (TestBed)', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
 
   beforeEach(async () => {
+    // Persistencia de filtros (2026-12-24): STORAGE_KEY es una constante de clase (static),
+    // compartida entre tests -- sin esto, un test que persiste filtros contamina al siguiente.
+    localStorage.clear();
     loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listar', 'listarNivelesKore']);
     loyalty.listar.and.returnValue(of(FIXTURE));
     // Catálogo real de niveles Kore (2026-11-17) — reemplaza el filtro hardcodeado
@@ -188,6 +191,40 @@ describe('TarjetasListComponent — template real (TestBed)', () => {
     expect(fixture.nativeElement.querySelector('.tl-filter-clear')).not.toBeNull();
   });
 
+  // Banda de filtros sticky (2026-12-24) — requiere TestBed real (ViewChild/ciclo de vida de
+  // Angular), por eso vive en este describe y no en el de "lógica directa" de más abajo, que
+  // instancia el componente a mano y nunca dispara ngAfterViewInit.
+  describe('Sticky: ResizeObserver de la banda de filtros (2026-12-24)', () => {
+    it('ngAfterViewInit publica --tl-filter-h en el host con el alto real de la banda', () => {
+      fixture.detectChanges(); // dispara ngOnInit + ngAfterViewInit
+
+      const alto = fixture.nativeElement.style.getPropertyValue('--tl-filter-h');
+      expect(alto).toMatch(/^\d+(\.\d+)?px$/);
+    });
+
+    it('ngOnDestroy desconecta el ResizeObserver (no sigue observando tras destruir el componente)', () => {
+      fixture.detectChanges();
+      const ro = (fixture.componentInstance as any)._filterResizeObserver as ResizeObserver;
+      expect(ro).toBeTruthy();
+      spyOn(ro, 'disconnect');
+
+      fixture.destroy();
+
+      expect(ro.disconnect).toHaveBeenCalled();
+    });
+
+    it('sin ResizeObserver en el entorno (typeof undefined): no rompe la pantalla', () => {
+      const original = (window as any).ResizeObserver;
+      (window as any).ResizeObserver = undefined;
+      try {
+        expect(() => fixture.detectChanges()).not.toThrow();
+        expect((fixture.componentInstance as any)._filterResizeObserver).toBeUndefined();
+      } finally {
+        (window as any).ResizeObserver = original;
+      }
+    });
+  });
+
   describe('Panel de Reportes (2026-10-29)', () => {
     it('arranca cerrado, sin backdrop', () => {
       fixture.detectChanges();
@@ -229,6 +266,7 @@ describe('TarjetasListComponent (lógica directa)', () => {
   let comp: TarjetasListComponent;
 
   beforeEach(() => {
+    localStorage.clear();
     loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listar', 'listarNivelesKore']);
     loyalty.listar.and.returnValue(of(FIXTURE));
     loyalty.listarNivelesKore.and.returnValue(of([]));
@@ -236,7 +274,10 @@ describe('TarjetasListComponent (lógica directa)', () => {
     auth.hasPermission.and.returnValue(true);
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     socket = crearSocketSpy();
-    comp = new TarjetasListComponent(loyalty, auth, router, socket as unknown as SocketService);
+    comp = new TarjetasListComponent(
+      loyalty, auth, router, socket as unknown as SocketService,
+      new ElementRef(document.createElement('div')),
+    );
   });
 
   it('ngOnInit(): loads cards from the service and exposes them', () => {
@@ -443,6 +484,154 @@ describe('TarjetasListComponent (lógica directa)', () => {
       expect(comp.sortBy).toBe('saldo');
       expect(comp.sortDir).toBe('DESC');
       expect(loyalty.listar).toHaveBeenCalledWith(jasmine.objectContaining({ sort: 'saldo', sortDir: 'DESC' }));
+    });
+  });
+
+  // Persistencia de filtros (2026-12-24, pedido explícito del usuario: filtrar, entrar al
+  // detalle de una tarjeta y volver NO debe perder los filtros aplicados).
+  describe('Persistencia de filtros en localStorage (2026-12-24)', () => {
+    const STORAGE_KEY = 'lealtad-tarjetas-filtros';
+
+    it('restaura los filtros guardados al iniciar, antes de la primera carga', () => {
+      // Catálogo con 'Oro' -- desde el fix de revalidación (auditoría 2026-12-24), un
+      // nivelFiltro restaurado que no existe en el catálogo real de Kore se limpia solo (ver
+      // describe de más abajo); acá se prueba la restauración en sí, no esa revalidación.
+      loyalty.listarNivelesKore.and.returnValue(of([
+        { id: 1, koreId: 'k1', nombre: 'Oro', porcentaje: 2.5, color: null, esInicial: false, activo: true },
+      ]));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        search: 'ana', nivelFiltro: 'Oro', activaFiltro: 'true', origenFiltro: 'kore',
+        sortBy: 'nombre', sortDir: 'ASC', page: 2,
+      }));
+
+      comp.ngOnInit();
+
+      expect(comp.search).toBe('ana');
+      expect(comp.nivelFiltro).toBe('Oro');
+      expect(comp.activaFiltro).toBe('true');
+      expect(comp.origenFiltro).toBe('kore');
+      expect(comp.sortBy).toBe('nombre');
+      expect(comp.sortDir).toBe('ASC');
+      expect(comp.page).toBe(2);
+      expect(loyalty.listar).toHaveBeenCalledWith(jasmine.objectContaining({
+        search: 'ana', nivel: 'Oro', activa: true, origen: 'kore',
+        sort: 'nombre', sortDir: 'ASC', page: 2,
+      }));
+    });
+
+    it('sin nada guardado: arranca con los valores default de siempre', () => {
+      comp.ngOnInit();
+      expect(comp.search).toBe('');
+      expect(comp.sortBy).toBe('saldo');
+      expect(comp.sortDir).toBe('DESC');
+      expect(comp.page).toBe(1);
+    });
+
+    it('dato corrupto en localStorage: no rompe el flujo, cae a los valores default', () => {
+      localStorage.setItem(STORAGE_KEY, '{esto no es JSON válido');
+
+      expect(() => comp.ngOnInit()).not.toThrow();
+      expect(comp.search).toBe('');
+      expect(comp.page).toBe(1);
+      expect(comp.cards).toEqual(FIXTURE.cards);
+    });
+
+    it('guarda los filtros en localStorage al buscar/ordenar/paginar', () => {
+      comp.ngOnInit();
+      comp.search = 'luis';
+      comp.nivelFiltro = 'Plata';
+      comp.buscar();
+
+      const guardado = JSON.parse(localStorage.getItem(STORAGE_KEY) as string);
+      expect(guardado).toEqual(jasmine.objectContaining({ search: 'luis', nivelFiltro: 'Plata', page: 1 }));
+
+      comp.ordenarPor('nombre');
+      const guardadoTrasOrdenar = JSON.parse(localStorage.getItem(STORAGE_KEY) as string);
+      expect(guardadoTrasOrdenar).toEqual(jasmine.objectContaining({ sortBy: 'nombre', sortDir: 'ASC' }));
+    });
+
+    it('si localStorage lanza (modo privado/cuota), no rompe el flujo', () => {
+      spyOn(localStorage, 'setItem').and.throwError('quota exceeded');
+      spyOn(localStorage, 'getItem').and.throwError('blocked');
+
+      expect(() => comp.ngOnInit()).not.toThrow();
+      expect(comp.cards).toEqual(FIXTURE.cards);
+    });
+
+    // CRITICAL (auditoría review-reliability 2026-12-24): una página restaurada de localStorage
+    // podía quedar fuera de rango (datos cambiaron desde la última visita) — antes de este fix,
+    // cargar() devolvía cards:[] con el footer de paginación oculto (*ngIf="cards.length") y SIN
+    // ningún control visible para volver a la página 1; encima cargar() volvía a persistir la
+    // página rota en cada llamada, perpetuando el estado entre sesiones.
+    it('página restaurada fuera de rango: se corrige sola a la página 1, sin loop infinito', () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ page: 99 }));
+      loyalty.listar.and.returnValues(
+        of({ cards: [], total: 2, page: 99, limit: 20, pages: 1 }), // 1er intento: página vacía
+        of(FIXTURE), // reintento con page=1: sí hay resultados
+      );
+
+      comp.ngOnInit();
+
+      expect(comp.page).toBe(1);
+      expect(comp.cards).toEqual(FIXTURE.cards);
+      expect(loyalty.listar).toHaveBeenCalledTimes(2);
+      expect(loyalty.listar.calls.argsFor(1)[0]).toEqual(jasmine.objectContaining({ page: 1 }));
+      // Se persiste la página ya corregida, no la rota -- sin esto, la próxima visita repite el bug.
+      const guardado = JSON.parse(localStorage.getItem(STORAGE_KEY) as string);
+      expect(guardado.page).toBe(1);
+    });
+
+    it('filtro genuinamente sin resultados en página 1: no reintenta en loop (reintentoPorPaginaFueraDeRango corta la recursión)', () => {
+      loyalty.listar.and.returnValue(of({ cards: [], total: 0, page: 1, limit: 20, pages: 1 }));
+
+      comp.ngOnInit();
+
+      expect(comp.page).toBe(1);
+      expect(comp.cards).toEqual([]);
+      expect(loyalty.listar).toHaveBeenCalledTimes(1); // page ya era 1 -- la guarda "page > 1" nunca dispara
+    });
+
+    it('page no entero restaurado (ej. 2.5) no se aplica -- Number.isInteger evita colarse un valor inválido', () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ page: 2.5 }));
+      comp.ngOnInit();
+      expect(comp.page).toBe(1);
+    });
+
+    it('sortBy restaurado con un valor que ya no es una columna válida: cae al default, nunca se manda a listar()', () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ sortBy: 'columna-vieja-eliminada' }));
+      comp.ngOnInit();
+      expect(comp.sortBy).toBe('saldo'); // default de la clase, nunca sobreescrito por un valor inválido
+      expect(loyalty.listar).toHaveBeenCalledWith(jasmine.objectContaining({ sort: 'saldo' }));
+    });
+
+    // nivelFiltro llega de localStorage ANTES de que el catálogo real de Kore (async) resuelva --
+    // si el valor guardado ya no existe ahí (nivel renombrado/desactivado), el <select> queda sin
+    // ninguna opción marcada mientras la consulta real sigue filtrando por el valor obsoleto.
+    it('nivelFiltro restaurado que ya NO existe en el catálogo real de Kore: se limpia solo cuando el catálogo llega', () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ nivelFiltro: 'NivelViejoEliminado' }));
+      loyalty.listarNivelesKore.and.returnValue(of([
+        { id: 1, koreId: 'k1', nombre: 'Bronce', porcentaje: 1, color: null, esInicial: true, activo: true },
+      ]));
+
+      comp.ngOnInit();
+
+      expect(comp.nivelFiltro).toBe('');
+      expect(loyalty.listar).toHaveBeenCalledTimes(2); // carga inicial (con el valor viejo) + recarga tras limpiar
+      expect(loyalty.listar.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ nivel: undefined }));
+      const guardado = JSON.parse(localStorage.getItem(STORAGE_KEY) as string);
+      expect(guardado.nivelFiltro).toBe('');
+    });
+
+    it('nivelFiltro restaurado que SÍ existe en el catálogo real: se conserva, sin recarga de más', () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ nivelFiltro: 'Bronce' }));
+      loyalty.listarNivelesKore.and.returnValue(of([
+        { id: 1, koreId: 'k1', nombre: 'Bronce', porcentaje: 1, color: null, esInicial: true, activo: true },
+      ]));
+
+      comp.ngOnInit();
+
+      expect(comp.nivelFiltro).toBe('Bronce');
+      expect(loyalty.listar).toHaveBeenCalledTimes(1); // solo la carga inicial, sin recarga extra
     });
   });
 });
