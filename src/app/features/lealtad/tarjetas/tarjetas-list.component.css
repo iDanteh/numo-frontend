@@ -28,6 +28,10 @@
 /* Barra de filtros (rediseño 2026-12-22): antes un solo contenedor con bordes internos
    (línea vertical entre campos); ahora cada campo es su propia caja blanca redondeada,
    todas dentro de un panel gris claro — así lo pide el mockup. */
+/* Sticky (2026-12-24, pedido explícito del usuario): el buscador/filtros no deben perderse de
+   vista al hacer scroll en el listado. top:0 relativo a la página (mismo criterio ya probado en
+   .users-sticky-head de users.component.html) -- el fondo ya es sólido (var(--line-soft)), no
+   hace falta agregar uno nuevo para que no se transparenten las filas de abajo. */
 .tl-filter-panel {
   display: flex;
   align-items: stretch;
@@ -38,6 +42,9 @@
   border: 1px solid var(--line, #e7e5e4);
   border-radius: 14px;
   margin-bottom: 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 .tl-filter-field {
@@ -119,7 +126,28 @@
   flex-shrink: 0;
 }
 
-.tl-table-scroll { overflow-x: auto; }
+/* Header de tabla sticky (2026-12-24): NO se implementa como sticky relativo a la página (el
+   enfoque más obvio, "top: altura de .tl-filter-panel"), porque `overflow-x: auto` en este mismo
+   selector fuerza, por spec de CSS Overflow ("un eje visible junto a otro no-visible computa como
+   auto"), que overflow-y también compute como `auto` -- este div ya es, sin quererlo, su propio
+   contenedor de scroll, y un <th> sticky adentro se queda pegado a ESE contenedor, no a la
+   página (mismo bug ya documentado y corregido en conciliacion-manual-tabla.component.css:71-79:
+   "el thead... se pegaba a un offset fijo relativo a ESTA CAJA... aparecía flotando a mitad o al
+   final de la lista"). Se adopta el mismo fix ya probado ahí: aceptar que esta caja ES el scroll
+   real (alto acotado + overflow-y explícito), thead sticky a top:0 relativo a SÍ MISMA.
+   max-height resta `--tl-filter-h` (alto real de la banda sticky de arriba, medido con
+   ResizeObserver en el componente) más un margen fijo aproximado para el resto del chrome de la
+   página (título, footer, padding) -- igual de aproximado que el propio fallback
+   `var(--cmt-toolbar-h, 5.5rem)` que ya usa conciliacion-manual-tabla.component.css. */
+.tl-table-scroll {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: calc(100vh - var(--tl-filter-h, 0px) - 14rem);
+  /* Salvaguarda (2026-12-24): en viewports bajos/angostos, combinado con .tl-filter-panel
+     pasando a flex-direction:column (más alto), el calc() de arriba puede dar negativo -- por
+     spec CSS un max-height negativo se trata como 0, colapsando toda la tabla sin aviso. */
+  min-height: 240px;
+}
 
 /* Recarga (paginación/búsqueda): se atenúan las filas anteriores en vez de hacerlas
    desaparecer — evita el parpadeo en blanco que se sentía como demora real. */
@@ -152,6 +180,9 @@
   background: var(--line-soft, #fafaf9);
   padding: .75rem .9rem;
   border-bottom: 1px solid var(--line, #e7e5e4);
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 .tl-th-right { text-align: right; }
 .tl-th-chevron { width: 2rem; }

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
@@ -21,7 +21,13 @@ import { SocketService } from '../../../core/services/socket.service';
   templateUrl: './tarjetas-list.component.html',
   styleUrls: ['./tarjetas-list.component.css'],
 })
-export class TarjetasListComponent implements OnInit, OnDestroy {
+export class TarjetasListComponent implements OnInit, OnDestroy, AfterViewInit {
+  // Persistencia de filtros/orden/página (2026-12-24, pedido explícito del usuario: al filtrar,
+  // entrar al detalle de una tarjeta y volver, los filtros no deben perderse). Mismo patrón
+  // defensivo que lealtad-consulta.component.ts (SESION_STORAGE_KEY): try/catch silencioso,
+  // nunca debe romper el flujo si localStorage falla (modo privado, cuota, bloqueo de sitio).
+  private static readonly FILTROS_STORAGE_KEY = 'lealtad-tarjetas-filtros';
+
   cards: LoyaltyCard[] = [];
   loading = false;
   error = '';
@@ -68,14 +74,24 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
   // no bloquea la carga de tarjetas si falla, el filtro simplemente queda sin opciones.
   nivelesCatalogo: LoyaltyKoreNivel[] = [];
 
+  // Banda de filtros sticky (2026-12-24, pedido explícito del usuario: que el buscador y el
+  // header de la tabla no se pierdan de vista al hacer scroll en el listado) — mismo patrón ya
+  // probado en conciliacion-manual.component.ts (#topStickyRef/--cm-top-sticky-h): se mide con
+  // ResizeObserver (la banda crece en pantallas angostas, `.tl-filter-panel` hace flex-wrap) y se
+  // publica como variable CSS en el host para que `.tl-table-scroll` calcule su alto disponible.
+  @ViewChild('tlFilterRef') private _filterRef?: ElementRef<HTMLElement>;
+  private _filterResizeObserver?: ResizeObserver;
+
   constructor(
     private loyalty: LoyaltyService,
     public auth: AuthService,
     private router: Router,
     private socketService: SocketService,
+    private _host: ElementRef<HTMLElement>,
   ) {}
 
   ngOnInit(): void {
+    this._restaurarFiltros();
     this.cargar();
     this._wireSearch();
     this._cargarNivelesCatalogo();
@@ -92,6 +108,19 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    this._filterResizeObserver?.disconnect();
+  }
+
+  ngAfterViewInit(): void {
+    if (!this._filterRef || typeof ResizeObserver === 'undefined') return;
+    this._filterResizeObserver = new ResizeObserver(() => this._actualizarAlturaFiltros());
+    this._filterResizeObserver.observe(this._filterRef.nativeElement);
+    this._actualizarAlturaFiltros();
+  }
+
+  private _actualizarAlturaFiltros(): void {
+    const alto = this._filterRef?.nativeElement.offsetHeight;
+    if (alto) this._host.nativeElement.style.setProperty('--tl-filter-h', `${alto}px`);
   }
 
   canCrear(): boolean {
@@ -108,7 +137,11 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
     return card.createdById === 'kore-webhook';
   }
 
-  cargar(): void {
+  cargar(reintentoPorPaginaFueraDeRango = false): void {
+    // Único punto real donde confluyen todos los cambios de filtro/orden/página (buscar(),
+    // ordenarPor(), cambiarPagina() y la restauración inicial llaman acá) -- guardar justo acá
+    // evita duplicar el guardado en cada handler.
+    this._guardarFiltros();
     this.loading = true;
     this.error = '';
     this.loyalty.listar({
@@ -126,6 +159,16 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
         this.totalPaginas = res.pages;
         this.total = res.total;
         this.loading = false;
+        // Página restaurada de localStorage (o ya vieja) que quedó fuera de rango -- sin esto,
+        // la pantalla muestra "No se encontraron tarjetas" (mensaje engañoso: sí hay, en otra
+        // página) y el footer de paginación queda oculto (*ngIf="cards.length" en el template),
+        // sin ningún control visible para volver a la página 1. `reintentoPorPaginaFueraDeRango`
+        // corta la recursión: si ya reintentamos una vez y sigue vacío, es que de verdad no hay
+        // resultados para este filtro, no un problema de página.
+        if (!res.cards.length && this.page > 1 && !reintentoPorPaginaFueraDeRango) {
+          this.page = 1;
+          this.cargar(true);
+        }
       },
       error: (err) => {
         this.loading = false;
@@ -180,13 +223,84 @@ export class TarjetasListComponent implements OnInit, OnDestroy {
 
   private _cargarNivelesCatalogo(): void {
     this.loyalty.listarNivelesKore(true).pipe(takeUntil(this.destroy$)).subscribe({
-      next: (niveles) => { this.nivelesCatalogo = niveles; },
+      next: (niveles) => {
+        this.nivelesCatalogo = niveles;
+        // El filtro restaurado de localStorage (_restaurarFiltros) puede referenciar un nivel
+        // que ya no existe en Kore (renombrado/desactivado) -- el catálogo llega async, DESPUÉS
+        // de la restauración, así que la revalidación solo puede hacerse acá. Sin esto, el
+        // <select> queda sin ninguna opción visualmente marcada mientras cargar() sigue
+        // filtrando por el valor obsoleto -- UI y consulta desincronizadas sin aviso.
+        if (this.nivelFiltro && !niveles.some((n) => n.nombre === this.nivelFiltro)) {
+          this.nivelFiltro = '';
+          this._guardarFiltros();
+          this.cargar();
+        }
+      },
       error: (err) => {
         // No bloquea el resto de la pantalla — el filtro de nivel simplemente queda sin
         // opciones (la tabla de tarjetas se carga igual, ver cargar()).
         console.error('[TarjetasListComponent] No se pudo cargar el catálogo de niveles de Kore:', err);
       },
     });
+  }
+
+  // Únicas columnas ordenables reales (ver LoyaltyCardSortColumn en loyalty.model.ts y los
+  // (click)="ordenarPor(...)" del template) — usada para validar `sortBy` restaurado de
+  // localStorage con el mismo criterio defensivo que ya aplica _restaurarFiltros a
+  // activaFiltro/sortDir, en vez de aceptar cualquier string.
+  private static readonly SORT_COLUMNS: readonly LoyaltyCardSortColumn[] =
+    ['telefono', 'nombre', 'nivel', 'saldo', 'activa', 'creado'];
+
+  private _restaurarFiltros(): void {
+    try {
+      const raw = localStorage.getItem(TarjetasListComponent.FILTROS_STORAGE_KEY);
+      if (!raw) return;
+      const datos = JSON.parse(raw) as Partial<{
+        search: string;
+        nivelFiltro: string;
+        activaFiltro: '' | 'true' | 'false';
+        origenFiltro: LoyaltyCardOrigen | '';
+        sortBy: LoyaltyCardSortColumn | null;
+        sortDir: LoyaltySortDir;
+        page: number;
+      }>;
+      if (typeof datos.search === 'string') this.search = datos.search;
+      if (typeof datos.nivelFiltro === 'string') this.nivelFiltro = datos.nivelFiltro;
+      if (datos.activaFiltro === '' || datos.activaFiltro === 'true' || datos.activaFiltro === 'false') {
+        this.activaFiltro = datos.activaFiltro;
+      }
+      if (typeof datos.origenFiltro === 'string') this.origenFiltro = datos.origenFiltro as LoyaltyCardOrigen | '';
+      if (datos.sortBy === null) {
+        this.sortBy = null;
+      } else if (typeof datos.sortBy === 'string' && TarjetasListComponent.SORT_COLUMNS.includes(datos.sortBy as LoyaltyCardSortColumn)) {
+        this.sortBy = datos.sortBy as LoyaltyCardSortColumn;
+      }
+      if (datos.sortDir === 'ASC' || datos.sortDir === 'DESC') this.sortDir = datos.sortDir;
+      // Number.isInteger (no solo typeof === 'number'): sin esto, un valor como Infinity pasa la
+      // guarda. No hay cota superior acá a propósito -- totalPaginas todavía no se conoce en este
+      // punto (se sabe recién con la respuesta de cargar()); el recorte a una página fuera de
+      // rango lo hace cargar() una vez que la respuesta real llega (ver comentario ahí).
+      if (Number.isInteger(datos.page) && (datos.page as number) >= 1) this.page = datos.page as number;
+    } catch {
+      // localStorage puede fallar (modo privado, cuota, bloqueo de sitio) -- se arranca con los
+      // valores default de siempre, como si esta feature no existiera.
+    }
+  }
+
+  private _guardarFiltros(): void {
+    try {
+      localStorage.setItem(TarjetasListComponent.FILTROS_STORAGE_KEY, JSON.stringify({
+        search: this.search,
+        nivelFiltro: this.nivelFiltro,
+        activaFiltro: this.activaFiltro,
+        origenFiltro: this.origenFiltro,
+        sortBy: this.sortBy,
+        sortDir: this.sortDir,
+        page: this.page,
+      }));
+    } catch {
+      // no crítico, ver comentario de _restaurarFiltros
+    }
   }
 
   private _wireSearch(): void {
