@@ -560,6 +560,27 @@
           (permToggle)="toggleRolePerm($event)">
         </app-permisos-checklist>
       </div>
+
+      <!-- ── Ajustes de Lealtad visibles por rol (2026-12-29) ── -->
+      <!-- Solo en modo edición: un rol recién creado no existe todavía del lado del backend hasta -->
+      <!-- guardarlo, así que se configura en una segunda pasada ("Editar rol"). -->
+      <div *ngIf="roleModal.mode === 'edit'" style="margin-top:1rem; border-top:1px solid #e2e8f0; padding-top:1rem;">
+        <div class="modal-role-title" style="font-size:.95rem;">Ajustes de Lealtad visibles</div>
+        <div class="section-sub" style="margin-bottom:.5rem;">
+          Base para todos los usuarios con este rol en el selector de "Registrar ajuste" — cada
+          persona puede ampliarla desde Usuarios, nunca reducirla.
+        </div>
+        <label style="display:flex; gap:.5rem; align-items:center; cursor:pointer; font-size:.9rem; font-weight:600;">
+          <input type="checkbox" [checked]="roleAjustesTodos" (change)="toggleRoleAjustesTodos()">
+          Todos los ajustes
+        </label>
+        <div style="padding-top:.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .4rem;">
+          <label *ngFor="let a of ajustes" style="display:flex; gap:.5rem; align-items:center; font-size:.85rem; cursor:pointer;">
+            <input type="checkbox" [checked]="roleAjustesSel.has(a.id)" (change)="toggleRoleAjuste(a.id)">
+            {{ a.nombre }}<span style="color:#94a3b8;"> ({{ a.clave }})</span>
+          </label>
+        </div>
+      </div>
     </div>
 
     <!-- ── Footer ── -->

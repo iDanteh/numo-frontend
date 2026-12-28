@@ -42,6 +42,11 @@ export interface RoleOption {
   label:       string;
   permissions: string[];   // ['*'] = acceso total (admin)
   isSystem?:   boolean;
+  // Ajustes de Lealtad (ids) que ve CUALQUIER usuario con este rol — base aditiva que se combina
+  // con lo propio de cada persona (AppUserRecord#ajustesVisiblesIds), nunca lo revoca. Default
+  // false/[] (2026-12-29): un rol nuevo no ve nada hasta configurarlo.
+  ajustesVisiblesIds?: number[];
+  todosLosAjustes?: boolean;
 }
 
 /** Permiso del catálogo retornado por GET /api/users/permissions */
@@ -71,7 +76,7 @@ export class UserService {
     return this.http.post<RoleOption>(`${this.api}/roles`, data);
   }
 
-  patchRoleDef(value: string, data: { label?: string; permissions?: string[] }): Observable<RoleOption> {
+  patchRoleDef(value: string, data: { label?: string; permissions?: string[]; ajustesVisiblesIds?: number[]; todosLosAjustes?: boolean }): Observable<RoleOption> {
     return this.http.patch<RoleOption>(`${this.api}/roles/${value}`, data);
   }
 
