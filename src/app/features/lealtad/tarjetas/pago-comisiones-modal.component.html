@@ -84,9 +84,10 @@
     </div>
 
     <!-- Agente/Recibe (2026-12-04, mismo nivel horizontal a pedido del usuario):
-         - Agente: input manual, el usuario confirmó explícitamente que todavía no hay
-           vendedor/agente asociado a un cliente en el sistema — se imprime tal cual en el
-           comprobante. Obligatorio para generar vista previa/confirmar (documento oficial).
+         - Agente: precargado desde el vendedor asignado al cliente (ver elegirCard() en el
+           componente), vacío si no tiene — EDITABLE, el cajero puede corregirlo. Se imprime tal
+           cual en el comprobante. Obligatorio para generar vista previa/confirmar (documento
+           oficial).
          - Recibe: BLOQUEADO (a pedido del usuario) — siempre el nombre real de la tarjeta elegida,
            nunca editable ni pisado por ningún default de configuración (ver elegirCard() en el
            componente: antes podía venir de `recibeDefault`, lo cual no tenía sentido para este

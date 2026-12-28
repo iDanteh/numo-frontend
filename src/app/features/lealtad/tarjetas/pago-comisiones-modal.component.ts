@@ -58,8 +58,12 @@ export class PagoComisionesModalComponent implements OnDestroy {
   comisionBonificacionConfig: LoyaltyComisionBonificacionConfig | null = null;
 
   // ── Paso 3: confirmar ───────────────────────────────────────────────────────
-  // Input manual (2026-12-03, el usuario confirmó explícitamente: por ahora no hay vendedor/agente
-  // asociado a un cliente en el sistema) — se imprime tal cual en el comprobante.
+  // Agente (2026-12-28, pedido explícito del usuario): precargado desde
+  // `LoyaltyCard.vendedorNombre` al elegir la tarjeta (ver elegirCard()) — ese campo YA resuelve la
+  // prioridad Kore-webhook-gana-sobre-import a nivel de modelo (ver LoyaltyCard.js), así que acá no
+  // hace falta elegir entre dos fuentes, solo leerlo. Sigue EDITABLE (a diferencia de "recibe"): si
+  // el cliente no tiene vendedor asociado queda vacío y el cajero lo captura a mano, igual que
+  // antes.
   agente = '';
   // "Recibe" (2026-12-04, BLOQUEADO a pedido del usuario) — siempre el nombre de la tarjeta
   // elegida (ver elegirCard()), nunca editable; se sigue guardando tal cual al confirmar (snapshot,
@@ -131,6 +135,10 @@ export class PagoComisionesModalComponent implements OnDestroy {
     // de configuración (eso sí tiene sentido para "Elaboró"/"Autoriza", que son roles fijos de la
     // empresa, pero no para este campo). El input queda `disabled` en el template.
     this.recibe = card.nombre;
+    // `agente` (2026-12-28): precarga desde el vendedor ya asignado al cliente, vacío si no tiene
+    // (el cajero lo captura a mano en ese caso, igual que antes). A diferencia de `recibe`, queda
+    // editable — el cajero puede corregirlo si hace falta.
+    this.agente = card.vendedorNombre ?? '';
   }
 
   cambiarCard(): void {
@@ -140,6 +148,7 @@ export class PagoComisionesModalComponent implements OnDestroy {
     this.preview = null;
     this.serieFolio = '';
     this.recibe = '';
+    this.agente = '';
   }
 
   /** Cambiar de opción invalida el preview ya mostrado (los montos dependen del %) — obliga a
