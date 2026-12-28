@@ -148,7 +148,7 @@
                 <td class="text-xs">{{ r.fecha | date:'d/M/yy':(r.deKore ? '-0600' : 'UTC') }}</td>
                 <!-- 2026-11-10: CLIENTE junto a la FECHA en todas las pestañas -->
                 <td class="text-xs">{{ r.cliente || 'CLIENTE NO IDENTIFICADO' }}</td>
-                <td class="text-xs pf-desc">{{ r.descripcion }}</td>
+                <td class="text-xs pf-desc" [class.pf-cancelada]="r.facturaCancelada" [title]="r.facturaCancelada?.uuid ? 'UUID de la factura cancelada: ' + r.facturaCancelada?.uuid : ''">{{ r.descripcion }}</td>
                 <td class="num">{{ r.importe | currency:'MXN':'symbol-narrow' }}</td>
                 <td class="text-xs">{{ seccionSel === 'otraCaja' ? r.formaPago : r.banco }}</td>
                 <td *ngIf="seccionSel !== 'otraCaja'" class="text-xs pf-forma">{{ r.formaPago || '—' }}</td>
@@ -391,6 +391,8 @@
   tr.pf-kore td { background: #fef9c3; }
   /* REF.: factura especial (a nombre de otro), 2026-11-20 — mismo tono que el Excel. */
   tr.pf-especial td { background: #fce4d6; }
+  /* Factura cancelada sin otra vigente (2026-12-28). */
+  td.pf-cancelada { color: #b91c1c; font-weight: 700; }
   /* Historial de abonos debajo del renglón (2026-11-10). */
   tr.pf-abono td { color: #4b5563; font-style: italic; font-size: .72rem; padding-top: .15rem; padding-bottom: .15rem; }
   tr.pf-abono-cierre td { color: #b45309; font-weight: 700; font-size: .72rem; padding-top: .15rem; padding-bottom: .35rem; }

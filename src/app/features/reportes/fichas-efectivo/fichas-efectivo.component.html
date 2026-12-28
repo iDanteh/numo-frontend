@@ -84,7 +84,7 @@
             <td class="num">{{ f.total | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num">{{ f.sumaDepositos | currency:'MXN':'symbol-narrow' }}<div class="fe-hist__sub">{{ f.numDepositos }} {{ f.numDepositos === 1 ? 'depósito' : 'depósitos' }}{{ f.numCargos ? ' · ' + f.numCargos + (f.numCargos === 1 ? ' cargo ' : ' cargos ') + (f.sumaCargos | currency:'MXN':'symbol-narrow') : '' }}</div></td>
             <td class="num" [class.fe-mal]="f.cuadre === 'falta' || f.cuadre === 'sobra'">{{ f.diferencia | currency:'MXN':'symbol-narrow' }}</td>
-            <td><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></td>
+            <td><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span><div *ngIf="f.facturaCancelada" class="fe-hist__sub fe-cancelada" title="No está en el total: falta aclarar el efectivo o volver a facturar">Factura cancelada {{ f.facturaCancelada | currency:'MXN':'symbol-narrow' }}</div></td>
             <td class="fe-dep__ir">›</td>
           </tr>
         </tbody>
@@ -118,6 +118,7 @@
         <div *ngIf="f.numCargos"><span>Cargos ({{ f.numCargos }})</span><b>{{ f.sumaCargos | currency:'MXN':'symbol-narrow' }}</b></div>
         <div><span>Diferencia</span><b [class.fe-mal]="f.cuadre === 'falta' || f.cuadre === 'sobra'">{{ f.diferencia | currency:'MXN':'symbol-narrow' }}</b></div>
         <div><span>Estado</span><b><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></b></div>
+        <div *ngIf="f.facturaCancelada" title="No está en el total: falta aclarar el efectivo o volver a facturar"><span>Factura cancelada (no suma)</span><b class="fe-mal">{{ f.facturaCancelada | currency:'MXN':'symbol-narrow' }}</b></div>
       </div>
       <p *ngIf="f.numCargos" class="fe-depm__nota">Los cargos (p. ej. cheques pagados) cuentan como parte del efectivo de la ficha: se usó para pagarlos en lugar de depositarse.</p>
       <div *ngIf="!f.depositos.length" class="fe-hist__vacio">Esta ficha no tiene movimientos de Bancos relacionados.</div>
@@ -382,7 +383,7 @@
       <table class="fe-hist">
         <colgroup>
           <col style="width:92px"><col style="width:14%"><col style="width:19%"><col style="width:16%">
-          <col style="width:118px"><col style="width:19%"><col style="width:200px">
+          <col style="width:118px"><col style="width:19%"><col style="width:270px">
         </colgroup>
         <thead>
           <tr>
@@ -414,6 +415,7 @@
               <td class="fe-hist__acc">
                 <div class="fe-hist__botones">
                   <button class="fe-hist__btn" (click)="abrir(h)" title="Ver la ficha">👁 Ver</button>
+                  <button *ngIf="puedeMoverFicha && h.estado === 'vigente'" class="fe-hist__btn" (click)="abrirMoverFicha(h)" title="Mover ventas de esta ficha a otra ficha guardada">⇄ Mover</button>
                   <button *ngIf="esAdmin && h.estado === 'vigente'" class="fe-hist__btn" (click)="actualizar(h)" title="Volver a calcular la ficha con los datos actuales (mismo folio)">↻</button>
                   <button *ngIf="esAdmin && h.estado === 'vigente'" class="fe-hist__btn fe-hist__btn--peligro" (click)="cancelar(h)" title="Cancelar la ficha">✕ Cancelar</button>
                 </div>
@@ -452,6 +454,8 @@
 
   <!-- Ventanas de Actualizar / Cancelar FUERA de las vistas (2026-12-10): dentro de "Nueva ficha" no
        aparecían al usar los botones desde Fichas guardadas (el historial). -->
+  <app-mover-a-ficha *ngIf="moverFichaTarget as mt" [rfc]="mt.rfc" [fichaId]="mt.id" (close)="moverFichaTarget = null" (movido)="fichasMovidas($event)"></app-mover-a-ficha>
+
   <!-- Actualizar ficha guardada (2026-12-10) -->
   <app-modal *ngIf="actualizarTarget as at" [title]="'Actualizar ficha ' + folioTexto(at.folio)" size="sm" (close)="cerrarActualizar()">
     <p class="text-sm">Se vuelve a calcular la ficha con los datos actuales de Kore y NUMO, con el mismo folio {{ folioTexto(at.folio) }} y los mismos días. Queda registrado quién la actualizó y el total de antes y después.</p>
@@ -702,6 +706,11 @@
             <td>TOTAL DE EFECTIVO A DEPOSITAR</td>
             <td class="num">{{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
+          <!-- 2026-12-28 (pedido del usuario): cobrado con la factura cancelada y sin otra vigente; no suma. -->
+          <tr *ngIf="f.totales.facturaCancelada" class="fe-cancelada">
+            <td>FACTURA CANCELADA <span class="fe-subtotal__nota">(no suma: falta aclarar el efectivo o volver a facturar)</span></td>
+            <td class="num">{{ f.totales.facturaCancelada | currency:'MXN':'symbol-narrow' }}</td>
+          </tr>
           <!-- 2026-12-17 (pedido del usuario): ya no se resta nada; justo después del TOTAL, en letras grises,
                la nota informativa de lo que se restaba (gastos, viáticos, devoluciones, faltante) y las
                dotaciones de caja (también se imprime). -->
@@ -795,7 +804,7 @@
                     <td class="font-mono">{{ d.dia | date:'dd/MM/yy':'UTC' }}</td>
                     <td class="font-mono">{{ d.remision || '—' }}</td>
                     <td>{{ d.cliente || '—' }}</td>
-                    <td class="font-mono">{{ d.factura || 'sin factura' }}</td>
+                    <td class="font-mono">{{ d.factura || (d.facturaCanceladaFolio ? d.facturaCanceladaFolio + ' CANCELADA' : 'sin factura') }}</td>
                     <td class="font-mono">{{ d.cobro || '—' }}</td>
                     <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                     <td class="fe-fact" [class.fe-fact--si]="estaFacturado(d)" [class.fe-fact--no]="!estaFacturado(d)">{{ estaFacturado(d) ? 'Sí' : 'No' }}</td>
@@ -884,7 +893,7 @@
                   <td>{{ d.tipoVenta || '—' }}<div *ngIf="d.saldoDespues" class="fe-anexo__tipo">saldo {{ d.saldoDespues | currency:'MXN':'symbol-narrow' }}</div></td>
                   <td class="font-mono">{{ d.remision || '—' }}</td>
                   <td>{{ d.cliente || (d.usuario ? 'Cajero: ' + d.usuario : '—') }}</td>
-                  <td class="font-mono">{{ d.factura || (d.remision ? 'sin factura' : '—') }}<b *ngIf="d.esGlobal"> GLOBAL</b><div *ngIf="d.facturaPosterior" class="fe-anexo__tipo" title="Ese día estaba sin factura; suma en la ficha del día de la global">facturada en {{ d.facturaPosterior }} GLOBAL el {{ d.facturaPosteriorDia | date:'dd/MM/yy':'UTC' }}</div><div *ngIf="d.facturadaDespues" class="fe-facturada-despues" title="Estaba sin factura al hacer la ficha; se facturó después">{{ d.facturaUuid || '(facturada después — UUID aún no está en NUMO)' }}</div></td>
+                  <td class="font-mono">{{ d.factura || (d.facturaCanceladaFolio ? '' : d.remision ? 'sin factura' : '—') }}<b *ngIf="d.esGlobal"> GLOBAL</b><div *ngIf="d.facturaCanceladaFolio" class="fe-cancelada" [title]="'UUID ' + (d.facturaCanceladaUuid || 'no disponible')">{{ d.facturaCanceladaFolio }} <b>CANCELADA</b></div><div *ngIf="d.facturaPosterior" class="fe-anexo__tipo" title="Ese día estaba sin factura; suma en la ficha del día de la global">facturada en {{ d.facturaPosterior }} GLOBAL el {{ d.facturaPosteriorDia | date:'dd/MM/yy':'UTC' }}</div><div *ngIf="d.facturadaDespues" class="fe-facturada-despues" title="Estaba sin factura al hacer la ficha; se facturó después">{{ d.facturaUuid || '(facturada después — UUID aún no está en NUMO)' }}</div></td>
                   <td class="font-mono">{{ d.cobro || '—' }}{{ d.origen ? ' (' + d.origen + ')' : '' }}<div *ngIf="d.motivo" class="fe-anexo__tipo" title="Botón Ventas">{{ d.concepto === 'ventaAgregada' ? 'cobrada el ' + (d.cobradoEl | date:'dd/MM/yy':'UTC') + ' · retirada por: ' : 'retirada: ' }}{{ d.motivo }}</div><div *ngIf="d.conceptoMovidoDe" class="fe-anexo__tipo" title="Botón Ventas: movida de categoría">movida de {{ etiquetaMovidaDe(d) }}: {{ d.motivoMover }}{{ d.movidaPor ? ' · ' + d.movidaPor : '' }}</div><div *ngIf="d.motivoAgregar" class="fe-anexo__tipo" title="Botón Ventas">agregada: {{ d.motivoAgregar }}</div><div *ngIf="d.saldoFavorDe" class="fe-anexo__tipo" title="Se pagó con el saldo a favor que dejó una devolución; el efectivo entró con el cobro de esa remisión">saldo a favor de {{ d.saldoFavorDe }}</div><div *ngIf="d.devolucion" class="fe-anexo__tipo" title="Devolución antes de timbrar la global: no se facturó">devolución {{ d.devolucion | currency:'MXN':'symbol-narrow' }}<ng-container *ngIf="d.devolucionReembolsada"> · regresada en efectivo {{ d.devolucionReembolsada | currency:'MXN':'symbol-narrow' }}</ng-container><ng-container *ngIf="d.saldoFavorPendiente"> · queda a favor del cliente {{ d.saldoFavorPendiente | currency:'MXN':'symbol-narrow' }}</ng-container></div></td>
                   <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                   <td class="num">{{ d.facturado != null ? (d.facturado | currency:'MXN':'symbol-narrow') : '—' }}</td>
@@ -1051,6 +1060,7 @@
   .fe-ficha__tabla--desglose { font-size: .75rem; }
   .fe-ficha__total td { font-weight: 700; font-size: .95rem; background: #fef9c3; }
   .fe-informativo { color: #64748b; font-style: italic; }
+  .fe-cancelada, .fe-cancelada td { color: #b91c1c; }
   .fe-toggle-bar { display: flex; justify-content: flex-end; margin: .25rem 0 .5rem; }
   .fe-toggle { display: inline-flex; align-items: center; gap: .5rem; padding: .3rem .75rem .3rem .4rem; border: 1px solid #cbd5e1; border-radius: 999px;
     background: #f8fafc; color: #334155; font-size: .78rem; font-weight: 600; cursor: pointer; user-select: none; transition: background .15s, border-color .15s; }

@@ -26,6 +26,8 @@ export interface DepositoMostrador {
   clienteFacturado?: string;
   /** REF. (2026-11-20): factura especial — salió a nombre de otro; renglón en color. */
   especial?: boolean;
+  /** Su factura está cancelada y no tiene otra vigente (2026-12-28): la nota viene en la descripción, en rojo. */
+  facturaCancelada?: { folio: string; uuid: string | null };
   /** "COBRADAS EN OTRA CAJA": serie de la caja que cobró (O0…). */
   caja?: string;
   /** 2026-10-30: forma de pago del renglón ('EFECTIVO', 'MIXTO: TRANSFERENCIA $x + EFECTIVO $y', '—'…). */
@@ -336,6 +338,19 @@ export class ReportesPorFacturarService {
     return this.api.post<FichaGuardada & { advertencias?: string[] | null }>(`${this.path}/fichas/guardadas/${id}/actualizar`, { rfc });
   }
 
+  /** Mover ventas a otra ficha guardada (2026-12-28). Permiso reportes:fichas-efectivo:mover-ficha. */
+  opcionesMoverFicha(rfc: string, id: string): Observable<OpcionesMoverFicha> {
+    return this.api.get<OpcionesMoverFicha>(`${this.path}/fichas/guardadas/${id}/mover`, { rfc });
+  }
+
+  vistaPreviaMoverFicha(id: string, body: { rfc: string; destinoId: string; ventas: string[] }): Observable<ResultadoMoverFicha> {
+    return this.api.post<ResultadoMoverFicha>(`${this.path}/fichas/guardadas/${id}/mover/vista-previa`, body);
+  }
+
+  moverAFicha(id: string, body: { rfc: string; destinoId: string; ventas: string[]; motivo: string }): Observable<ResultadoMoverFicha> {
+    return this.api.post<ResultadoMoverFicha>(`${this.path}/fichas/guardadas/${id}/mover`, body);
+  }
+
   cancelarFicha(rfc: string, id: string, motivo: string): Observable<FichaGuardada> {
     return this.api.post<FichaGuardada>(`${this.path}/fichas/guardadas/${id}/cancelar`, { rfc, motivo });
   }
@@ -356,6 +371,8 @@ export interface MontosFicha {
   efectivoPorFacturar: number;
   /** Cobro de otra sucursal SIN factura en esta caja: no suma hasta que se facture (2026-11-26). */
   cobroOtraSucursalSinFactura?: number;
+  /** Cobro cuya factura está cancelada y no tiene otra vigente: no suma (2026-12-28). */
+  facturaCancelada?: number;
   /** Ventas misceláneas (MIS, "TIENDITA TYC") — 2026-11-05. */
   miscelaneaEfectivo:  number;
   cobranzaEfectivo:    number;
@@ -446,6 +463,9 @@ export interface DetalleFicha {
   /** Cobrado sin factura; la global que lo ampara es de un día posterior (2026-11-26). */
   facturaPosterior?:    string | null;
   facturaPosteriorDia?: string | null;
+  /** Factura cancelada que tenía la venta, sin otra vigente (2026-12-28). */
+  facturaCanceladaFolio?: string | null;
+  facturaCanceladaUuid?:  string | null;
   /** Cobrado un día anterior y sumado en la ficha del día de su global (2026-11-26). */
   cobradoEl?:   string | null;
   /** Devolución sobre este pago antes de timbrar la global (2026-11-27): total, regresado en efectivo y lo que sigue a favor del cliente. */
@@ -581,6 +601,8 @@ export interface FichaConDepositos {
   total: number;
   sumaDepositos: number;
   sumaCargos: number;
+  /** Cobrado con la factura cancelada: no está en `total`, falta aclararlo (2026-12-28). */
+  facturaCancelada?: number;
   /** depósitos + cargos */
   cubierto: number;
   /** total − cubierto (positivo = falta) */
@@ -655,7 +677,7 @@ export interface VentaFueraPlazo {
 }
 
 export interface EventoVentaRetirada {
-  tipo: 'retirada' | 'bloqueo' | 'autorizada' | 'liberada' | 'revertida' | 'agregada' | 'cancelada_retiro' | 'cancelada_agregado';
+  tipo: 'retirada' | 'bloqueo' | 'autorizada' | 'liberada' | 'revertida' | 'agregada' | 'cancelada_retiro' | 'cancelada_agregado' | 'regresada';
   en: string; por: string | null; motivo: string | null; fichaFolio: string | null;
   autorizacion: {
     numero: string; destinoTexto?: string | null; responsable?: string | null; referencia?: string | null; explicacion?: string | null;
@@ -692,6 +714,24 @@ export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'c
   salidasInformativas?: boolean;
   actualizaciones?: { en: string; por: UsuarioFicha; totalAntes: number | null; totalDespues: number | null }[];
 }
+
+// ── Mover ventas a otra ficha guardada (2026-12-28) ──
+export interface VentaMovible {
+  clave: string; serie: string; dia: string; concepto: string; remision: string | null; factura: string | null;
+  cobro: string | null; cliente: string | null; cobradoEl: string; importe: number;
+}
+export interface OpcionesMoverFicha {
+  id: string; folio: string; sucursal: string; centroCostoId: number; total: number;
+  ventas: VentaMovible[];
+  destinos: { id: string; folio: string; fechaInicio: string; fechaFin: string; total: number }[];
+}
+export type CuadreFicha = 'sin' | 'cuadra' | 'falta' | 'sobra';
+export interface LadoMoverFicha {
+  id: string; folio: string; fechaInicio: string; fechaFin: string; totalAntes: number; totalDespues: number;
+  numDepositos: number; depositado: number; diferenciaAntes: number; diferenciaDespues: number;
+  cuadreAntes: CuadreFicha; cuadreDespues: CuadreFicha; ligados: number;
+}
+export interface ResultadoMoverFicha { sucursal: string; ventas: number; importe: number; origen: LadoMoverFicha; destino: LadoMoverFicha; avisos: string[] }
 
 // ── Estadística por facturar ──────────────────────────────────────────────────
 export interface ConteoImporte { depositos: number; importe: number }
