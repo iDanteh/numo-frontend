@@ -8,7 +8,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
-  FichaConDepositos, DepositoDeFicha, VentaPorMover,
+  FichaConDepositos, DepositoDeFicha, VentaPorMover, ResultadoMoverFicha,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -77,6 +77,7 @@ const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
   miscelaneaEfectivo:  'Venta miscelánea',
   cobroOtraSucursal:   'Cobro de otra sucursal',
   cobroOtraSucursalSinFactura: 'Cobro de otra sucursal sin factura',
+  facturaCancelada:    'FACTURA CANCELADA',
   devoluciones:        'Devolución',
   devolucionSinFactura: 'Devolución / cancelación sin factura',
   pagoGastos:          'Pago de gastos',
@@ -169,6 +170,9 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   readonly puedeVentas: boolean;
   /** Mover ventas de categoría (misma ventana): permiso reportes:fichas-efectivo:mover (2026-12-22). */
   readonly puedeMover: boolean;
+  /** Mover ventas a otra ficha guardada: permiso reportes:fichas-efectivo:mover-ficha (2026-12-28). */
+  readonly puedeMoverFicha: boolean;
+  moverFichaTarget: { id: string; rfc: string } | null = null;
   /** Sección "Fuera de plazo" (autorizar / desbloquear): permiso reportes:fichas-efectivo:fuera-plazo (2026-12-17). */
   readonly puedeFueraPlazo: boolean;
   /** Pestaña "Depósitos" (fichas con sus depósitos de Bancos): permiso reportes:fichas-efectivo:depositos (2026-12-18). */
@@ -232,6 +236,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
     this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
     this.puedeMover = auth.hasPermission('reportes:fichas-efectivo:mover');
+    this.puedeMoverFicha = auth.hasPermission('reportes:fichas-efectivo:mover-ficha');
     this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
     this.puedeDepositos = auth.hasPermission('reportes:fichas-efectivo:depositos');
   }
@@ -1024,6 +1029,22 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── Mover ventas a otra ficha guardada (2026-12-28) ───────────────────────
+  abrirMoverFicha(h: { id: string }): void {
+    if (this.rfc) this.moverFichaTarget = { id: h.id, rfc: this.rfc };
+  }
+
+  /** Se movieron ventas: se recarga la lista y, si una de las dos fichas está abierta, se vuelve a traer. */
+  fichasMovidas(r: ResultadoMoverFicha): void {
+    this.moverFichaTarget = null;
+    this.toast.success(`${r.ventas === 1 ? 'Se movió 1 venta' : `Se movieron ${r.ventas} ventas`} de la ficha ${r.origen.folio} a la ${r.destino.folio}. Vuelve a imprimir las dos.`);
+    if (this.historial) this.recargarHistorial();
+    const abierta = [r.origen, r.destino].find(l => Number(l.folio) === this.ficha?.folio);
+    if (!abierta || !this.rfc) return;
+    const vista = this.vistaActual;
+    this.svc.fichaGuardada(this.rfc, abierta.id).subscribe({ next: g => { this.mostrarGuardada(g); this.vistaActual = vista; } });
+  }
+
   // ── Actualizar ficha guardada (2026-12-10) ────────────────────────────────
   actualizar(h: { id: string; folio: number }): void {
     this.actualizarTarget = { id: h.id, folio: h.folio };
@@ -1181,7 +1202,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
 
   /** ¿El cobro ya tiene factura (o se facturó después)? Lo de otra sucursal sin factura no cuenta. */
   estaFacturado(d: DetalleFicha): boolean {
-    return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar';
+    return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar' && d.concepto !== 'facturaCancelada';
   }
 
   /** De lo cobrado en días anteriores, lo que ya está en Contado facturado (factura individual, 2026-12-22). */
@@ -1249,6 +1270,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const detalle = f.detalle ?? [];
     const orden: { clave: string; etiqueta: string; filtro?: (d: DetalleFicha) => boolean }[] =
       this.renglonesDe(f).map(r => ({ clave: r.clave, etiqueta: r.etiqueta }));
+    // 2026-12-28 (pedido del usuario): cobros cuya factura está cancelada y no tienen otra vigente.
+    orden.push({ clave: 'facturaCancelada', etiqueta: 'FACTURA CANCELADA — no suma al total a depositar; falta aclarar el efectivo o volver a facturar' });
     if (this.esFichaNueva(f)) {
       // 2026-11-26 (pedido del usuario): la consignación sin factura se separa en la que dejó
       // saldo pendiente y la que quedó en saldo 0. Fichas sin el saldo guardado → en la primera.

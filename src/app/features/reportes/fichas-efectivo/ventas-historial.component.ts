@@ -8,6 +8,7 @@ const TIPOS: Record<EventoVentaRetirada['tipo'], { icono: string; titulo: string
   liberada:           { icono: '🚫', titulo: 'Se liberó: No agregar', color: '#b91c1c' },
   revertida:          { icono: '↩', titulo: 'Se revirtió la autorización', color: '#7c3aed' },
   agregada:           { icono: '➕', titulo: 'Se agregó a la ficha', color: '#047857' },
+  regresada:          { icono: '↩', titulo: 'Regresó a la ficha de su día', color: '#7c3aed' },
   cancelada_retiro:   { icono: '✖', titulo: 'Se canceló la ficha que la retiró; vuelve a sumar en su día', color: '#475569' },
   cancelada_agregado: { icono: '✖', titulo: 'Se canceló la ficha donde se agregó; regresa a pendientes', color: '#475569' },
 };
