@@ -44,32 +44,6 @@
           </button>
         </div>
       </div>
-
-      <!-- Fila 2: filtros secundarios compactos (Facturación, Tipo) + expandir/contraer todo -->
-      <div class="cmt-toolbar-fila cmt-toolbar-fila--secundaria">
-        <label class="cmt-campo">
-          <span>Facturación</span>
-          <select [(ngModel)]="filtroFacturado">
-            <option value="todos">Todas</option>
-            <option value="facturado">Facturado</option>
-            <option value="no_facturado">No facturado</option>
-          </select>
-        </label>
-
-        <label class="cmt-campo">
-          <span>Tipo</span>
-          <select [(ngModel)]="filtroTipo">
-            <option value="todos">Todos</option>
-            <option value="deposito">Depósito</option>
-            <option value="retiro">Retiro</option>
-          </select>
-        </label>
-
-        <button *ngIf="modoInspeccion === 'fila'" type="button" class="cmt-expandir-btn"
-                (click)="toggleExpandirTodo()">
-          {{ todosExpandidos ? 'Contraer todo' : 'Expandir todo' }}
-        </button>
-      </div>
     </div>
 
     <div *ngIf="lineasFiltradas.length === 0" class="cmt-empty">
@@ -93,7 +67,7 @@
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let linea of lineasFiltradas">
+          <ng-container *ngFor="let linea of lineasFiltradas; trackBy: trackByIdx">
             <tr class="cmt-fila"
                 [class.cmt-fila--activa]="panelAbierto?.idx === linea.idx"
                 [attr.aria-expanded]="modoInspeccion === 'fila' ? isExpanded(linea.idx) : null"
@@ -107,7 +81,7 @@
               <td class="cmt-deposito">{{ linea.deposito | number:'1.2-2' }}</td>
               <td class="cmt-retiro">{{ linea.retiro | number:'1.2-2' }}</td>
               <td>
-                <span class="cmt-badge" [ngClass]="'cmt-badge--' + linea.resultado">
+                <span class="cmt-badge" [ngClass]="claseBadgeResultado(linea)">
                   {{ resultadoLabel(linea.resultado) }}
                 </span>
               </td>
@@ -203,7 +177,7 @@
       <div class="cmt-etapa-titulo">02. Conciliación Real · Fase A</div>
       <dl class="cmt-etapa-datos">
         <dt>Resultado</dt>
-        <dd><span class="cmt-badge" [ngClass]="'cmt-badge--' + linea.resultado">{{ resultadoLabel(linea.resultado) }}</span></dd>
+        <dd><span class="cmt-badge" [ngClass]="claseBadgeResultado(linea)">{{ resultadoLabel(linea.resultado) }}</span></dd>
         <dt>Folio NUMO</dt>
         <dd>
           <span *ngIf="mov.folioNumo; else sinFolio" class="cmt-folio-numo-item cmt-folio-numo-item--clickable"
@@ -220,11 +194,50 @@
     </div>
 
     <div class="cmt-etapa">
-      <div class="cmt-etapa-titulo">03. Póliza CONTPAQ · Fase B</div>
+      <div class="cmt-etapa-titulo">
+        03. Póliza CONTPAQ · Fase B
+        <button type="button" class="cmt-vincular-btn" (click)="abrirVincular(mov)">Vincular / Ajustar</button>
+      </div>
       <div *ngIf="mov.cxcs.length === 0 && mov.ficha" class="cmt-con-ficha">
         Identificado con ficha {{ mov.ficha }} (sin CxC: no corresponde a factura/pago en el ERP).
       </div>
-      <div *ngIf="mov.cxcs.length === 0 && !mov.ficha" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+      <div *ngIf="mov.cxcs.length === 0 && !mov.ficha && mov.fichaEfectivoLinks.length" class="cmt-con-ficha">
+        Identificado con Ficha de efectivo (sin CxC: no corresponde a factura/pago en el ERP):
+        <span *ngFor="let fe of mov.fichaEfectivoLinks; let last = last">{{ fe.folio ?? '—' }}/{{ fe.anio ?? '—' }}<ng-container *ngIf="fe.sucursal"> ({{ fe.sucursal }})</ng-container><ng-container *ngIf="fe.importe !== null"> — {{ fe.importe | number:'1.2-2' }}</ng-container><ng-container *ngIf="!last">, </ng-container></span>
+      </div>
+      <ng-container *ngIf="mov.cxcs.length === 0 && !mov.ficha && !mov.fichaEfectivoLinks.length">
+        <div *ngIf="!linea.retiro" class="cmt-sin-cxcs">Sin CxC vinculadas.</div>
+
+        <!-- Justificación manual (pedido explícito del usuario, 2026-12-22): único punto de
+             escritura de esta vista -- un retiro ya 'conciliado' en Fase A sin ninguna CxC/ficha
+             que lo respalde, revisado a mano contra los registros físicos. -->
+        <div *ngIf="!!linea.retiro" class="cmt-justificacion">
+          <ng-container *ngIf="mov.justificacionManual && !estaEditandoJustificacion(mov.movementId); else cmtEdicionJustificacion">
+            <div class="cmt-sin-cxcs">Retiro sin CxC/ficha, justificado manualmente:</div>
+            <p class="cmt-justificacion-texto">{{ mov.justificacionManual }}</p>
+            <div class="cmt-justificacion-meta">{{ mov.justificacionManualNombre }} · {{ mov.justificacionManualAt | date:'dd/MM/yyyy HH:mm' }}</div>
+            <div class="cmt-justificacion-acciones">
+              <button type="button" class="cmt-justificacion-btn" (click)="iniciarEdicionJustificacion(mov)">Editar</button>
+              <button type="button" class="cmt-justificacion-btn cmt-justificacion-btn--peligro" (click)="eliminarJustificacionClick(mov)">Eliminar</button>
+            </div>
+          </ng-container>
+
+          <ng-template #cmtEdicionJustificacion>
+            <div class="cmt-sin-cxcs">Retiro sin CxC/ficha: revisá contra los registros físicos y anotá contra qué se identifica.</div>
+            <textarea class="cmt-justificacion-textarea" rows="2"
+                      [value]="drafts[mov.movementId]"
+                      (input)="drafts[mov.movementId] = $any($event.target).value"
+                      placeholder="Ej. corresponde al cheque #1234, verificado contra chequera física"></textarea>
+            <div class="cmt-justificacion-acciones">
+              <button type="button" class="cmt-justificacion-btn cmt-justificacion-btn--primario"
+                      [disabled]="!puedeGuardarJustificacion(mov.movementId)"
+                      (click)="guardarJustificacionClick(mov)">Guardar</button>
+              <button *ngIf="mov.justificacionManual" type="button" class="cmt-justificacion-btn"
+                      (click)="cancelarEdicionJustificacion(mov.movementId)">Cancelar</button>
+            </div>
+          </ng-template>
+        </div>
+      </ng-container>
 
       <app-conciliacion-manual-cruce-detalle
         *ngFor="let cxc of mov.cxcs"
@@ -240,3 +253,10 @@
   [movimiento]="diferenciaAbierta.movimiento"
   (cerrar)="cerrarDiferencia()">
 </app-conciliacion-manual-diferencia-modal>
+
+<app-conciliacion-manual-vincular-modal
+  *ngIf="vincularAbierto"
+  [movimiento]="vincularAbierto"
+  (cerrado)="cerrarVincular()"
+  (guardado)="onVincularGuardado()">
+</app-conciliacion-manual-vincular-modal>

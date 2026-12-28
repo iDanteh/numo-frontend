@@ -65,6 +65,7 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
     'listarNivelesKore', 'sincronizarNivelesKore', 'actualizarNivelKore',
     'obtenerHistorialConfig',
     'obtenerComprobanteComisionesConfig', 'guardarComprobanteComisionesConfig',
+    'obtenerComisionBonificacionConfig', 'guardarComisionBonificacionConfig',
   ]);
   svc.obtenerHistorialConfig.and.returnValue(of([]));
   // Comprobante de Pago de comisiones (hallazgo 2026-12-07): este spy nunca incluyó estos 2
@@ -74,6 +75,11 @@ function crearServicioSpy(): jasmine.SpyObj<LoyaltyService> {
   // "obtenerComprobanteComisionesConfig is not a function". Sin relación con el acordeón/buscador.
   svc.obtenerComprobanteComisionesConfig.and.returnValue(of({
     rfc: '', telefono: '', fax: '', correo: '', elabora: '', autoriza: '',
+  }));
+  // Mismo gotcha que arriba (2026-12-24): cargarComisionBonificacion() también se llama siempre en
+  // ngOnInit, el spy debe incluirlo o toda esta suite falla con "is not a function".
+  svc.obtenerComisionBonificacionConfig.and.returnValue(of({
+    opcionAEfectivo: 8, opcionAPuntos: 2, opcionBEfectivo: 4, opcionBPuntos: 1,
   }));
   svc.obtenerEspecialidades.and.returnValue(of(['Comercial', 'Industrial']));
   svc.obtenerFotoFolderId.and.returnValue(of({ folderId: '' }));
@@ -1059,6 +1065,60 @@ describe('LealtadConfigComponent (lógica directa)', () => {
     });
   });
 
+  // 2026-12-24 — revisión review-reliability: guardarComisionBonificacion() no tenía ningún test
+  // más allá del stub necesario para que ngOnInit no reviente (ver crearServicioSpy arriba). Esta
+  // config controla dinero real (% efectivo) y puntos reales pagados en Pago de comisiones.
+  describe('Bonificación de Pago de comisiones (COMISION_BONIFICACION_*)', () => {
+    it('ngOnInit(): carga las 2 opciones configuradas', () => {
+      loyalty.obtenerComisionBonificacionConfig.and.returnValue(of({
+        opcionAEfectivo: 8, opcionAPuntos: 2, opcionBEfectivo: 4, opcionBPuntos: 1,
+      }));
+      comp.ngOnInit();
+      expect(comp.comisionBonificacion).toEqual({
+        opcionAEfectivo: 8, opcionAPuntos: 2, opcionBEfectivo: 4, opcionBPuntos: 1,
+      });
+      expect(comp.comisionBonificacionLoading).toBe(false);
+    });
+
+    it('ngOnInit(): error al cargar expone un mensaje', () => {
+      loyalty.obtenerComisionBonificacionConfig.and.returnValue(throwError(() => ({ error: { error: 'No autorizado' } })));
+      comp.ngOnInit();
+      expect(comp.comisionBonificacionError).toBe('No autorizado');
+      expect(comp.comisionBonificacionLoading).toBe(false);
+    });
+
+    it('guardarComisionBonificacion(): llama al servicio con los 4 valores convertidos a número', () => {
+      const nuevo = { opcionAEfectivo: 10, opcionAPuntos: 3, opcionBEfectivo: 5, opcionBPuntos: 2 };
+      loyalty.guardarComisionBonificacionConfig.and.returnValue(of(nuevo));
+      comp.ngOnInit();
+      // Simula lo que ngModel deja en el objeto si el input vino de un <input type="number">
+      // (string) — la coerción Number(...) del método debe normalizarlo antes de mandarlo.
+      comp.comisionBonificacion = {
+        opcionAEfectivo: '10' as any, opcionAPuntos: '3' as any,
+        opcionBEfectivo: '5' as any, opcionBPuntos: '2' as any,
+      };
+      comp.guardarComisionBonificacion();
+      expect(loyalty.guardarComisionBonificacionConfig).toHaveBeenCalledWith(nuevo);
+      expect(comp.comisionBonificacion).toEqual(nuevo);
+      expect(comp.comisionBonificacionSaving).toBe(false);
+    });
+
+    it('guardarComisionBonificacion(): no hace nada si ya hay un guardado en curso (doble-submit)', () => {
+      comp.ngOnInit();
+      comp.comisionBonificacionSaving = true;
+      comp.guardarComisionBonificacion();
+      expect(loyalty.guardarComisionBonificacionConfig).not.toHaveBeenCalled();
+    });
+
+    it('guardarComisionBonificacion(): surfaces the backend error message on failure', () => {
+      loyalty.guardarComisionBonificacionConfig.and.returnValue(throwError(() => ({ error: { error: 'Valor inválido' } })));
+      comp.ngOnInit();
+      comp.guardarComisionBonificacion();
+      expect(comp.comisionBonificacionError).toBe('Valor inválido');
+      expect(comp.comisionBonificacionSaving).toBe(false);
+    });
+  });
+
   // Vigencia del código de autorización de canje con Kore (2026-11-13, nuevo) — a diferencia de
   // Congelamiento/Límite de consultas arriba, acá 0/vacío/null NO son válidos (ver
   // loyalty-config.service.js#_validarCanjeCodigoVigenciaMin: siempre hace falta un entero > 0).
@@ -1611,7 +1671,7 @@ describe('LealtadConfigComponent — categorías (pills) + buscador local', () =
     expect(comp.isSearching()).toBe(false);
     expect(comp.categoriaSeleccionada).toBe('todas');
     expect(comp.categorias.length).toBe(6);
-    expect(comp.totalTarjetas).toBe(18);
+    expect(comp.totalTarjetas).toBe(19);
   });
 
   it('con "Todas" seleccionada y sin buscar: cardVisible() es true para cualquier tarjeta, exista o no en el catálogo', () => {

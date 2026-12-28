@@ -78,7 +78,7 @@ export const SPACES: Space[] = [
     id: 'lealtad',
     label: 'Tuberos',
     icon: 'credit-card',
-    image: 'MaestroBetoGrande.png',
+    image: 'maestro-llave.svg',
     subtitle: 'Puntos y recompensas',
     accent: '#f59e0b',
     checkColor: '#fbbf24',

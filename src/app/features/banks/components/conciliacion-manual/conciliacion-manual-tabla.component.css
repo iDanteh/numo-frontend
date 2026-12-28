@@ -24,7 +24,6 @@
   display: flex; flex-direction: column; gap: .6rem; margin-bottom: .75rem;
 }
 .cmt-toolbar-fila { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
-.cmt-toolbar-fila--secundaria { gap: 1rem; }
 
 .cmt-tabs { display: flex; flex-wrap: wrap; gap: .3rem; }
 .cmt-tab {
@@ -49,28 +48,6 @@
 }
 .cmt-modo-btn + .cmt-modo-btn { border-left: 1px solid var(--cm-line, #E2E8F0); }
 .cmt-modo-btn--activo { background: var(--cm-accent-soft, #EFF6FF); color: var(--cm-accent, #1D4ED8); }
-
-.cmt-expandir-btn {
-  margin-left: auto; border: 1px dashed var(--cm-line, #E2E8F0); background: none; border-radius: 7px;
-  padding: .35rem .7rem; font-size: 11.5px; font-weight: 600; color: var(--cm-ink-muted, #475569);
-  font-family: inherit; cursor: pointer;
-}
-.cmt-expandir-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
-
-.cmt-campo { display: flex; flex-direction: column; gap: .2rem; font-size: 11px; color: var(--cm-ink-subtle, #64748B); font-weight: 600; }
-/* `<select>` nativo (semántica intacta, sin reemplazarlo por un dropdown custom) con
-   el mismo lenguaje visual --cm-* que el resto de la vista (botones/inputs ya
-   estilizados arriba) -- `appearance: none` quita el chrome del navegador y la
-   flecha se repone a mano vía SVG embebido (mismo trazo/color que .cmt-busqueda-ico). */
-.cmt-campo select {
-  border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .4rem 1.8rem .4rem .6rem; font-size: 12.5px;
-  color: var(--cm-ink, #0F172A); font-family: inherit; min-width: 140px;
-  background: var(--cm-surface, #fff)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l5 5 5-5'/%3E%3C/svg%3E")
-    no-repeat right .6rem center/10px 10px;
-  appearance: none; cursor: pointer; transition: border-color .12s;
-}
-.cmt-campo select:hover { border-color: var(--cm-accent, #1D4ED8); }
 
 .cmt-busqueda-wrap {
   display: flex; align-items: center; gap: .35rem; flex: 1; min-width: 220px; max-width: 360px;
@@ -138,6 +115,7 @@
 .cmt-badge--conciliado  { color: var(--cm-emerald, #166534); background: #DCFCE7; }
 .cmt-badge--registrado  { color: var(--cm-accent, #3730A3); background: #E0E7FF; }
 .cmt-badge--diferencia  { color: var(--cm-rose, #B91C1C); background: #FEE2E2; }
+.cmt-badge--diferencia-ambar { color: var(--cm-amber, #92400E); background: #FEF3C7; }
 .cmt-badge--ambiguo     { color: var(--cm-amber, #92400E); background: #FEF3C7; }
 .cmt-badge--falta       { color: var(--cm-slate, #475569); background: #F1F5F9; }
 .cmt-badge--fuera_mes   { color: var(--cm-slate, #475569); background: #F1F5F9; }
@@ -176,13 +154,43 @@
 .cmt-sin-movimientos, .cmt-sin-cxcs { font-size: 11.5px; color: var(--cm-ink-subtle, #94A3B8); font-style: italic; }
 .cmt-con-ficha { font-size: 11.5px; color: var(--cm-accent, #3730A3); }
 
+/* ── Justificación manual (pedido explícito del usuario, 2026-12-22) ─────────── */
+.cmt-justificacion { margin-top: .3rem; }
+.cmt-justificacion-texto {
+  font-size: 11.5px; color: var(--cm-slate, #334155); margin: .25rem 0; white-space: pre-wrap;
+}
+.cmt-justificacion-meta { font-size: 10px; color: var(--cm-ink-subtle, #94A3B8); }
+.cmt-justificacion-textarea {
+  width: 100%; margin-top: .35rem; border: 1px solid var(--cm-line, #E2E8F0); border-radius: 6px;
+  padding: .4rem .5rem; font-size: 11.5px; font-family: inherit; color: var(--cm-slate, #334155);
+  resize: vertical; box-sizing: border-box;
+}
+.cmt-justificacion-acciones { display: flex; gap: .4rem; margin-top: .4rem; }
+.cmt-justificacion-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 5px;
+  padding: .2rem .55rem; font-size: 10.5px; font-weight: 600; font-family: 'DM Sans', inherit;
+  color: var(--cm-ink-muted, #475569); cursor: pointer;
+}
+.cmt-justificacion-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmt-justificacion-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cmt-justificacion-btn--primario { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmt-justificacion-btn--peligro:hover { border-color: #DC2626; color: #DC2626; }
+
 /* ── Panel de 3 etapas: 01. Extracto / 02. Fase A / 03. Fase B ────────────────── */
 .cmt-etapas { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
 .cmt-etapa { border-left: 2px solid var(--cm-line, #E2E8F0); padding-left: .7rem; min-width: 0; }
 .cmt-etapa-titulo {
   font-size: 9.5px; font-weight: 700; color: var(--cm-ink-subtle, #94A3B8); text-transform: uppercase;
   letter-spacing: .05em; margin-bottom: .4rem;
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
 }
+/* Modal de vinculación simplificado (2026-12-22) -- disparador del "03. Póliza CONTPAQ". */
+.cmt-vincular-btn {
+  border: 1px solid var(--cm-line, #E2E8F0); background: var(--cm-surface, #fff); border-radius: 6px;
+  padding: .2rem .5rem; font-size: 9.5px; font-weight: 700; text-transform: none; letter-spacing: normal;
+  color: var(--cm-ink, #0F172A); cursor: pointer; white-space: nowrap;
+}
+.cmt-vincular-btn:hover { background: var(--cm-chip-bg, #F1F5F9); }
 .cmt-etapa-datos { display: grid; grid-template-columns: auto 1fr; gap: .3rem .6rem; margin: 0; }
 .cmt-etapa-datos dt { font-size: 10px; color: var(--cm-ink-subtle, #94A3B8); white-space: nowrap; }
 .cmt-etapa-datos dd {

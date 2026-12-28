@@ -290,7 +290,7 @@ export class BankService {
     return this.api.downloadBlob('/banks/template');
   }
 
-  list(filters: BankFilter): Observable<{ data: BankMovement[]; pagination: any }> {
+  list(filters: BankFilter): Observable<{ data: BankMovement[]; pagination: { total: number; page: number; limit: number; pages: number } }> {
     return this.api.get('/banks/movements', filters as Record<string, unknown>);
   }
 
@@ -308,6 +308,22 @@ export class BankService {
 
   setErpIds(id: string, erpLinks: ErpLink[]): Observable<{ _id: string; erpIds: string[]; erpLinks: ErpLink[]; historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null; uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[] }> {
     return this.api.put(`/banks/movements/${id}/erp-ids`, { erpLinks });
+  }
+
+  // Alta quirúrgica de UNA sola CxC (pedido explícito del usuario, 2026-12-22: "vincular/
+  // desvincular desde Conciliación Manual", modal simplificado propio -- NO reusa
+  // erp-modal.component.ts). A propósito NO usa setErpIds: ese PUT reemplaza erpLinks
+  // completo confiando en el arreglo entero que manda el cliente -- seguro en erp-modal
+  // (tiene el BankMovement completo en memoria), inseguro desde la vista de Conciliación
+  // Manual (solo tiene la proyección trimmed de MovimientoConCxcs, sin saldoActual/total/
+  // etc. de las CxC ya vinculadas). `erpCxc` es el mismo shape que ya devuelve
+  // resolverCuentaPorSerieFolio — el backend arma el link nuevo con esos campos y hace
+  // push() sin tocar ni un byte de los erpLinks que ya existían.
+  vincularCxcPorSerieFolio(id: string, erpCxc: {
+    erpId: string; serie: string | null; folioExterno: string | null; folioFiscal: string | null;
+    total: number | null; saldoActual: number | null; tipoPago: string | null; origen: string | null;
+  }): Observable<{ _id: string; erpIds: string[]; erpLinks: ErpLink[]; historialVinculacion: HistorialVinculacionEntry[]; saldoErp: number | null; uuidXML: string | null; status: BankStatus; identificadoPor: IdentificadoPorEntry[] }> {
+    return this.api.post(`/banks/movements/${id}/erp-ids/vincular`, { erpCxc });
   }
 
   // arquitectura-erp-modal-fichas-efectivo (2026-12-17): candidatas VIGENTES (reportes-por-
@@ -1159,6 +1175,24 @@ export class BankService {
 
   findDuplicates(): Observable<DuplicatesResult> {
     return this.api.get('/banks/duplicates');
+  }
+
+  // Justificación manual (pedido explícito del usuario, 2026-12-22): nota de auditoría para
+  // un retiro ya 'conciliado' en Fase A sin ninguna CxC/ficha que lo respalde -- el backend
+  // (bank.service.js#setJustificacionManual) rechaza si el movimiento no es un retiro o ya
+  // tiene algún vínculo. Puramente informativa: no cambia status/resultado.
+  setJustificacionManual(id: string, nota: string): Observable<{
+    _id: string; justificacionManual: string; justificacionManualBy: string | null;
+    justificacionManualNombre: string | null; justificacionManualAt: string | null;
+  }> {
+    return this.api.patch(`/banks/movements/${id}/justificacion-manual`, { nota });
+  }
+
+  deleteJustificacionManual(id: string): Observable<{
+    _id: string; justificacionManual: null; justificacionManualBy: null;
+    justificacionManualNombre: null; justificacionManualAt: null;
+  }> {
+    return this.api.delete(`/banks/movements/${id}/justificacion-manual`);
   }
 
 }

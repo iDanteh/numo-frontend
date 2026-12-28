@@ -13,9 +13,11 @@ const LINEA_CON_POLIZA: LineaConCruce = {
     movementId: 'mov-1',
     folioNumo: 'NM-000123',
     ficha: null,
+    fichaEfectivoLinks: [],
     saldoErp: null,
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
     cxcs: [{
-      serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
+      erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
       polizas: [{ polizaId: 348, polizaNumero: 802, folioContpaq: { folio: 802, tipo: 'contado' } }],
     }],
   }],
@@ -27,8 +29,10 @@ const LINEA_SIN_POLIZA: LineaConCruce = {
     movementId: 'mov-2',
     folioNumo: 'NM-000456',
     ficha: null,
+    fichaEfectivoLinks: [],
     saldoErp: null,
-    cxcs: [{ serie: 'B0', folioExterno: '260801108', folioFiscal: null, polizas: [] }],
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    cxcs: [{ erpId: 'CXC-2', serie: 'B0', folioExterno: '260801108', folioFiscal: null, polizas: [] }],
   }],
 };
 
@@ -44,12 +48,48 @@ const LINEA_CON_RETIRO: LineaConCruce = {
 
 const LINEA_CON_FICHA: LineaConCruce = {
   idx: 4, resultado: 'registrado', fecha: '2026-10-06', concepto: 'DEPOSITO EFECTIVO', deposito: 500, retiro: null, diferencia: null,
-  movimientos: [{ movementId: 'mov-3', folioNumo: 'NM-000789', ficha: 'F-0042', saldoErp: null, cxcs: [] }],
+  movimientos: [{
+    movementId: 'mov-3', folioNumo: 'NM-000789', ficha: 'F-0042', fichaEfectivoLinks: [], saldoErp: null,
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+  }],
 };
 
 const LINEA_DIFERENCIA: LineaConCruce = {
   idx: 5, resultado: 'diferencia', fecha: '2026-10-07', concepto: 'DEPOSITO EN EFECTIVO | Ref. 297530', deposito: 35149.50, retiro: null, diferencia: 25.5,
-  movimientos: [{ movementId: 'mov-4', folioNumo: 'NM-000999', ficha: null, saldoErp: 35124.00, cxcs: [] }],
+  movimientos: [{
+    movementId: 'mov-4', folioNumo: 'NM-000999', ficha: null, fichaEfectivoLinks: [], saldoErp: 35124.00,
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+  }],
+};
+
+const LINEA_CON_FICHA_EFECTIVO: LineaConCruce = {
+  idx: 6, resultado: 'registrado', fecha: '2026-11-01', concepto: 'DEPOSITO EN EFECTIVO | Ref. 301314', deposito: 5667.96, retiro: null, diferencia: 0.5,
+  movimientos: [{
+    movementId: 'mov-5',
+    folioNumo: '056252',
+    ficha: null,
+    fichaEfectivoLinks: [{ fichaEfectivoId: 'FE-1', folio: 1234, anio: 2026, sucursal: 'CEDIS', importe: 5667.46 }],
+    saldoErp: 5667.46,
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    cxcs: [],
+  }],
+};
+
+const LINEA_RETIRO_SIN_VINCULO: LineaConCruce = {
+  idx: 7, resultado: 'conciliado', fecha: '2026-12-01', concepto: 'RETIRO SIN FICHA', deposito: null, retiro: 500, diferencia: null,
+  movimientos: [{
+    movementId: 'mov-6', folioNumo: 'NM-001100', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+  }],
+};
+
+const LINEA_RETIRO_JUSTIFICADO: LineaConCruce = {
+  idx: 8, resultado: 'conciliado', fecha: '2026-12-02', concepto: 'RETIRO JUSTIFICADO', deposito: null, retiro: 300, diferencia: null,
+  movimientos: [{
+    movementId: 'mov-7', folioNumo: 'NM-001200', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
+    justificacionManual: 'Corresponde al cheque #1234', justificacionManualNombre: 'Ana', justificacionManualAt: '2026-12-22T10:00:00.000Z',
+    cxcs: [],
+  }],
 };
 
 describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', () => {
@@ -82,6 +122,39 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     const fixture = crear([]);
     expect(fixture.componentInstance.resultadoLabel('registrado')).toBe('Registrado');
     expect(fixture.componentInstance.resultadoLabel('fuera_mes')).toBe('Fuera de mes');
+  });
+
+  // Badge de "Diferencia" bifurcado por signo (erp-cuadre.util.js#erpDiferencia:
+  // montoBanco - saldoErp) -- positivo (banco > ERP) rojo de siempre, negativo
+  // (banco < ERP) ámbar como clase PROPIA, no alias de 'ambiguo'.
+  describe('claseBadgeResultado', () => {
+    it('diferencia > 0 (banco > ERP): clase roja de siempre', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: 25.5 }))
+        .toBe('cmt-badge--diferencia');
+    });
+
+    it('diferencia < 0 (banco < ERP): clase ámbar propia, distinta de "ambiguo"', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: -25.5 }))
+        .toBe('cmt-badge--diferencia-ambar');
+    });
+
+    it('diferencia null/undefined/0 con resultado "diferencia": fallback defensivo a la clase roja', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: null }))
+        .toBe('cmt-badge--diferencia');
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: undefined as any }))
+        .toBe('cmt-badge--diferencia');
+      expect(fixture.componentInstance.claseBadgeResultado({ ...LINEA_DIFERENCIA, diferencia: 0 }))
+        .toBe('cmt-badge--diferencia');
+    });
+
+    it('resultado distinto de "diferencia": comportamiento sin cambios (clase por resultado)', () => {
+      const fixture = crear([]);
+      expect(fixture.componentInstance.claseBadgeResultado(LINEA_SIN_POLIZA)).toBe('cmt-badge--ambiguo');
+      expect(fixture.componentInstance.claseBadgeResultado(LINEA_CON_POLIZA)).toBe('cmt-badge--registrado');
+    });
   });
 
   it('totalCxcs: suma los cxcs de todos los movimientos de la línea', () => {
@@ -140,6 +213,125 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     const texto = (fixture.nativeElement as HTMLElement).textContent || '';
     expect(texto).toContain('Identificado con ficha F-0042');
     expect(texto).not.toContain('Sin CxC vinculadas');
+  });
+
+  it('movimiento identificado con Ficha de efectivo (sin CxC): al expandir muestra la ficha, no "Sin CxC vinculadas" (Caso real 2026-12-22, Ref. 301314)', () => {
+    const fixture = crear([LINEA_CON_FICHA_EFECTIVO]);
+    const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+    fila.click();
+    fixture.detectChanges();
+
+    const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(texto).toContain('Identificado con Ficha de efectivo');
+    expect(texto).toContain('1234/2026');
+    expect(texto).toContain('CEDIS');
+    expect(texto).not.toContain('Sin CxC vinculadas');
+  });
+
+  // Justificación manual (pedido explícito del usuario, 2026-12-22): único punto de
+  // escritura de esta vista, acotado a retiros sin CxC/ficha/fichaEfectivoLinks.
+  describe('justificación manual (retiros sin CxC/ficha)', () => {
+    it('depósito (no retiro) sin vínculo: sigue mostrando "Sin CxC vinculadas.", sin textarea', () => {
+      const fixture = crear([LINEA_DIFERENCIA]);
+      const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+      fila.click();
+      fixture.detectChanges();
+
+      const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+      expect(texto).toContain('Sin CxC vinculadas.');
+      expect(fixture.nativeElement.querySelector('.cmt-justificacion-textarea')).toBeNull();
+    });
+
+    it('retiro sin CxC/ficha y sin justificación todavía: muestra el textarea, Guardar deshabilitado hasta escribir', () => {
+      const fixture = crear([LINEA_RETIRO_SIN_VINCULO]);
+      const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+      fila.click();
+      fixture.detectChanges();
+
+      const textarea = fixture.nativeElement.querySelector('.cmt-justificacion-textarea') as HTMLTextAreaElement;
+      expect(textarea).not.toBeNull();
+      const guardarBtn = fixture.nativeElement.querySelector('.cmt-justificacion-btn--primario') as HTMLButtonElement;
+      expect(guardarBtn.disabled).toBe(true);
+
+      textarea.value = 'Corresponde al cheque #1234';
+      textarea.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      expect(guardarBtn.disabled).toBe(false);
+    });
+
+    it('al Guardar, emite guardarJustificacion con el movimiento y la nota escrita', () => {
+      const fixture = crear([LINEA_RETIRO_SIN_VINCULO]);
+      let emitido: { movimiento: { movementId: string }; nota: string } | null = null;
+      fixture.componentInstance.guardarJustificacion.subscribe((ev) => { emitido = ev; });
+
+      const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+      fila.click();
+      fixture.detectChanges();
+
+      const textarea = fixture.nativeElement.querySelector('.cmt-justificacion-textarea') as HTMLTextAreaElement;
+      textarea.value = '  Corresponde al cheque #1234  ';
+      textarea.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      (fixture.nativeElement.querySelector('.cmt-justificacion-btn--primario') as HTMLButtonElement).click();
+
+      expect(emitido).not.toBeNull();
+      expect(emitido!.movimiento.movementId).toBe('mov-6');
+      expect(emitido!.nota).toBe('Corresponde al cheque #1234');
+    });
+
+    it('retiro con justificación ya guardada: muestra la nota y Editar/Eliminar, no el textarea', () => {
+      const fixture = crear([LINEA_RETIRO_JUSTIFICADO]);
+      const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+      fila.click();
+      fixture.detectChanges();
+
+      const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+      expect(texto).toContain('Corresponde al cheque #1234');
+      expect(texto).toContain('Ana');
+      expect(fixture.nativeElement.querySelector('.cmt-justificacion-textarea')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.cmt-justificacion-btn--peligro')).not.toBeNull();
+    });
+
+    it('al Eliminar, emite eliminarJustificacion con el movimiento', () => {
+      const fixture = crear([LINEA_RETIRO_JUSTIFICADO]);
+      let emitido: { movementId: string } | null = null;
+      fixture.componentInstance.eliminarJustificacion.subscribe((mov) => { emitido = mov; });
+
+      const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+      fila.click();
+      fixture.detectChanges();
+
+      (fixture.nativeElement.querySelector('.cmt-justificacion-btn--peligro') as HTMLButtonElement).click();
+
+      expect(emitido).not.toBeNull();
+      expect(emitido!.movementId).toBe('mov-7');
+    });
+
+    it('al Editar, reabre el textarea con la nota actual; Cancelar vuelve a la vista de solo lectura', () => {
+      const fixture = crear([LINEA_RETIRO_JUSTIFICADO]);
+      const fila = fixture.nativeElement.querySelector('tr.cmt-fila') as HTMLElement;
+      fila.click();
+      fixture.detectChanges();
+
+      const editarBtn = Array.from(fixture.nativeElement.querySelectorAll('.cmt-justificacion-btn'))
+        .find((b) => (b as HTMLElement).textContent?.trim() === 'Editar') as HTMLButtonElement;
+      editarBtn.click();
+      fixture.detectChanges();
+
+      const textarea = fixture.nativeElement.querySelector('.cmt-justificacion-textarea') as HTMLTextAreaElement;
+      expect(textarea).not.toBeNull();
+      expect(textarea.value).toBe('Corresponde al cheque #1234');
+
+      const cancelarBtn = Array.from(fixture.nativeElement.querySelectorAll('.cmt-justificacion-btn'))
+        .find((b) => (b as HTMLElement).textContent?.trim() === 'Cancelar') as HTMLButtonElement;
+      cancelarBtn.click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.cmt-justificacion-textarea')).toBeNull();
+      expect((fixture.nativeElement.textContent || '')).toContain('Corresponde al cheque #1234');
+    });
   });
 
   describe('columna Folio NUMO', () => {
@@ -222,12 +414,15 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     });
 
     it('cerrar el modal limpia diferenciaAbierta', () => {
+      // OnPush: abrirDiferencia()/cerrarDiferencia() se disparan vía clicks reales (y el
+      // `(cerrar)` output del modal), no por llamada directa al método -- igual que en
+      // producción, solo un evento despachado por Angular marca la vista como dirty.
       const fixture = crear([LINEA_DIFERENCIA]);
-      fixture.componentInstance.abrirDiferencia(LINEA_DIFERENCIA, LINEA_DIFERENCIA.movimientos[0]);
+      (fixture.nativeElement.querySelector('.cmt-folio-numo-item--clickable') as HTMLElement).click();
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('app-conciliacion-manual-diferencia-modal')).not.toBeNull();
 
-      fixture.componentInstance.cerrarDiferencia();
+      (fixture.nativeElement.querySelector('.cmdm-cerrar') as HTMLElement).click();
       fixture.detectChanges();
 
       expect(fixture.componentInstance.diferenciaAbierta).toBeNull();
@@ -290,44 +485,25 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       return Array.from(fixture.nativeElement.querySelectorAll('tr.cmt-fila'));
     }
 
+    // El componente usa OnPush: mutar `busqueda` directamente en el componentInstance
+    // (bypasseando el DOM) nunca marca la vista como dirty, igual que en producción -- así
+    // que este helper dispara el mismo evento real (input) que dispara [(ngModel)] cuando
+    // un usuario de verdad escribe.
+    function setBusqueda(fixture: any, valor: string): void {
+      const input = fixture.nativeElement.querySelector('.cmt-busqueda-inp') as HTMLInputElement;
+      input.value = valor;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
     it('por defecto (sin filtros) muestra todas las líneas', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
       expect(filas(fixture).length).toBe(2);
     });
 
-    it('filtroFacturado = "facturado": solo líneas con al menos un CxC con folioFiscal', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.filtroFacturado = 'facturado';
-      fixture.detectChanges();
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain('PAGO E0');
-      expect(fixture.nativeElement.textContent).not.toContain('PAGO AMBIGUO');
-    });
-
-    it('filtroFacturado = "no_facturado": solo líneas con al menos un CxC sin folioFiscal', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.filtroFacturado = 'no_facturado';
-      fixture.detectChanges();
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
-      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
-    });
-
-    it('líneas sin movimientos (falta/fuera_mes) se excluyen al filtrar por Facturado/No facturado', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_FALTA_SIN_MOVIMIENTOS]);
-      fixture.componentInstance.filtroFacturado = 'facturado';
-      fixture.detectChanges();
-
-      expect(filas(fixture).length).toBe(1);
-      expect(fixture.nativeElement.textContent).not.toContain('SOLO BANCO');
-    });
-
     it('busqueda por importe: substring sobre el valor absoluto de depósito/retiro', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_CON_RETIRO]);
-      fixture.componentInstance.busqueda = '777.5';
-      fixture.detectChanges();
+      setBusqueda(fixture, '777.5');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('RETIRO SUCURSAL');
@@ -335,30 +511,21 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     });
 
     it('busqueda por importe: ignora el signo (depósito/retiro negativo también matchea)', () => {
-      const fixture = crear([{ ...LINEA_CON_RETIRO, retiro: -777.5 }]);
-      fixture.componentInstance.busqueda = '777.5';
-      fixture.detectChanges();
+      const fixture = crear([LINEA_CON_POLIZA, { ...LINEA_CON_RETIRO, retiro: -777.5 }]);
+      setBusqueda(fixture, '777.5');
 
       expect(filas(fixture).length).toBe(1);
+      expect(fixture.nativeElement.textContent).toContain('RETIRO SUCURSAL');
+      expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
     });
 
     it('busqueda por folio NUMO: parcial y case-insensitive sobre cualquier movimiento de la línea', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.busqueda = 'nm-000456';
-      fixture.detectChanges();
+      setBusqueda(fixture, 'nm-000456');
 
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
       expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
-    });
-
-    it('busqueda y filtroFacturado se combinan con AND: una línea debe pasar ambos filtros', () => {
-      const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-      fixture.componentInstance.filtroFacturado = 'no_facturado';
-      fixture.componentInstance.busqueda = 'NM-000123'; // folio de LINEA_CON_POLIZA (facturada)
-      fixture.detectChanges();
-
-      expect(filas(fixture).length).toBe(0);
     });
   });
 });

@@ -6,7 +6,7 @@ import {
   LoyaltyActualizarSucursalPayload,
   LoyaltyPromotion, LoyaltyKoreConcepto, LoyaltyKoreFormaPago, LoyaltyKoreNivel,
   LoyaltyGuardarOtpWhatsappPayload, LoyaltyBackoffRegeneracionConfig,
-  LoyaltyComprobanteComisionesConfig,
+  LoyaltyComprobanteComisionesConfig, LoyaltyComisionBonificacionConfig,
 } from '../../../core/services/loyalty.service';
 import { SocketService } from '../../../core/services/socket.service';
 import { ConfigAuditLog } from '../../../core/models/config.model';
@@ -91,6 +91,8 @@ const LC_CARDS: LcCardMeta[] = [
     descripcion: 'Carpeta de Google Drive donde se guardan las fotos de cliente.' },
   { id: 'comprobante-comisiones', categoriaId: 'comprobantes', titulo: 'Comprobante de Pago de comisiones',
     descripcion: 'RFC, teléfono, fax y correo que se imprimen en el encabezado del comprobante PDF de pago de comisiones.' },
+  { id: 'comision-bonificacion', categoriaId: 'comprobantes', titulo: 'Bonificación de Pago de comisiones',
+    descripcion: 'Opción A y Opción B de % efectivo/puntos que el cajero elige al pagar una comisión.' },
 ];
 
 /** Sin tildes/acentos y en minúsculas, para que "codigo" matchee "código" y viceversa. */
@@ -415,6 +417,17 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
   comprobanteComisionesSaving = false;
   comprobanteComisionesError = '';
 
+  // ── Bonificación de Pago de comisiones (2026-12-24, pedido explícito del usuario: "habilitar la
+  // opción de que el usuario seleccione... hazlo completamente configurable") — Opción A/B de %
+  // efectivo+puntos (ver pago-comisiones-modal.component.ts). Default histórico 8/2/4/1 si nunca
+  // se configuró (D11, mismo criterio que el resto de esta pantalla).
+  comisionBonificacion: LoyaltyComisionBonificacionConfig = {
+    opcionAEfectivo: 8, opcionAPuntos: 2, opcionBEfectivo: 4, opcionBPuntos: 1,
+  };
+  comisionBonificacionLoading = false;
+  comisionBonificacionSaving = false;
+  comisionBonificacionError = '';
+
   // ── Catálogo de motivos (split 2026-11-03, pedido explícito del usuario) ──
   // Dos secciones separadas sobre el mismo catálogo físico — ver ReasonCatalogoSeccion arriba.
   readonly motivosAjuste: ReasonCatalogoSeccion;
@@ -577,6 +590,7 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
     this.cargarEspecialidades();
     this.cargarFotoFolderId();
     this.cargarComprobanteComisiones();
+    this.cargarComisionBonificacion();
     this.motivosAjuste.cargar();
     this.catalogoBonificaciones.cargar();
     this.cargarSucursales();
@@ -1112,6 +1126,41 @@ export class LealtadConfigComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.comprobanteComisionesSaving = false;
         this.comprobanteComisionesError = err?.error?.error || 'No se pudo guardar la configuración del comprobante.';
+      },
+    });
+  }
+
+  // ── Bonificación de Pago de comisiones ───────────────────────────────────
+
+  private cargarComisionBonificacion(): void {
+    this.comisionBonificacionLoading = true;
+    this.loyalty.obtenerComisionBonificacionConfig().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => { this.comisionBonificacion = cfg; this.comisionBonificacionLoading = false; },
+      error: (err) => {
+        this.comisionBonificacionLoading = false;
+        this.comisionBonificacionError = err?.error?.error || 'No se pudo cargar la configuración de bonificación.';
+      },
+    });
+  }
+
+  guardarComisionBonificacion(): void {
+    if (this.comisionBonificacionSaving) return;
+    this.comisionBonificacionError = '';
+    this.comisionBonificacionSaving = true;
+    const valores: LoyaltyComisionBonificacionConfig = {
+      opcionAEfectivo: Number(this.comisionBonificacion.opcionAEfectivo),
+      opcionAPuntos:   Number(this.comisionBonificacion.opcionAPuntos),
+      opcionBEfectivo: Number(this.comisionBonificacion.opcionBEfectivo),
+      opcionBPuntos:   Number(this.comisionBonificacion.opcionBPuntos),
+    };
+    this.loyalty.guardarComisionBonificacionConfig(valores).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (cfg) => {
+        this.comisionBonificacion = cfg; this.comisionBonificacionSaving = false;
+        this.mostrarGuardadoConfig('comisionBonificacion');
+      },
+      error: (err) => {
+        this.comisionBonificacionSaving = false;
+        this.comisionBonificacionError = err?.error?.error || 'No se pudo guardar la configuración de bonificación.';
       },
     });
   }

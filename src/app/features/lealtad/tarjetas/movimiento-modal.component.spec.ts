@@ -56,14 +56,14 @@ describe('MovimientoModalComponent (lógica directa)', () => {
     expect(loyalty.listarReasons).not.toHaveBeenCalled();
   });
 
-  it('ngOnInit(ajuste): loads reasons filtered by categoria "ajuste"', () => {
+  it('ngOnInit(ajuste): loads reasons filtered by categoria "ajuste", scoped to the visibility restriction (soloVisibles)', () => {
     crear('ajuste');
-    expect(loyalty.listarReasons).toHaveBeenCalledWith({ categoria: 'ajuste' });
+    expect(loyalty.listarReasons).toHaveBeenCalledWith({ categoria: 'ajuste', soloVisibles: true });
   });
 
-  it('ngOnInit(bonificacion): loads reasons filtered by categoria "bonificacion" (split de catálogo 2026-11-03)', () => {
+  it('ngOnInit(bonificacion): loads reasons filtered by categoria "bonificacion" (split de catálogo 2026-11-03), scoped to soloVisibles', () => {
     crear('bonificacion');
-    expect(loyalty.listarReasons).toHaveBeenCalledWith({ categoria: 'bonificacion' });
+    expect(loyalty.listarReasons).toHaveBeenCalledWith({ categoria: 'bonificacion', soloVisibles: true });
   });
 
   it('guardar(bonificacion): valid payload calls registrarAjuste — mismo flujo que AJUSTE, el backend no distingue', () => {

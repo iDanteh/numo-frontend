@@ -2,12 +2,18 @@ import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, throwError, Subject } from 'rxjs';
 
 import { ConciliacionManualComponent } from './conciliacion-manual.component';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
+import { BankService } from '../../../../core/services/bank.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
 import { CruceConPolizasResponse } from '../../../../core/models/conciliacion-manual.model';
+
+function fakeBankServiceSpy(): jasmine.SpyObj<BankService> {
+  return jasmine.createSpyObj<BankService>('BankService', ['setJustificacionManual', 'deleteJustificacionManual']);
+}
 
 function fakeItem(overrides: Partial<ConciliacionRealRunListItem> = {}): ConciliacionRealRunListItem {
   return {
@@ -34,31 +40,39 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
       movementId: 'mov-1',
       folioNumo: 'NM-000123',
       ficha: null,
+      fichaEfectivoLinks: [],
       saldoErp: null,
-      cxcs: [{ serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
+      justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+      cxcs: [{ erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
     }],
   }],
 };
 
 describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => {
   let serviceSpy: jasmine.SpyObj<BankConciliacionRealService>;
+  let bankServiceSpy: jasmine.SpyObj<BankService>;
   let component: ConciliacionManualComponent;
   let fixture: import('@angular/core/testing').ComponentFixture<ConciliacionManualComponent>;
 
   beforeEach(async () => {
     serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
-      'listarCorridas', 'obtenerCrucePolizas',
+      'listarCorridas', 'obtenerCrucePolizas', 'exportarPolizaNi', 'obtenerCruceSinEstadoCuenta',
     ]);
     serviceSpy.listarCorridas.and.returnValue(of([fakeItem()]));
     // Default: cualquier auto-selección de la corrida más reciente (ver
     // `_cargarHistorial`) que dispare `fixture.detectChanges()` tiene una
     // respuesta real con la que trabajar, sin que cada test deba configurarla.
     serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+    bankServiceSpy = fakeBankServiceSpy();
 
     await TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule],
       declarations: [ConciliacionManualComponent],
-      providers: [{ provide: BankConciliacionRealService, useValue: serviceSpy }],
+      providers: [
+        { provide: BankConciliacionRealService, useValue: serviceSpy },
+        { provide: BankService, useValue: bankServiceSpy },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+      ],
       schemas: [NO_ERRORS_SCHEMA], // child components (tabla/cruce-detalle) ya tienen specs propios
     }).compileComponents();
 
@@ -167,6 +181,83 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     expect(component.cruce).toBeNull();
   });
 
+  // Conciliación Manual SIN estado de cuenta cargado (decisión de sesión 2026-12-24,
+  // "Opción B"): vista en vivo sobre BankMovement, sin ConciliacionRealRun detrás --
+  // `runIdSeleccionado` se mantiene null a propósito, `modoSinEstadoCuenta` es la señal
+  // explícita de que el bloque principal (loading/error/tabla) debe mostrarse.
+  describe('verSinEstadoCuenta (modo "sin estado de cuenta")', () => {
+    const FAKE_CRUCE_SIN_ESTADO: CruceConPolizasResponse = { ...FAKE_CRUCE, runId: null };
+
+    it('pide el cruce sin estado de cuenta y lo expone, sin tocar runIdSeleccionado', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([])); // sin corridas reales para este banco/mes
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+
+      component.verSinEstadoCuenta();
+
+      expect(serviceSpy.obtenerCruceSinEstadoCuenta).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(component.runIdSeleccionado).toBeNull();
+      expect(component.modoSinEstadoCuenta).toBe(true);
+      expect(component.cruce).toEqual(FAKE_CRUCE_SIN_ESTADO);
+      expect(component.cruceLoading).toBe(false);
+    });
+
+    it('error -> cruceError con el mensaje del backend, cruce queda null', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+
+      component.verSinEstadoCuenta();
+
+      expect(component.cruceError).toBe('boom');
+      expect(component.cruce).toBeNull();
+    });
+
+    it('onFiltroChange resetea modoSinEstadoCuenta (volver al estado vacío normal al cambiar de banco/mes)', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+      component.verSinEstadoCuenta();
+      expect(component.modoSinEstadoCuenta).toBe(true);
+
+      component.banco = 'Banamex';
+      component.onFiltroChange();
+
+      expect(component.modoSinEstadoCuenta).toBe(false);
+    });
+
+    it('verCruce (elegir una corrida real) resetea modoSinEstadoCuenta a false', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+      component.verSinEstadoCuenta();
+      expect(component.modoSinEstadoCuenta).toBe(true);
+
+      serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+      component.verCruce(fakeItem({ runId: 'run-1' }));
+
+      expect(component.modoSinEstadoCuenta).toBe(false);
+      expect(component.runIdSeleccionado).toBe('run-1');
+    });
+
+    it('guardarJustificacionManual, en este modo, recarga vía verSinEstadoCuenta (no verCruce)', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+      component.verSinEstadoCuenta();
+      serviceSpy.obtenerCruceSinEstadoCuenta.calls.reset();
+      bankServiceSpy.setJustificacionManual.and.returnValue(of({
+        _id: 'mov-1', justificacionManual: 'nota', justificacionManualBy: 'u-1',
+        justificacionManualNombre: 'Ana', justificacionManualAt: '2026-12-22T10:00:00.000Z',
+      }));
+
+      component.guardarJustificacionManual({ movimiento: FAKE_CRUCE.lineas[0].movimientos[0], nota: 'nota' });
+
+      expect(serviceSpy.obtenerCruceSinEstadoCuenta).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(serviceSpy.obtenerCrucePolizas).not.toHaveBeenCalled();
+    });
+  });
+
   describe('historial drawer: carrera cerrar/reabrir', () => {
     it('reabrir el drawer dentro de los 200ms de haberlo cerrado cancela el cierre pendiente', fakeAsync(() => {
       fixture.detectChanges();
@@ -192,5 +283,223 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
 
       expect(component.historialDrawerAbierto).toBe(false);
     }));
+  });
+
+  // Justificación manual (pedido explícito del usuario, 2026-12-22): único punto de
+  // escritura de esta pantalla, delegado a BankService (no BankConciliacionRealService,
+  // que sigue siendo exclusivamente de lectura).
+  describe('justificación manual', () => {
+    const MOV = FAKE_CRUCE.lineas[0].movimientos[0];
+
+    it('guardarJustificacionManual: llama a bankService.setJustificacionManual y, al resolver, recarga el cruce', () => {
+      fixture.detectChanges(); // auto-selecciona run-1
+      bankServiceSpy.setJustificacionManual.and.returnValue(of({
+        _id: 'mov-1', justificacionManual: 'nota', justificacionManualBy: 'u-1',
+        justificacionManualNombre: 'Ana', justificacionManualAt: '2026-12-22T10:00:00.000Z',
+      }));
+      serviceSpy.obtenerCrucePolizas.calls.reset();
+
+      component.guardarJustificacionManual({ movimiento: MOV, nota: 'nota' });
+
+      expect(bankServiceSpy.setJustificacionManual).toHaveBeenCalledWith('mov-1', 'nota');
+      expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-1'); // recarga la corrida vigente
+      expect(component.justificacionError).toBeNull();
+    });
+
+    it('guardarJustificacionManual: error -> justificacionError con el mensaje del backend, no recarga', () => {
+      fixture.detectChanges();
+      bankServiceSpy.setJustificacionManual.and.returnValue(throwError(() => ({ error: { error: 'Este movimiento ya tiene una CxC o ficha vinculada' } })));
+      serviceSpy.obtenerCrucePolizas.calls.reset();
+
+      component.guardarJustificacionManual({ movimiento: MOV, nota: 'nota' });
+
+      expect(component.justificacionError).toBe('Este movimiento ya tiene una CxC o ficha vinculada');
+      expect(serviceSpy.obtenerCrucePolizas).not.toHaveBeenCalled();
+    });
+
+    it('eliminarJustificacionManual: llama a bankService.deleteJustificacionManual y, al resolver, recarga el cruce', () => {
+      fixture.detectChanges();
+      bankServiceSpy.deleteJustificacionManual.and.returnValue(of({
+        _id: 'mov-1', justificacionManual: null, justificacionManualBy: null,
+        justificacionManualNombre: null, justificacionManualAt: null,
+      }));
+      serviceSpy.obtenerCrucePolizas.calls.reset();
+
+      component.eliminarJustificacionManual(MOV);
+
+      expect(bankServiceSpy.deleteJustificacionManual).toHaveBeenCalledWith('mov-1');
+      expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-1');
+    });
+
+    it('eliminarJustificacionManual: error -> justificacionError con el mensaje del backend', () => {
+      fixture.detectChanges();
+      bankServiceSpy.deleteJustificacionManual.and.returnValue(throwError(() => ({ error: { error: 'Solo el usuario que la registró o un administrador puede eliminarla' } })));
+
+      component.eliminarJustificacionManual(MOV);
+
+      expect(component.justificacionError).toBe('Solo el usuario que la registró o un administrador puede eliminarla');
+    });
+  });
+
+  // ── Export Póliza NI (2026-12-22) — modal propio para el folio (reemplaza el
+  // window.prompt() genérico de la primera versión) + mismo patrón de blob-download
+  // que conciliacion-real-panel.component.spec.ts#exportarNoConciliados() ────────────
+  describe('exportarPolizaNi() / confirmarExportPolizaNi()', () => {
+    it('sin corrida seleccionada: no abre el modal', () => {
+      component.exportarPolizaNi();
+      expect(component.exportFolioModalAbierto).toBe(false);
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+    });
+
+    it('con corrida seleccionada: abre el modal con el campo de folio vacío', () => {
+      fixture.detectChanges(); // auto-selecciona run-1
+      component.exportFolioInput = 'resto-de-una-vez-anterior';
+
+      component.exportarPolizaNi();
+
+      expect(component.exportFolioModalAbierto).toBe(true);
+      expect(component.exportFolioInput).toBe('');
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+    });
+
+    it('cerrarExportFolioModal: cierra el modal sin llamar al servicio', () => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+
+      component.cerrarExportFolioModal();
+
+      expect(component.exportFolioModalAbierto).toBe(false);
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+    });
+
+    it('Escape cierra el modal de folio (tiene prioridad sobre el drawer de historial)', () => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+
+      component.onEscapeKey();
+
+      expect(component.exportFolioModalAbierto).toBe(false);
+    });
+
+    it('folio no numérico o menor a 1: muestra error dentro del modal, sin llamar al servicio ni cerrarlo', () => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+      component.exportFolioInput = 'abc';
+
+      component.confirmarExportPolizaNi();
+
+      expect(serviceSpy.exportarPolizaNi).not.toHaveBeenCalled();
+      expect(component.exportPolizaNiError).toContain('entero mayor a 0');
+      expect(component.exportFolioModalAbierto).toBe(true);
+    });
+
+    it('éxito: cierra el modal, llama al servicio con runId y folio, y dispara la descarga del blob', () => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+      component.exportFolioInput = '198';
+      const blob = new Blob(['excel']);
+      serviceSpy.exportarPolizaNi.and.returnValue(of(blob));
+      const createObjectURLSpy = spyOn(URL, 'createObjectURL').and.returnValue('blob:fake');
+      spyOn(URL, 'revokeObjectURL');
+
+      component.confirmarExportPolizaNi();
+
+      expect(component.exportFolioModalAbierto).toBe(false);
+      expect(serviceSpy.exportarPolizaNi).toHaveBeenCalledWith('run-1', 198);
+      expect(createObjectURLSpy).toHaveBeenCalledWith(blob);
+      expect(component.exportandoPolizaNi).toBe(false);
+      expect(component.exportPolizaNiError).toBeNull();
+    });
+
+    it('error entregado como Blob: lo lee como texto y muestra el mensaje real', (done) => {
+      fixture.detectChanges();
+      component.exportarPolizaNi();
+      component.exportFolioInput = '198';
+      const errorBlob = new Blob([JSON.stringify({ error: 'No hay depósitos pendientes de póliza NI en esta corrida' })], { type: 'application/json' });
+      serviceSpy.exportarPolizaNi.and.returnValue(throwError(() => ({ error: errorBlob })));
+
+      component.confirmarExportPolizaNi();
+
+      setTimeout(() => {
+        expect(component.exportPolizaNiError).toBe('No hay depósitos pendientes de póliza NI en esta corrida');
+        expect(component.exportandoPolizaNi).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('no permite abrir el modal 2 veces mientras ya está exportando', () => {
+      fixture.detectChanges();
+      component.exportandoPolizaNi = true;
+
+      component.exportarPolizaNi();
+
+      expect(component.exportFolioModalAbierto).toBe(false);
+    });
+  });
+});
+
+describe('ConciliacionManualComponent — runId por query param (botón "Ver en Conciliación Manual", bug real 2026-12-22: no redirigía a la corrida específica)', () => {
+  async function crear(queryParams: Record<string, string>, lista: ConciliacionRealRunListItem[]) {
+    const serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
+      'listarCorridas', 'obtenerCrucePolizas',
+    ]);
+    serviceSpy.listarCorridas.and.returnValue(of(lista));
+    serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+
+    await TestBed.configureTestingModule({
+      imports: [CommonModule, FormsModule],
+      declarations: [ConciliacionManualComponent],
+      providers: [
+        { provide: BankConciliacionRealService, useValue: serviceSpy },
+        { provide: BankService, useValue: fakeBankServiceSpy() },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(queryParams) } } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ConciliacionManualComponent);
+    return { fixture, component: fixture.componentInstance, serviceSpy };
+  }
+
+  it('runId+banco+year+month en query params: arranca con ESE filtro (no con el de hoy) y selecciona esa corrida', async () => {
+    const corridaPedida = fakeItem({ runId: 'run-pedida', banco: 'Banamex', year: 2025, month: 3 });
+    const otraDelMismoMes = fakeItem({ runId: 'run-otra', banco: 'Banamex', year: 2025, month: 3, estado: 'reemplazada' });
+    const { fixture, component, serviceSpy } = await crear(
+      { runId: 'run-pedida', banco: 'Banamex', year: '2025', month: '3' },
+      [otraDelMismoMes, corridaPedida],
+    );
+
+    fixture.detectChanges();
+
+    expect(component.banco).toBe('Banamex');
+    expect(component.year).toBe(2025);
+    expect(component.month).toBe(3);
+    expect(serviceSpy.listarCorridas).toHaveBeenCalledWith('Banamex', 2025, 3);
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-pedida');
+    expect(component.runIdSeleccionado).toBe('run-pedida');
+  });
+
+  it('runId pedido NO está en la lista (link viejo / corrida ya no existe): cae al criterio normal de "más reciente aplicada"', async () => {
+    const aplicada = fakeItem({ runId: 'run-aplicada', estado: 'aplicada' });
+    const { fixture, component, serviceSpy } = await crear(
+      { runId: 'run-ya-no-existe', banco: 'BBVA', year: '2026', month: '10' },
+      [aplicada],
+    );
+
+    fixture.detectChanges();
+
+    expect(serviceSpy.obtenerCrucePolizas).toHaveBeenCalledWith('run-aplicada');
+    expect(component.runIdSeleccionado).toBe('run-aplicada');
+  });
+
+  it('sin query params (navegación normal al módulo): se comporta igual que siempre, filtro de hoy', async () => {
+    const { fixture, component } = await crear({}, [fakeItem()]);
+    const hoy = new Date();
+
+    fixture.detectChanges();
+
+    expect(component.banco).toBe('BBVA');
+    expect(component.year).toBe(hoy.getFullYear());
+    expect(component.month).toBe(hoy.getMonth() + 1);
   });
 });

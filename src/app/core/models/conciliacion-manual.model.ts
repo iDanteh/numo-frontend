@@ -7,7 +7,16 @@
  * consume el endpoint nuevo `GET /conciliacion-real/corridas/:runId/cruce-polizas`,
  * no los 4 endpoints ya existentes de Fase A/B.
  *
- * Alcance explícito: vista de SOLO LECTURA — ningún campo/acción de escritura.
+ * Alcance explícito: vista de SOLO LECTURA, con 2 excepciones puntuales (pedido explícito
+ * del usuario, 2026-12-22): justificación manual de un retiro sin CxC/ficha (ver
+ * `MovimientoConCxcs.justificacionManual`), y vincular/desvincular CxC/ficha/Ficha de
+ * efectivo vía un modal simplificado propio (ver conciliacion-manual-vincular-modal.
+ * component.ts) -- NO reusa erp-modal.component.ts (2800+ líneas, acoplado al panel de
+ * Cobro y a la búsqueda en vivo contra Kore de la pantalla principal de Bancos; reusarlo
+ * acá hubiera sido mucho esfuerzo y riesgo de romper esa otra pantalla). El modal nuevo
+ * reusa solo los métodos ya existentes de bank.service.ts (buscarCfdis,
+ * resolverCuentaPorSerieFolio, setErpIds/removeErpId, buscarFichasEfectivoCandidatas,
+ * setFichaEfectivoIds/removeFichaEfectivoId, setFicha/deleteFicha) -- ninguno nuevo.
  */
 
 import { ConciliacionRealResultadoLinea } from './conciliacion-real.model';
@@ -30,10 +39,25 @@ export interface CxcPoliza {
 /** Una CxC vinculada a un BankMovement (snapshot de erpLinks[], backend) ya cruzada
  *  contra Fase B. */
 export interface CxcConPolizas {
+  /** erpLinks[].erpId real (pedido explícito del usuario, 2026-12-22) -- hace falta para
+   *  poder desvincularla (bankService.removeErpId) desde el modal simplificado de esta
+   *  vista; antes la proyección de solo lectura nunca lo necesitaba. */
+  erpId: string | null;
   serie: string | null;
   folioExterno: string | null;
   folioFiscal: string | null;
   polizas: CxcPoliza[];
+}
+
+/** Una Ficha de efectivo vinculada a un BankMovement (snapshot de fichaEfectivoLinks[],
+ *  backend) — "Fichas de efectivo ↔ Depósito en efectivo". */
+export interface FichaEfectivoLink {
+  /** fichaEfectivoLinks[].fichaEfectivoId real -- mismo motivo que `erpId` arriba. */
+  fichaEfectivoId: string | null;
+  folio: number | null;
+  anio: number | null;
+  sucursal: string | null;
+  importe: number | null;
 }
 
 export interface MovimientoConCxcs {
@@ -43,9 +67,21 @@ export interface MovimientoConCxcs {
   /** BankMovement.ficha — identificado por ficha física (ticket de depósito), sin CxC.
    *  Cuando viene presente, `cxcs` está vacío: no son casos "sin resolver". */
   ficha: string | null;
+  /** BankMovement.fichaEfectivoLinks — identificado por Ficha de efectivo ("Fichas de
+   *  efectivo ↔ Depósito en efectivo"), vía SEPARADA de `ficha` (legacy) y de `cxcs`.
+   *  Cuando viene no vacío, `cxcs` está vacío: no son casos "sin resolver". */
+  fichaEfectivoLinks: FichaEfectivoLink[];
   /** BankMovement.saldoErp — lado Numo del cálculo de erpDiferencia(mov), para el
    *  modal de detalle cuando la línea está en 'diferencia'. */
   saldoErp: number | null;
+  /** BankMovement.justificacionManual — nota de auditoría para un RETIRO que Fase A ya
+   *  clasifica como 'conciliado' automáticamente (conciliacion-matching.pure.js, `retiro > 0`
+   *  nunca mira erpLinks/ficha) pero sin ninguna CxC/ficha que lo respalde en el ERP. ÚNICA
+   *  excepción de escritura de esta vista (ver comentario de cabecera del archivo) -- ver
+   *  bank.service.ts#setJustificacionManual/deleteJustificacionManual. */
+  justificacionManual: string | null;
+  justificacionManualNombre: string | null;
+  justificacionManualAt: string | null;
   cxcs: CxcConPolizas[];
 }
 
@@ -62,9 +98,14 @@ export interface LineaConCruce {
   movimientos: MovimientoConCxcs[];
 }
 
-/** Respuesta de GET /conciliacion-real/corridas/:runId/cruce-polizas. */
+/** Respuesta de GET /conciliacion-real/corridas/:runId/cruce-polizas, o de
+ *  GET /conciliacion-real/cruce-sin-estado-cuenta (decisión de sesión 2026-12-24,
+ *  "Conciliación Manual sin estado de cuenta") -- mismo shape, `runId: null` en
+ *  el segundo caso: no hay una corrida real detrás (proyección en vivo sobre
+ *  BankMovement, sin pasar por ConciliacionRealRun), el frontend distingue el
+ *  modo por este campo. */
 export interface CruceConPolizasResponse {
-  runId: string;
+  runId: string | null;
   banco: string;
   year: number;
   month: number;

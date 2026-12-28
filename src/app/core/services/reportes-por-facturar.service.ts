@@ -287,6 +287,11 @@ export class ReportesPorFacturarService {
     return this.api.post<{ autorizadas: VentaFueraPlazo[] }>(`${this.path}/fichas/fuera-plazo/autorizar`, { rfc, ids, motivo });
   }
 
+  /** Historial (2026-12-23): movimientos de una venta retirada o de las que coincidan con remisión, factura o cobro. */
+  historialVentas(rfc: string, filtro: { ventaId: string } | { q: string }): Observable<{ ventas: HistorialVentaRetirada[]; hayMas: boolean }> {
+    return this.api.get<{ ventas: HistorialVentaRetirada[]; hayMas: boolean }>(`${this.path}/fichas/ventas-historial`, { rfc, ...filtro });
+  }
+
   /** Alertas de efectivo (2026-12-17): configuración que solo ve y cambia el administrador. */
   alertasEfectivo(): Observable<AlertasEfectivoConfig> {
     return this.api.get<AlertasEfectivoConfig>(`${this.path}/fichas/alertas-config`);
@@ -331,6 +336,19 @@ export class ReportesPorFacturarService {
   /** Actualizar ficha guardada (2026-12-10): la recalcula con los datos actuales, mismo folio. Solo admin. */
   actualizarFicha(rfc: string, id: string): Observable<FichaGuardada & { advertencias?: string[] | null }> {
     return this.api.post<FichaGuardada & { advertencias?: string[] | null }>(`${this.path}/fichas/guardadas/${id}/actualizar`, { rfc });
+  }
+
+  /** Mover ventas a otra ficha guardada (2026-12-28). Permiso reportes:fichas-efectivo:mover-ficha. */
+  opcionesMoverFicha(rfc: string, id: string): Observable<OpcionesMoverFicha> {
+    return this.api.get<OpcionesMoverFicha>(`${this.path}/fichas/guardadas/${id}/mover`, { rfc });
+  }
+
+  vistaPreviaMoverFicha(id: string, body: { rfc: string; destinoId: string; ventas: string[] }): Observable<ResultadoMoverFicha> {
+    return this.api.post<ResultadoMoverFicha>(`${this.path}/fichas/guardadas/${id}/mover/vista-previa`, body);
+  }
+
+  moverAFicha(id: string, body: { rfc: string; destinoId: string; ventas: string[]; motivo: string }): Observable<ResultadoMoverFicha> {
+    return this.api.post<ResultadoMoverFicha>(`${this.path}/fichas/guardadas/${id}/mover`, body);
   }
 
   cancelarFicha(rfc: string, id: string, motivo: string): Observable<FichaGuardada> {
@@ -658,6 +676,21 @@ export interface VentaFueraPlazo {
   } | null;
 }
 
+export interface EventoVentaRetirada {
+  tipo: 'retirada' | 'bloqueo' | 'autorizada' | 'liberada' | 'revertida' | 'agregada' | 'cancelada_retiro' | 'cancelada_agregado' | 'regresada';
+  en: string; por: string | null; motivo: string | null; fichaFolio: string | null;
+  autorizacion: {
+    numero: string; destinoTexto?: string | null; responsable?: string | null; referencia?: string | null; explicacion?: string | null;
+  } | null;
+}
+
+export interface HistorialVentaRetirada {
+  sucursal: string | null; serie: string; dia: string; concepto: string; remision: string | null; factura: string | null;
+  cobro: string | null; cliente: string | null; importe: number;
+  estado: 'quitada' | 'autorizada' | 'agregada' | 'liberada' | 'sin_retirar';
+  eventos: EventoVentaRetirada[];
+}
+
 export interface FormatoLiberacion {
   destino: string;
   responsable: string;
@@ -681,6 +714,24 @@ export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'c
   salidasInformativas?: boolean;
   actualizaciones?: { en: string; por: UsuarioFicha; totalAntes: number | null; totalDespues: number | null }[];
 }
+
+// ── Mover ventas a otra ficha guardada (2026-12-28) ──
+export interface VentaMovible {
+  clave: string; serie: string; dia: string; concepto: string; remision: string | null; factura: string | null;
+  cobro: string | null; cliente: string | null; cobradoEl: string; importe: number;
+}
+export interface OpcionesMoverFicha {
+  id: string; folio: string; sucursal: string; centroCostoId: number; total: number;
+  ventas: VentaMovible[];
+  destinos: { id: string; folio: string; fechaInicio: string; fechaFin: string; total: number }[];
+}
+export type CuadreFicha = 'sin' | 'cuadra' | 'falta' | 'sobra';
+export interface LadoMoverFicha {
+  id: string; folio: string; fechaInicio: string; fechaFin: string; totalAntes: number; totalDespues: number;
+  numDepositos: number; depositado: number; diferenciaAntes: number; diferenciaDespues: number;
+  cuadreAntes: CuadreFicha; cuadreDespues: CuadreFicha; ligados: number;
+}
+export interface ResultadoMoverFicha { sucursal: string; ventas: number; importe: number; origen: LadoMoverFicha; destino: LadoMoverFicha; avisos: string[] }
 
 // ── Estadística por facturar ──────────────────────────────────────────────────
 export interface ConteoImporte { depositos: number; importe: number }

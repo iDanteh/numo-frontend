@@ -1397,7 +1397,7 @@
                stroke="#9ca3af" stroke-width="1.8" width="15" height="15">
             <circle cx="9" cy="9" r="6"/><path d="M15 15l-3.5-3.5"/>
           </svg>
-          <input class="search-inp" placeholder="Buscar por importe o concepto, en todos los bancos…"
+          <input class="search-inp" placeholder="Buscar por importe, concepto o banco, en todos los bancos…"
                  [(ngModel)]="globalSearchTerm" [ngModelOptions]="{standalone:true}"
                  (ngModelChange)="onGlobalSearchInput()" (focus)="onGlobalSearchFocus()"
                  (keydown)="onGlobalSearchKeydown($event)" autocomplete="off"
@@ -1423,6 +1423,18 @@
                 </span>
                 <span class="gsr-status" [ngClass]="'gsr-status--' + mov.status">{{ filterStatusLabel(mov.status) }}</span>
               </button>
+              <!-- Paginador (2026-12-29, bug real reportado por el usuario): un monto redondo/común
+                   puede tener más de 8 coincidencias — antes el usuario no tenía forma de saber
+                   que su movimiento estaba ahí pero fuera de los primeros 8, ni de llegar a él. -->
+              <div class="global-search-pager" *ngIf="globalSearchTotalPages > 1">
+                <button type="button" class="gsp-btn" aria-label="Página anterior"
+                        [disabled]="globalSearchPage <= 1 || globalSearchLoading"
+                        (click)="goToGlobalSearchPage(globalSearchPage - 1)">‹ Anterior</button>
+                <span class="gsp-info">Página {{ globalSearchPage }} de {{ globalSearchTotalPages }} · {{ globalSearchTotal }} resultados</span>
+                <button type="button" class="gsp-btn" aria-label="Página siguiente"
+                        [disabled]="globalSearchPage >= globalSearchTotalPages || globalSearchLoading"
+                        (click)="goToGlobalSearchPage(globalSearchPage + 1)">Siguiente ›</button>
+              </div>
             </ng-container>
             <ng-template #noGlobalResults>
               <div class="global-search-empty" *ngIf="!globalSearchLoading">
@@ -2282,17 +2294,6 @@
                   </ng-template>
                 </ng-template>
 
-                <!-- arquitectura-erp-modal-fichas-efectivo (2026-12-17): eje SEPARADO de
-                     status (mismo criterio que conciliacionReal) — informativo ADICIONAL,
-                     nunca reemplaza el badge de status de arriba. Reusa .mov-ficha-chip
-                     (misma clase que el chip "Ficha N" de transferencia entre cajas, columna
-                     IDS ERP) para no sumar una clase de badge más al CSS. -->
-                <span *ngIf="m.fichaEfectivoEstado?.estado === 'vinculado'"
-                      class="mov-ficha-chip"
-                      style="margin-top:.25rem"
-                      [title]="'Las Fichas de efectivo vinculadas cubren el depósito (eje separado de status) — desde ' + (m.fichaEfectivoEstado?.vinculadoEn ? (m.fichaEfectivoEstado?.vinculadoEn | date:'dd/MM/yy') : '?')">
-                  Ficha cuadra
-                </span>
               </td>
 
               <!-- IDs ERP -->

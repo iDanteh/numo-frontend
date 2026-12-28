@@ -16,7 +16,7 @@
   <div class="page-header">
     <div>
       <div class="page-title">Pólizas DNI</div>
-      <div class="page-subtitle">Depósitos no identificados · una póliza por banco · abono a 2103030001</div>
+      <div class="page-subtitle">Depósitos no identificados y por conciliar · una póliza por banco · abono a 2103030001</div>
     </div>
     <div class="flex items-center gap-2" style="flex-wrap:wrap; justify-content:flex-end;">
       <select class="form-control form-control-sm" style="width:90px;" title="Ejercicio"
@@ -32,7 +32,7 @@
         title="Opcional: solo una parte del mes — vacío = mes completo"
         (rangeChange)="onRango($event)"></app-date-range-popover>
       <button class="btn btn-secondary btn-sm" (click)="abrirRevision('dni')"
-              title="Depósitos que en Bancos siguen en No identificado dentro del periodo">
+              title="Depósitos que en Bancos siguen en No identificado o Por conciliar dentro del periodo">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
         Desde Bancos
       </button>
@@ -91,7 +91,7 @@
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         </div>
         <div class="pol-empty__title">Sin pólizas DNI en {{ fechaInicio | date:'MMMM yyyy':'UTC' }}</div>
-        <div class="pol-empty__desc">Elige el periodo y genera la póliza con los depósitos no identificados de Bancos</div>
+        <div class="pol-empty__desc">Elige el periodo y genera la póliza con los depósitos no identificados y por conciliar de Bancos</div>
         <div style="display:flex;gap:.75rem;margin-top:1rem;justify-content:center">
           <button class="btn btn-primary btn-sm" (click)="abrirRevision('dni')">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -246,7 +246,10 @@
       <ng-container *ngIf="!prev.cargando && prev.datos as c">
         <div style="padding:.75rem 1rem; border-bottom:1px solid var(--gray-100);" class="text-sm">
           <b>{{ c.movimientos }}</b> depósito(s) por <b>{{ c.total | currency:'MXN':'symbol-narrow' }}</b>
-          {{ prev.modo === 'reversion' ? 'de pólizas DNI identificados en el periodo' : 'en No identificado' }}.
+          {{ prev.modo === 'reversion' ? 'de pólizas DNI identificados en el periodo' : 'en No identificado o Por conciliar' }}.
+          <div *ngIf="c.porConciliar?.movimientos" style="color:var(--gray-500);margin-top:.25rem">
+            ⓘ Incluye {{ c.porConciliar?.movimientos }} por conciliar por {{ c.porConciliar?.total | currency:'MXN':'symbol-narrow' }}.
+          </div>
           <div *ngIf="c.yaEnPoliza?.length" style="color:#92400e;margin-top:.25rem">
             ⓘ {{ c.yaEnPoliza?.length }} depósito(s) del periodo ya están en una póliza DNI vigente y no se vuelven a incluir.
           </div>
@@ -259,7 +262,7 @@
         </div>
 
         <div *ngIf="!c.bancos.length" style="padding:2.5rem;text-align:center;color:var(--gray-400)">
-          {{ prev.modo === 'reversion' ? 'No hay depósitos de pólizas DNI identificados en este periodo pendientes de revertir.' : 'No hay depósitos no identificados pendientes de póliza en este periodo.' }}
+          {{ prev.modo === 'reversion' ? 'No hay depósitos de pólizas DNI identificados en este periodo pendientes de revertir.' : 'No hay depósitos no identificados ni por conciliar pendientes de póliza en este periodo.' }}
         </div>
 
         <div *ngIf="c.bancos.length" class="pol-tabla-scroll" style="max-height:60vh">
@@ -284,6 +287,7 @@
                       <thead>
                         <tr>
                           <th>Fecha</th><th>Folio</th><th>Referencia</th><th>Concepto</th>
+                          <th *ngIf="prev.modo === 'dni'">Estatus</th>
                           <th *ngIf="prev.modo === 'reversion'">DNI</th>
                           <th *ngIf="prev.modo === 'reversion'">Identificado</th>
                           <th class="text-right">Depósito</th><th class="text-right">Importe</th>
@@ -295,6 +299,7 @@
                           <td class="font-mono">{{ m.folio || '—' }}</td>
                           <td class="font-mono">{{ m.referencia || '—' }}</td>
                           <td style="max-width:460px; white-space:normal;">{{ m.concepto }}</td>
+                          <td *ngIf="prev.modo === 'dni'">{{ estadoActualLabel(m.estado) }}</td>
                           <td *ngIf="prev.modo === 'reversion'" class="font-mono">DNI-{{ m.folioPolizaDni }}</td>
                           <td *ngIf="prev.modo === 'reversion'">{{ m.identificadoEn | date:'dd/MM/yy' }} · {{ estadoActualLabel(m.estadoAlRevertir) }}</td>
                           <td class="text-right">{{ m.deposito | currency:'MXN':'symbol-narrow' }}</td>

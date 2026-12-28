@@ -1,5 +1,6 @@
 import { Component, OnDestroy } from '@angular/core';
 import { LoyaltyService, LoyaltyConsultaPublicaResult } from '../../../core/services/loyalty.service';
+import { LoyaltyConsultaMovimientoPublico } from '../../../core/models/loyalty.model';
 import { TELEFONO_RE } from '../lealtad.constants';
 
 const CODIGO_RE = /^\d{6}$/;
@@ -48,6 +49,23 @@ const FOTO_ERROR_GENERICO = 'No pudimos guardar tu foto. Intenta de nuevo.';
 const COLAPSO_AUTOMATICO_MS = 1500;
 
 type Paso = 'telefono' | 'codigo';
+
+// Rediseño de la vista (2026-12-23, DESIGN_SPEC.md) — pestañas Resumen/Movimientos/Perfil,
+// buscador y filtro del historial, y modal de detalle de un movimiento. Puramente de
+// PRESENTACIÓN: ningún método de abajo toca el backend ni cambia un contrato de red, solo
+// recorta/agrupa `result.movimientos` (ya en memoria) de distinta forma para la plantilla.
+type Vista = 'resumen' | 'movimientos' | 'perfil';
+type FiltroMovimiento = 'todos' | 'acumulacion' | 'ajustes' | 'canjes';
+
+// Meses en español hardcodeados a propósito (2026-12-23) — Angular `formatDate`/`date` con
+// `MMMM` requiere locale data de Angular registrada (`registerLocaleData`) para nombres de mes en
+// español; no hay evidencia de que esta app la registre globalmente (el resto de esta pantalla
+// solo usa formatos numéricos como 'dd/MM/yyyy', que no la necesitan). Evita un crash en
+// producción ("Missing locale data") por depender de un registro que puede no existir.
+const MESES_ES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
 
 /**
  * Consulta pública (/lealtad/consulta, sin guard — ver app-routing.module.ts
@@ -177,7 +195,235 @@ export class LealtadConsultaComponent implements OnDestroy {
   saldoAnimado = 0;
   private saldoAnimFrame: number | null = null;
 
+  // ── Rediseño DESIGN_SPEC.md (2026-12-23) — estado de UI puro, ver comentario de Vista/
+  // FiltroMovimiento arriba. Nunca persistido, se resetea en nuevaConsulta() como el resto del
+  // estado visible. ─────────────────────────────────────────────────────────────────────────
+  vista: Vista = 'resumen';
+  busquedaMovimientos = '';
+  filtroMovimiento: FiltroMovimiento = 'todos';
+  movimientoDetalle: LoyaltyConsultaMovimientoPublico | null = null;
+
+  // ── Asistente guiado de 3 pasos (2026-12-23, sección 4.7.3 de DESIGN_SPEC.md, mockup "03.
+  // Modal sin registro") — atajo de ALTA por primera vez, NO reemplaza la pestaña "Mi perfil"
+  // (sección 4.6, los 3 `pc-email-box` de siempre): comparte exactamente el mismo estado
+  // (email/fechaNacimiento/fotoArchivo/*Bloqueado(a)/*Error/*Guardado) y los mismos
+  // guardarX()/onFotoSeleccionada() — nunca duplica esa lógica, solo la encadena. ───────────────
+  wizardAbierto = false;
+  wizardPaso: 1 | 2 | 3 | 4 = 1;
+
   constructor(private loyalty: LoyaltyService) {}
+
+  // 'Acumulación de puntos'/'Bonificación'/'Migración' comparten bucket (suman puntos, mismo
+  // color/ícono en el spec) — 'Ajuste' y 'Canje' son los otros 2 baldes. Nunca null/'otro': los 5
+  // tipoLabel reales del backend (ver TIPO_LABELS_PUBLICOS en loyalty-ledger.service.js) ya caen
+  // en alguno de los 3 a propósito.
+  private static bucketDeTipo(tipoLabel: string): FiltroMovimiento {
+    if (tipoLabel === 'Ajuste') return 'ajustes';
+    if (tipoLabel === 'Canje') return 'canjes';
+    return 'acumulacion';
+  }
+
+  cambiarVista(v: Vista): void { this.vista = v; }
+
+  /** Handler de la tira "Completa tu información" (sección 4.4) — completo navega a la pestaña
+   *  Perfil de siempre ("Ver ›"); incompleto abre el wizard guiado en vez de navegar
+   *  ("Agregar ›", pedido explícito del usuario tras ver el mockup). */
+  onTocarPerfilTira(): void {
+    if (this.perfilCamposCompletos === this.perfilCamposTotal) this.cambiarVista('perfil');
+    else this.abrirWizard();
+  }
+
+  /** Abre el wizard saltando directo al primer campo pendiente — si no falta ninguno (caso raro,
+   *  tira ya debería mostrar "Ver" en vez de "Agregar"), arranca en el paso 1 por default. */
+  abrirWizard(): void {
+    if (!this.emailBloqueado) this.wizardPaso = 1;
+    else if (!this.fechaNacimientoBloqueada) this.wizardPaso = 2;
+    else if (!this.fotoBloqueada) this.wizardPaso = 3;
+    else this.wizardPaso = 1;
+    this.wizardAbierto = true;
+  }
+
+  /** Solo cierra — nunca limpia lo ya tipeado: todavía no se guardó nada acá, así que no hay
+   *  riesgo, y así no se pierde si el cliente lo vuelve a abrir más tarde. */
+  cerrarWizard(): void {
+    this.wizardAbierto = false;
+  }
+
+  /** Los 3 segmentos de arriba son clicables — salto libre, sin validar el paso que se abandona. */
+  wizardIrAPaso(n: 1 | 2 | 3 | 4): void {
+    this.wizardPaso = n;
+  }
+
+  wizardAtras(): void {
+    if (this.wizardPaso > 1) this.wizardPaso = (this.wizardPaso - 1) as 1 | 2 | 3;
+  }
+
+  /** Limpia el campo del paso actual a su estado vacío (cada campo es opcional) y avanza como
+   *  wizardContinuar() — queda vacío, que siempre es válido, así que nunca bloquea el avance. */
+  wizardOmitir(): void {
+    if (this.wizardPaso === 1) {
+      this.email = '';
+      this.emailError = '';
+    } else if (this.wizardPaso === 2) {
+      this.fechaNacimiento = '';
+      this.fechaNacimientoError = '';
+    } else if (this.wizardPaso === 3) {
+      this.fotoArchivo = null;
+      this.limpiarPreviewFoto();
+      this.fotoError = '';
+    }
+    this.wizardContinuar();
+  }
+
+  /** Valida el campo del paso actual SOLO si tiene algo tipeado (cada campo es opcional, vacío
+   *  siempre es válido) reusando las mismas constantes de formato que el resto del archivo —
+   *  fecha de nacimiento (input type="date") y foto (ya validada en onFotoSeleccionada()) no
+   *  necesitan ninguna validación adicional acá. Si es inválido, deja el error visible y NO
+   *  avanza. */
+  wizardContinuar(): void {
+    if (this.wizardPaso === 1) {
+      const email = this.email.trim();
+      if (email && !EMAIL_RE.test(email)) {
+        this.emailError = EMAIL_ERROR_FORMATO;
+        return;
+      }
+    }
+    if (this.wizardPaso < 4) this.wizardPaso = (this.wizardPaso + 1) as 2 | 3 | 4;
+  }
+
+  /** Paso 4 ("Guardar información") — encadena guardarEmail()/guardarFechaNacimiento()/
+   *  guardarFoto() SOLO para los campos que tengan valor y no estén ya bloqueados (evita pisar un
+   *  dato ya guardado en una sesión anterior). Si no quedó nada pendiente de guardar (todo
+   *  omitido o ya completo), cierra directo. Un fallo parcial en alguno no bloquea el cierre del
+   *  wizard — el *Error correspondiente queda visible si el cliente abre "Mi perfil" después, y
+   *  puede reintentar ese campo desde ahí, como siempre. */
+  wizardGuardarInformacion(): void {
+    const tareas: Array<(onDone: () => void) => void> = [];
+    if (this.email.trim() && !this.emailBloqueado) tareas.push((onDone) => this.guardarEmail(onDone));
+    if (this.fechaNacimiento.trim() && !this.fechaNacimientoBloqueada) tareas.push((onDone) => this.guardarFechaNacimiento(onDone));
+    if (this.fotoArchivo && !this.fotoBloqueada) tareas.push((onDone) => this.guardarFoto(onDone));
+
+    if (!tareas.length) {
+      this.cerrarWizard();
+      return;
+    }
+
+    const ejecutar = (indice: number): void => {
+      if (indice >= tareas.length) {
+        this.cerrarWizard();
+        return;
+      }
+      tareas[indice](() => ejecutar(indice + 1));
+    };
+    ejecutar(0);
+  }
+
+  /** Atajo de la franja de 3 columnas (sección 4.3) — filtra Y navega a la pestaña Movimientos en
+   *  un solo tap, como pide el spec ("cada columna filtra el historial"). */
+  filtrarPorBucket(f: FiltroMovimiento): void {
+    this.filtroMovimiento = f;
+    this.vista = 'movimientos';
+  }
+
+  limpiarFiltrosMovimientos(): void {
+    this.busquedaMovimientos = '';
+    this.filtroMovimiento = 'todos';
+  }
+
+  abrirDetalleMovimiento(m: LoyaltyConsultaMovimientoPublico): void { this.movimientoDetalle = m; }
+  cerrarDetalleMovimiento(): void { this.movimientoDetalle = null; }
+
+  /** Los últimos 4 (orden ya descendente del backend) — modo "vista previa" de la pestaña Resumen
+   *  (sección 4.5). Nunca aplica buscador/filtro: esos solo viven en la pestaña Movimientos. */
+  get movimientosRecientes(): LoyaltyConsultaMovimientoPublico[] {
+    return this.result?.movimientos.slice(0, 4) ?? [];
+  }
+
+  /** Suma SOLO de los movimientos ya cargados (máximo 20, ver listarMovimientosPublicos en el
+   *  backend) — deliberadamente NO es un total histórico/de por vida, el payload de este endpoint
+   *  anónimo nunca trae más que eso. La plantilla lo rotula como "recientes", nunca como "total". */
+  get resumenPorBucket(): Record<FiltroMovimiento, { puntos: number; conteo: number }> {
+    const acc: Record<FiltroMovimiento, { puntos: number; conteo: number }> = {
+      todos: { puntos: 0, conteo: 0 },
+      acumulacion: { puntos: 0, conteo: 0 },
+      ajustes: { puntos: 0, conteo: 0 },
+      canjes: { puntos: 0, conteo: 0 },
+    };
+    for (const m of this.result?.movimientos ?? []) {
+      const bucket = LealtadConsultaComponent.bucketDeTipo(m.tipoLabel);
+      acc[bucket].puntos += m.puntos;
+      acc[bucket].conteo += 1;
+      acc.todos.puntos += m.puntos;
+      acc.todos.conteo += 1;
+    }
+    return acc;
+  }
+
+  get movimientosFiltrados(): LoyaltyConsultaMovimientoPublico[] {
+    const texto = this.busquedaMovimientos.trim().toLowerCase();
+    return (this.result?.movimientos ?? []).filter((m) => {
+      if (this.filtroMovimiento !== 'todos' && LealtadConsultaComponent.bucketDeTipo(m.tipoLabel) !== this.filtroMovimiento) {
+        return false;
+      }
+      return !texto || m.tipoLabel.toLowerCase().includes(texto);
+    });
+  }
+
+  // Día actual en zona America/Mexico_City, como 'YYYY-MM-DD' (2026-12-23) — mismo criterio que
+  // tarjeta-detail.component.ts#periodoActualMexico(): compara por el día real en México, nunca
+  // por el huso horario del navegador del cliente (puede estar consultando desde otro país). El
+  // locale 'en-CA' formatea directo como YYYY-MM-DD, listo para comparar como string o partir.
+  private static diaMx(fecha: Date): string {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(fecha);
+  }
+
+  /** Agrupa `movimientosFiltrados` para los subencabezados cronológicos (sección 4.5, mockup
+   *  "02. Historial y filtros") — conserva el orden descendente que ya trae el backend, sin
+   *  reordenar nada. El día de HOY (en México, ver diaMx) tiene su propio grupo con la fecha
+   *  completa ("22 de diciembre, 2026"); cualquier otro día, aunque sea del mismo mes en curso,
+   *  colapsa a "Mes, Año" (Title Case, coma — nunca "de" entre mes y año, ver mockup). */
+  get movimientosAgrupados(): { mesLabel: string; items: LoyaltyConsultaMovimientoPublico[] }[] {
+    const grupos: { mesLabel: string; items: LoyaltyConsultaMovimientoPublico[] }[] = [];
+    const hoyMx = LealtadConsultaComponent.diaMx(new Date());
+    for (const m of this.movimientosFiltrados) {
+      const fecha = new Date(m.fecha);
+      const diaMx = LealtadConsultaComponent.diaMx(fecha);
+      const [anio, mes, dia] = diaMx.split('-');
+      const nombreMes = MESES_ES[Number(mes) - 1];
+      const mesLabel = diaMx === hoyMx
+        ? `${Number(dia)} de ${nombreMes}, ${anio}`
+        : `${nombreMes.charAt(0).toUpperCase()}${nombreMes.slice(1)}, ${anio}`;
+      const ultimo = grupos[grupos.length - 1];
+      if (ultimo && ultimo.mesLabel === mesLabel) {
+        ultimo.items.push(m);
+      } else {
+        grupos.push({ mesLabel, items: [m] });
+      }
+    }
+    return grupos;
+  }
+
+  /** Avatar con foto real (sección 4.3) — el backend NUNCA devuelve la URL de Drive a este
+   *  endpoint anónimo (`tieneFoto` es solo un booleano, ver loyalty-recovery.service.js), así que
+   *  solo existe un avatar real en la MISMA sesión en que el cliente acaba de subirla (preview
+   *  local, `fotoPreviewUrl`). Un reingreso con `tieneFoto: true` pero sin preview en memoria cae
+   *  al criterio "sin foto" del spec — nunca se muestra una caja/ícono sustituto. */
+  get avatarUrl(): string | null {
+    return this.fotoPreviewUrl;
+  }
+
+  // Parte entera/decimal del saldo animado separadas (sección 4.3: peso visual distinto para
+  // cada una) — se calculan acá, no con `.split('.')` encadenado sobre un pipe en la plantilla,
+  // para que el formato quede en un solo lugar testeable.
+  get saldoParteEntera(): string {
+    return Math.trunc(this.saldoAnimado).toLocaleString('es-MX');
+  }
+
+  get saldoParteDecimal(): string {
+    return (Math.abs(this.saldoAnimado) % 1).toFixed(2).slice(1); // ".XX"
+  }
 
   // Rating visual de 3 estrellas (mockup de diseño) — 2026-12-02 (pedido explícito del usuario):
   // YA NO compara `nivel` a texto plano (`=== 'Oro'`/`'Plata'`). Kore es dueño del catálogo de
@@ -399,15 +645,18 @@ export class LealtadConsultaComponent implements OnDestroy {
    *  ignorarlo. Requiere la sesión abierta por consultar()/iniciarConsulta(), pero NO la consume
    *  (no toca usosRestantes). Al guardar con éxito, el campo vuelve a quedar bloqueado/opaco y la
    *  caja se contrae sola (2026-12-02) — ver actualizarEmail() para desbloquearla/expandirla de
-   *  nuevo. Nunca se llama directo desde el template — ver solicitarConfirmacionEmail() arriba. */
-  guardarEmail(): void {
-    if (this.emailLoading || !this.sesionToken) return;
+   *  nuevo. Nunca se llama directo desde el template — ver solicitarConfirmacionEmail() arriba.
+   *  `onDone` (2026-12-23, opcional): se llama en next Y en error — permite que
+   *  wizardGuardarInformacion() encadene este guardado con los otros 2, sin duplicar esta lógica. */
+  guardarEmail(onDone?: () => void): void {
+    if (this.emailLoading || !this.sesionToken) { onDone?.(); return; }
     const email = this.email.trim();
     this.emailError = '';
     this.emailGuardado = false;
 
     if (!EMAIL_RE.test(email)) {
       this.emailError = EMAIL_ERROR_FORMATO;
+      onDone?.();
       return;
     }
 
@@ -420,6 +669,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.emailBloqueado = true;
         if (this.emailColapsoTimeout) clearTimeout(this.emailColapsoTimeout);
         this.emailColapsoTimeout = setTimeout(() => { this.emailColapsado = true; }, COLAPSO_AUTOMATICO_MS);
+        onDone?.();
       },
       // Acá SÍ se distingue el `code` (no el texto) — formato inválido no es parte del threat
       // model de enumeración (ver EMAIL_ERROR_FORMATO arriba), cualquier otra causa (sesión
@@ -427,6 +677,7 @@ export class LealtadConsultaComponent implements OnDestroy {
       error: (err: { error?: { code?: string } }) => {
         this.emailLoading = false;
         this.emailError = err?.error?.code === 'LOYALTY_EMAIL_INVALIDO' ? EMAIL_ERROR_FORMATO : EMAIL_ERROR_GENERICO;
+        onDone?.();
       },
     });
   }
@@ -460,14 +711,15 @@ export class LealtadConsultaComponent implements OnDestroy {
   /** Deja o actualiza la fecha de nacimiento que el cliente certifica él mismo (2026-11-23) —
    *  mismo patrón que guardarEmail(): opcional, requiere la sesión abierta, NO la consume. Nunca
    *  se llama directo desde el template — ver solicitarConfirmacionFechaNacimiento() arriba. */
-  guardarFechaNacimiento(): void {
-    if (this.fechaNacimientoLoading || !this.sesionToken) return;
+  guardarFechaNacimiento(onDone?: () => void): void {
+    if (this.fechaNacimientoLoading || !this.sesionToken) { onDone?.(); return; }
     const fechaNacimiento = this.fechaNacimiento.trim();
     this.fechaNacimientoError = '';
     this.fechaNacimientoGuardado = false;
 
     if (!fechaNacimiento) {
       this.fechaNacimientoError = FECHA_NACIMIENTO_ERROR_FORMATO;
+      onDone?.();
       return;
     }
 
@@ -480,6 +732,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fechaNacimientoBloqueada = true;
         if (this.fechaNacimientoColapsoTimeout) clearTimeout(this.fechaNacimientoColapsoTimeout);
         this.fechaNacimientoColapsoTimeout = setTimeout(() => { this.fechaNacimientoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
+        onDone?.();
       },
       // Mismo criterio que guardarEmail(): se distingue el `code` de formato/rango inválido (no es
       // parte del threat model de enumeración), cualquier otra causa comparte el mensaje genérico.
@@ -487,6 +740,7 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fechaNacimientoLoading = false;
         this.fechaNacimientoError = err?.error?.code === 'LOYALTY_FECHA_NACIMIENTO_INVALIDA'
           ? FECHA_NACIMIENTO_ERROR_FORMATO : FECHA_NACIMIENTO_ERROR_GENERICO;
+        onDone?.();
       },
     });
   }
@@ -547,8 +801,8 @@ export class LealtadConsultaComponent implements OnDestroy {
    *  la consume. Nunca pide un fotoUrl de vuelta (D6-D8, payload mínimo) — el preview local ya
    *  elegido sigue siendo la única imagen que se muestra, incluso después de guardar con éxito.
    *  Nunca se llama directo desde el template — ver solicitarConfirmacionFoto() arriba. */
-  guardarFoto(): void {
-    if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) return;
+  guardarFoto(onDone?: () => void): void {
+    if (this.fotoLoading || !this.sesionToken || !this.fotoArchivo) { onDone?.(); return; }
     this.fotoError = '';
     this.fotoGuardada = false;
 
@@ -560,12 +814,14 @@ export class LealtadConsultaComponent implements OnDestroy {
         this.fotoBloqueada = true;
         if (this.fotoColapsoTimeout) clearTimeout(this.fotoColapsoTimeout);
         this.fotoColapsoTimeout = setTimeout(() => { this.fotoColapsado = true; }, COLAPSO_AUTOMATICO_MS);
+        onDone?.();
       },
       // Mismo criterio que guardarEmail()/guardarFechaNacimiento(): se distingue el `code` de
       // tipo/tamaño inválido, cualquier otra causa comparte el mensaje genérico.
       error: (err: { error?: { code?: string } }) => {
         this.fotoLoading = false;
         this.fotoError = err?.error?.code === 'LOYALTY_FOTO_INVALIDA' ? FOTO_ERROR_TIPO : FOTO_ERROR_GENERICO;
+        onDone?.();
       },
     });
   }
@@ -668,6 +924,11 @@ export class LealtadConsultaComponent implements OnDestroy {
     this.cancelarEsperaRegeneracion();
     this.esperaSegundos = 0;
     this.confirmModal = null;
+    this.vista = 'resumen';
+    this.limpiarFiltrosMovimientos();
+    this.movimientoDetalle = null;
+    this.wizardAbierto = false;
+    this.wizardPaso = 1;
   }
 
   /** Limpia el estado EN MEMORIA de la sesión/email/fecha de nacimiento/foto (nunca el

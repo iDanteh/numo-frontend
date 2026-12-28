@@ -194,6 +194,18 @@
                     <span *ngIf="u.todasSucursales" class="badge-count" style="margin-left:.2rem;">Todas</span>
                     <span *ngIf="!u.todasSucursales && (u.sucursalIds?.length ?? 0) > 0" class="badge-count" style="margin-left:.2rem;">{{ u.sucursalIds?.length }}</span>
                   </button>
+                  <button *ngIf="puedeAsignarAjustes" type="button" class="btn-icon"
+                          [title]="'Ajustes de Lealtad visibles: ' + resumenAjustes(u)"
+                          [attr.aria-label]="'Ajustes visibles de ' + (u.nombre || u.email)"
+                          (click)="abrirAjustes(u)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/>
+                      <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/>
+                      <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
+                    </svg>
+                    <span *ngIf="u.todosLosAjustes !== false" class="badge-count" style="margin-left:.2rem;">Todos</span>
+                    <span *ngIf="u.todosLosAjustes === false && (u.ajustesVisiblesIds?.length ?? 0) > 0" class="badge-count" style="margin-left:.2rem;">{{ u.ajustesVisiblesIds?.length }}</span>
+                  </button>
                   <div *ngIf="isSaving(u.id)" class="row-spinner"></div>
                 </div>
               </td>
@@ -548,6 +560,27 @@
           (permToggle)="toggleRolePerm($event)">
         </app-permisos-checklist>
       </div>
+
+      <!-- ── Ajustes de Lealtad visibles por rol (2026-12-29) ── -->
+      <!-- Solo en modo edición: un rol recién creado no existe todavía del lado del backend hasta -->
+      <!-- guardarlo, así que se configura en una segunda pasada ("Editar rol"). -->
+      <div *ngIf="roleModal.mode === 'edit'" style="margin-top:1rem; border-top:1px solid #e2e8f0; padding-top:1rem;">
+        <div class="modal-role-title" style="font-size:.95rem;">Ajustes de Lealtad visibles</div>
+        <div class="section-sub" style="margin-bottom:.5rem;">
+          Base para todos los usuarios con este rol en el selector de "Registrar ajuste" — cada
+          persona puede ampliarla desde Usuarios, nunca reducirla.
+        </div>
+        <label style="display:flex; gap:.5rem; align-items:center; cursor:pointer; font-size:.9rem; font-weight:600;">
+          <input type="checkbox" [checked]="roleAjustesTodos" (change)="toggleRoleAjustesTodos()">
+          Todos los ajustes
+        </label>
+        <div style="padding-top:.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .4rem;">
+          <label *ngFor="let a of ajustes" style="display:flex; gap:.5rem; align-items:center; font-size:.85rem; cursor:pointer;">
+            <input type="checkbox" [checked]="roleAjustesSel.has(a.id)" (change)="toggleRoleAjuste(a.id)">
+            {{ a.nombre }}<span style="color:#94a3b8;"> ({{ a.clave }})</span>
+          </label>
+        </div>
+      </div>
     </div>
 
     <!-- ── Footer ── -->
@@ -711,6 +744,49 @@
         <button class="btn-ghost-sm" (click)="cerrarSucursales()">Cancelar</button>
         <button class="btn-primary" (click)="guardarSucursales()" [disabled]="sucursalesSaving">
           {{ sucursalesSaving ? 'Guardando…' : (sucursalesTodas ? 'Guardar (todas)' : sucursalesSel.size ? 'Guardar (' + sucursalesSel.size + ')' : 'Guardar (ninguna)') }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Modal: Ajustes de Lealtad visibles de un usuario (2026-12-28) ═════════════ -->
+<div *ngIf="showAjustesModal && ajustesTarget as target" class="modal-overlay" (click)="cerrarAjustes()">
+  <div class="modal-role modal-role-extra-permisos" (click)="$event.stopPropagation()">
+    <div class="modal-role-header">
+      <div class="modal-role-header-left">
+        <div>
+          <div class="modal-role-title">Ajustes de Lealtad que puede ver</div>
+          <div class="modal-role-sub"><span>{{ target.nombre || target.email }}</span></div>
+        </div>
+      </div>
+      <button class="modal-close" aria-label="Cerrar" (click)="cerrarAjustes()">✕</button>
+    </div>
+    <div class="empresa-action-bar">
+      <span class="empresa-action-label">
+        Aplica al catálogo de <b>Ajustes y promociones</b> (Configuración de Tuberos) y al selector de
+        motivo al aplicar un AJUSTE. Sin ninguno marcado <b>no puede ver ninguno</b>. También aplica a
+        administradores.
+      </span>
+    </div>
+    <div style="padding: .75rem 1.25rem 0; font-size:.9rem; font-weight:600;">
+      <label style="display:flex; gap:.5rem; align-items:center; cursor:pointer;">
+        <input type="checkbox" [checked]="ajustesTodos" (change)="toggleTodosAjustes()">
+        Todos los ajustes
+      </label>
+    </div>
+    <div style="padding: .75rem 1.25rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .4rem;">
+      <label *ngFor="let a of ajustes" style="display:flex; gap:.5rem; align-items:center; font-size:.85rem; cursor:pointer;">
+        <input type="checkbox" [checked]="ajustesSel.has(a.id)" (change)="toggleAjuste(a.id)">
+        {{ a.nombre }}<span style="color:#94a3b8;"> ({{ a.clave }})</span>
+      </label>
+    </div>
+    <div *ngIf="ajustesError" class="modal-error">{{ ajustesError }}</div>
+    <div class="modal-role-footer">
+      <div class="modal-role-footer-right" style="margin-left:auto;">
+        <button class="btn-ghost-sm" (click)="cerrarAjustes()">Cancelar</button>
+        <button class="btn-primary" (click)="guardarAjustes()" [disabled]="ajustesSaving">
+          {{ ajustesSaving ? 'Guardando…' : (ajustesTodos ? 'Guardar (todos)' : ajustesSel.size ? 'Guardar (' + ajustesSel.size + ')' : 'Guardar (ninguno)') }}
         </button>
       </div>
     </div>

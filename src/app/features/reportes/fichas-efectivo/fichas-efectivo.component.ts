@@ -8,7 +8,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
-  FichaConDepositos, DepositoDeFicha, VentaPorMover,
+  FichaConDepositos, DepositoDeFicha, VentaPorMover, ResultadoMoverFicha,
 } from '../../../core/services/reportes-por-facturar.service';
 
 const CLASE_IMPRIMIENDO = 'fe-imprimiendo';
@@ -170,6 +170,9 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   readonly puedeVentas: boolean;
   /** Mover ventas de categoría (misma ventana): permiso reportes:fichas-efectivo:mover (2026-12-22). */
   readonly puedeMover: boolean;
+  /** Mover ventas a otra ficha guardada: permiso reportes:fichas-efectivo:mover-ficha (2026-12-28). */
+  readonly puedeMoverFicha: boolean;
+  moverFichaTarget: { id: string; rfc: string } | null = null;
   /** Sección "Fuera de plazo" (autorizar / desbloquear): permiso reportes:fichas-efectivo:fuera-plazo (2026-12-17). */
   readonly puedeFueraPlazo: boolean;
   /** Pestaña "Depósitos" (fichas con sus depósitos de Bancos): permiso reportes:fichas-efectivo:depositos (2026-12-18). */
@@ -233,6 +236,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.puedeAnexo = auth.hasPermission('reportes:fichas-efectivo:anexo');
     this.puedeVentas = auth.hasPermission('reportes:fichas-efectivo:ventas');
     this.puedeMover = auth.hasPermission('reportes:fichas-efectivo:mover');
+    this.puedeMoverFicha = auth.hasPermission('reportes:fichas-efectivo:mover-ficha');
     this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
     this.puedeDepositos = auth.hasPermission('reportes:fichas-efectivo:depositos');
   }
@@ -316,6 +320,18 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   // ── Fuera de plazo (2026-12-17, pedido del usuario) ─────────────────────────────────────
   // Ventas retiradas que pasaron el periodo de Alertas de efectivo sin agregarse: bloquean su sucursal.
   // Quien tiene el permiso las autoriza con el motivo del vencimiento; van obligatorias en la siguiente ficha.
+  /** Historial de ventas retiradas (2026-12-23): ventana abierta y texto del buscador. */
+  histVenta: { rfc: string; ventaId: string | null; q: string | null } | null = null;
+  textoHistVenta = '';
+
+  verHistorialVenta(ventaId: string | null, ev?: Event): void {
+    ev?.stopPropagation();
+    const rfc = this.rfc;
+    const q = this.textoHistVenta.trim();
+    if (!rfc || (!ventaId && q.length < 4)) return;
+    this.histVenta = { rfc, ventaId, q: ventaId ? null : q };
+  }
+
   fp: VentaFueraPlazo[] | null = null;
   fpDesde: string | null = null;
   cargandoFP = false;
@@ -1011,6 +1027,22 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       },
       error: err => { this.cancelando = false; this.toast.error(err?.error?.message || 'No se pudo cancelar la ficha'); },
     });
+  }
+
+  // ── Mover ventas a otra ficha guardada (2026-12-28) ───────────────────────
+  abrirMoverFicha(h: { id: string }): void {
+    if (this.rfc) this.moverFichaTarget = { id: h.id, rfc: this.rfc };
+  }
+
+  /** Se movieron ventas: se recarga la lista y, si una de las dos fichas está abierta, se vuelve a traer. */
+  fichasMovidas(r: ResultadoMoverFicha): void {
+    this.moverFichaTarget = null;
+    this.toast.success(`${r.ventas === 1 ? 'Se movió 1 venta' : `Se movieron ${r.ventas} ventas`} de la ficha ${r.origen.folio} a la ${r.destino.folio}. Vuelve a imprimir las dos.`);
+    if (this.historial) this.recargarHistorial();
+    const abierta = [r.origen, r.destino].find(l => Number(l.folio) === this.ficha?.folio);
+    if (!abierta || !this.rfc) return;
+    const vista = this.vistaActual;
+    this.svc.fichaGuardada(this.rfc, abierta.id).subscribe({ next: g => { this.mostrarGuardada(g); this.vistaActual = vista; } });
   }
 
   // ── Actualizar ficha guardada (2026-12-10) ────────────────────────────────

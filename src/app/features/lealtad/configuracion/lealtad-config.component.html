@@ -659,6 +659,52 @@
     <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'comprobanteComisiones'">✓ Guardado</span>
   </section>
 
+  <section class="lc-section" [style.order]="cardOrder('comision-bonificacion')" *ngIf="cardVisible('comision-bonificacion')">
+    <div class="lc-section-head">
+      <div>
+        <h3 class="lc-section-title">Bonificación de Pago de comisiones</h3>
+        <p class="lc-section-desc">
+          El cajero elige, al pagar una comisión, entre estas dos combinaciones fijas de % efectivo /
+          % puntos sobre el subtotal de la venta — nunca un valor intermedio.
+        </p>
+      </div>
+    </div>
+
+    <p *ngIf="comisionBonificacionLoading" class="lc-loading">Cargando…</p>
+
+    <ng-container *ngIf="!comisionBonificacionLoading">
+      <div class="lc-field">
+        <label class="cfg-form-label">Opción A — % efectivo</label>
+        <input class="cfg-form-input" type="number" min="0.01" max="100" step="0.01"
+               [(ngModel)]="comisionBonificacion.opcionAEfectivo" [disabled]="comisionBonificacionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Opción A — % puntos</label>
+        <input class="cfg-form-input" type="number" min="0.01" max="100" step="0.01"
+               [(ngModel)]="comisionBonificacion.opcionAPuntos" [disabled]="comisionBonificacionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Opción B — % efectivo</label>
+        <input class="cfg-form-input" type="number" min="0.01" max="100" step="0.01"
+               [(ngModel)]="comisionBonificacion.opcionBEfectivo" [disabled]="comisionBonificacionSaving">
+      </div>
+      <div class="lc-field">
+        <label class="cfg-form-label">Opción B — % puntos</label>
+        <input class="cfg-form-input" type="number" min="0.01" max="100" step="0.01"
+               [(ngModel)]="comisionBonificacion.opcionBPuntos" [disabled]="comisionBonificacionSaving">
+      </div>
+    </ng-container>
+
+    <p *ngIf="comisionBonificacionError" class="lc-error">{{ comisionBonificacionError }}</p>
+
+    <button type="button" class="cfg-btn cfg-btn--primary"
+            [disabled]="comisionBonificacionSaving || comisionBonificacionLoading"
+            (click)="guardarComisionBonificacion()">
+      {{ comisionBonificacionSaving ? 'Guardando…' : 'Guardar' }}
+    </button>
+    <span class="lc-toggle-saved" *ngIf="guardadoConfigClave === 'comisionBonificacion'">✓ Guardado</span>
+  </section>
+
   <!-- ══ Motivos de ajuste / Catálogo de bonificaciones (split 2026-11-03) ═══════
        Mismo catálogo físico (loyalty_adjustment_reasons), separado en dos secciones por
        `categoria` — cada una fija la suya al crear (el usuario nunca la elige en el formulario).

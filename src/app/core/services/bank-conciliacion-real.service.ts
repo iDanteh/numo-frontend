@@ -70,4 +70,30 @@ export class BankConciliacionRealService {
       `/banks/conciliacion-real/corridas/${encodeURIComponent(runId)}/cruce-polizas`,
     );
   }
+
+  /** GET /banks/conciliacion-real/cruce-sin-estado-cuenta?banco=&year=&month=
+   *  (banks:read, misma gating que el resto de "Conciliación contra el estado de
+   *  cuenta real") — decisión de sesión 2026-12-24 ("Opción B"): Conciliación
+   *  Manual SIN estado de cuenta cargado, proyección en vivo sobre BankMovement
+   *  (sin ConciliacionRealRun detrás). Mismo shape de respuesta que
+   *  obtenerCrucePolizas(), con `runId: null`. */
+  obtenerCruceSinEstadoCuenta(banco: string, year: number, month: number): Observable<CruceConPolizasResponse> {
+    return this.api.get<CruceConPolizasResponse>(
+      '/banks/conciliacion-real/cruce-sin-estado-cuenta',
+      { banco, year, month },
+    );
+  }
+
+  /** GET /banks/conciliacion-real/corridas/:runId/export-poliza-ni?folio=N (banks:read,
+   *  misma gating que cruce-polizas) — pedido explícito del usuario (2026-12-22): Excel
+   *  de Póliza NI (Depósitos No Identificados) de esta corrida, formato CONTPAQ con IVA
+   *  desglosado + 2 pestañas de detalle. Deliberadamente separado de polizaSvc.dniExcel()
+   *  (poliza.service.ts) -- esa es la feature polizas-dni, distinta y sin tocar acá. Sin
+   *  estado: el folio se manda por querystring, capturado a mano antes de llamar esto. */
+  exportarPolizaNi(runId: string, folio: number): Observable<Blob> {
+    return this.api.downloadBlob(
+      `/banks/conciliacion-real/corridas/${encodeURIComponent(runId)}/export-poliza-ni`,
+      { folio },
+    );
+  }
 }

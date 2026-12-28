@@ -1,6 +1,6 @@
-/* Mismos tokens ya aprobados del rebrand Tuberos (navy/sky-blue) — ver
-   tarjeta-detail.component.css/ventas-fallidas.component.css. ViewEncapsulation.Emulated no
-   comparte CSS entre componentes, así que se redeclaran acá tal cual. */
+/* Rediseño 2026-12-22 (DESIGN_SPEC_AUDITORIA_UNIVERSAL.md, pedido explícito del usuario) — mismos
+   NOMBRES de variable que tarjeta-detail.component.css/auditoria-lealtad.component.css/
+   ventas-fallidas.component.css (ViewEncapsulation.Emulated no comparte CSS entre componentes). */
 .ra-wrap {
   padding: 1.5rem;
   --ly-amber: #3c4eaa;
@@ -8,40 +8,67 @@
   --ly-sky-tint: #f0f9ff;
   --ly-sky-tint-strong: #e0f2fe;
   --ly-sky-deep: #0284c7;
+
+  --td-navy-900: #0f1c3d;
+  --td-line: #e3e8f0;
+  --td-line-subtle: #edf1f6;
+  --td-ink-soft: #64748b;
+  --td-ink-faint: #94a3b8;
+  --td-error: #b91c1c;
 }
 
-.ra-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; }
-.ra-title { margin: 0 0 .35rem; font-family: 'Outfit', sans-serif; font-size: 1.3rem; font-weight: 700; color: var(--ink, #1c1917); }
-.ra-sub { margin: 0; max-width: 64ch; font-size: .85rem; color: var(--ink-soft, #57534e); line-height: 1.5; }
+.ra-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.25rem; }
+.ra-title { margin: 0 0 .35rem; font-family: 'Outfit', sans-serif; font-size: 1.4rem; font-weight: 700; letter-spacing: -.01em; color: var(--td-navy-900); }
+.ra-sub { margin: 0; max-width: 64ch; font-size: .82rem; color: var(--td-ink-soft); line-height: 1.5; }
 
-.ra-skeleton { display: flex; align-items: center; gap: .6rem; padding: 2rem 0; color: var(--ink-soft, #57534e); font-size: .85rem; }
+/* "Exportar CSV" (spec Bloque 1) — `ventas` no está paginada (ver cargar()), exporta el universo
+   completo ya cargado. */
+.ra-export-btn {
+  display: inline-flex; align-items: center; gap: .4rem; flex-shrink: 0;
+  height: 40px; padding: 0 1rem; border-radius: 12px;
+  border: 1px solid var(--td-line); background: #fff; color: var(--td-ink-soft);
+  font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600; cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.ra-export-btn:hover:not(:disabled) { background: var(--td-line-subtle); color: var(--td-navy-900); }
+.ra-export-btn:disabled { opacity: .55; cursor: not-allowed; }
 
-.ra-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line, #e7e5e4); border-radius: 10px; overflow: hidden; }
+.ra-skeleton { display: flex; align-items: center; gap: .6rem; padding: 2.5rem 0; color: var(--td-ink-soft); font-size: .85rem; justify-content: center; }
+
+.ra-panel { background: #fff; border: 1px solid var(--td-line); border-radius: 16px; overflow: hidden; }
+
+.ra-table { width: 100%; border-collapse: collapse; }
 .ra-table th {
-  text-align: left; font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint, #a8a29e);
-  background: var(--line-soft, #fafaf9); padding: .6rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4);
+  text-align: left; font-family: 'Outfit', sans-serif; font-size: .74rem; font-weight: 600;
+  color: var(--td-ink-soft); background: var(--td-line-subtle); padding: .7rem .9rem; border-bottom: 1px solid var(--td-line-subtle);
 }
-.ra-table td { padding: .65rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4); font-size: .85rem; color: var(--ink, #1c1917); vertical-align: middle; }
+.ra-th-chevron { width: 2rem; }
+.ra-table td { padding: .65rem .9rem; border-bottom: 1px solid var(--td-line-subtle); font-size: .85rem; color: var(--ink, #1c1917); vertical-align: middle; }
 .ra-table tbody tr:last-child td { border-bottom: none; }
 
 .ra-row { cursor: pointer; transition: background-color .12s ease; }
-.ra-row:hover { background: var(--ly-sky-tint, #f0f9ff); }
+.ra-row:hover { background: var(--td-line-subtle); }
 
 .ra-tarjeta { display: flex; flex-direction: column; gap: .1rem; }
-.ra-nombre { font-weight: 600; }
-.ra-telefono { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .76rem; color: var(--ink-soft, #57534e); }
-
-.ra-serie-folio { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-weight: 600; }
-
-.ra-puntos {
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-variant-numeric: tabular-nums;
-  font-weight: 600; color: #b91c1c;
+.ra-nombre { font-weight: 600; color: var(--ink, #1c1917); }
+.ra-telefono {
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace;
+  font-variant-numeric: tabular-nums; font-size: .78rem; color: var(--td-ink-soft);
 }
 
-.ra-fecha { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; white-space: nowrap; }
+.ra-serie-folio { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-weight: 600; }
 
-.ra-referencia { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; color: var(--ly-sky-deep, #0284c7); display: flex; flex-direction: column; gap: .1rem; }
-.ra-referencia-vacia { color: var(--ink-faint, #a8a29e); font-family: inherit; }
+.ra-puntos {
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-variant-numeric: tabular-nums;
+  font-weight: 600; color: var(--td-error);
+}
 
-.ra-empty { text-align: center; padding: 2rem 0; color: var(--ink-faint, #a8a29e); font-size: .85rem; }
+.ra-fecha { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; white-space: nowrap; }
+
+.ra-referencia { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; color: var(--ly-sky-deep, #0284c7); display: flex; flex-direction: column; gap: .1rem; }
+
+.ra-row-chevron { text-align: right; color: var(--td-ink-faint); font-size: 1rem; }
+
+.ra-empty { text-align: center; padding: 2.5rem 0; color: var(--td-ink-faint); font-size: .85rem; }
+
+.ra-footer { padding: .85rem 1.25rem; background: var(--td-line-subtle); border-top: 1px solid var(--td-line-subtle); font-size: .8rem; color: var(--td-ink-soft); }

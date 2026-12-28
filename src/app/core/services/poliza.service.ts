@@ -486,6 +486,8 @@ export class PolizaService {
 export interface DniMovimiento {
   movimientoId: string; fecha: string; dia?: string; folio: string | null; referencia: string | null;
   concepto: string; deposito: number; monto: number;
+  /** Estatus en Bancos al revisar: 'no_identificado' o 'reclasificado' (Por conciliar) */
+  estado?: string;
   // Solo en reversiones
   polizaDniId?: string; folioPolizaDni?: number; periodoDni?: string; identificadoEn?: string | null; estadoAlRevertir?: string;
 }
@@ -495,6 +497,7 @@ export interface DniCandidatos {
   fechaInicio: string; fechaFin: string; bancos: DniBanco[]; total: number; movimientos: number;
   yaEnPoliza?: (DniMovimiento & { banco: string; folio: number; polizaId: string; periodo: string })[];
   sinCuenta?: DniSinCuenta[];
+  porConciliar?: { movimientos: number; total: number };
   pendientesOtroPeriodo?: { movimientos: number; total: number };
 }
 export interface DniCambio {

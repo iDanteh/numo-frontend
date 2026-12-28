@@ -7,6 +7,8 @@ import { EntityService, Entity } from '../../core/services/entity.service';
 import { ToastService } from '../../core/services/toast.service';
 import { CentrosCostoService, CentroCosto } from '../../core/services/centros-costo.service';
 import { AuthService } from '../../core/services/auth.service';
+import { LoyaltyService } from '../../core/services/loyalty.service';
+import { LoyaltyAdjustmentReason } from '../../core/models/loyalty.model';
 
 @Component({
   standalone: false,
@@ -44,6 +46,11 @@ export class UsersComponent implements OnInit, OnDestroy {
   };
   deletingRole:      string | null = null;
   roleModalPermSearch = '';
+  // Ajustes de Lealtad visibles por ROL (2026-12-29) — solo editable en modo 'edit' (un rol recién
+  // creado arranca sin nada, se configura después). Base aditiva: ver nombresAjustes()/ajustes más
+  // abajo (mismo catálogo ya cargado para el picker por persona).
+  roleAjustesTodos = false;
+  roleAjustesSel = new Set<number>();
   private roleModalValueEdited = false;
   entidadesDisponibles: Entity[] = [];
 
@@ -96,6 +103,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     private toast:   ToastService,
     private centrosSvc: CentrosCostoService,
     private auth:    AuthService,
+    private loyalty: LoyaltyService,
   ) {}
 
   ngOnInit(): void {
@@ -105,6 +113,9 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.entitySvc.list().subscribe(entidades => this.entidadesDisponibles = entidades);
     this.centrosSvc.list().subscribe({
       next: cs => { this.centros = cs.filter(c => c.isActive).sort((a, b) => a.sucursal.localeCompare(b.sucursal)); },
+    });
+    this.loyalty.listarReasons().subscribe({
+      next: rs => { this.ajustes = [...rs].sort((a, b) => a.nombre.localeCompare(b.nombre)); },
     });
 
     // Cuando cualquier admin modifique un rol, refrescar la lista en tiempo real
@@ -260,6 +271,8 @@ export class UsersComponent implements OnInit, OnDestroy {
         isSystem: role.isSystem ?? false,
         error: null, saving: false,
       };
+      this.roleAjustesTodos = role.todosLosAjustes === true;
+      this.roleAjustesSel   = new Set(this.roleAjustesTodos ? this.ajustes.map(a => a.id) : (role.ajustesVisiblesIds ?? []));
     } else {
       this.roleModal = {
         show: true, mode: 'create',
@@ -267,9 +280,21 @@ export class UsersComponent implements OnInit, OnDestroy {
         isSystem: false, error: null, saving: false,
       };
       this.roleModalValueEdited = false;
+      this.roleAjustesTodos = false;
+      this.roleAjustesSel   = new Set();
     }
     this.deletingRole       = null;
     this.roleModalPermSearch = '';
+  }
+
+  toggleRoleAjuste(id: number): void {
+    if (this.roleAjustesSel.has(id)) this.roleAjustesSel.delete(id); else this.roleAjustesSel.add(id);
+    this.roleAjustesTodos = this.ajustes.length > 0 && this.ajustes.every(a => this.roleAjustesSel.has(a.id));
+  }
+
+  toggleRoleAjustesTodos(): void {
+    this.roleAjustesTodos = !this.roleAjustesTodos;
+    this.roleAjustesSel   = new Set(this.roleAjustesTodos ? this.ajustes.map(a => a.id) : []);
   }
 
   closeRoleForm(): void {
@@ -462,6 +487,81 @@ export class UsersComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── Ajustes de Lealtad visibles por usuario (2026-12-28) ────────────────────
+  // Mismo patrón que Sucursales arriba: solo el administrador asigna, [] sin "todos" = ninguno.
+  // Única diferencia real: el default es TRUE (ver AppUserRecord#todosLosAjustes) — un usuario que
+  // nunca fue tocado por esta pantalla sigue viendo el catálogo completo, no al revés.
+  showAjustesModal = false;
+  ajustesTarget: AppUserRecord | null = null;
+  ajustesSel = new Set<number>();
+  ajustesTodos = true;
+  ajustesSaving = false;
+  ajustesError: string | null = null;
+  ajustes: LoyaltyAdjustmentReason[] = [];
+
+  /** Solo el administrador asigna ajustes visibles (el backend también lo exige). */
+  get puedeAsignarAjustes(): boolean {
+    return this.auth.hasPermission('*');
+  }
+
+  /** Texto corto de lo que puede ver: todos / ninguno / nombres. */
+  resumenAjustes(u: AppUserRecord): string {
+    if (u.todosLosAjustes !== false) return 'todos';
+    return u.ajustesVisiblesIds?.length ? this.nombresAjustes(u.ajustesVisiblesIds) : 'ninguno';
+  }
+
+  nombresAjustes(ids: number[] | null | undefined): string {
+    return (ids ?? []).map(id => this.ajustes.find(a => a.id === id)?.nombre ?? `#${id}`).join(', ');
+  }
+
+  abrirAjustes(u: AppUserRecord): void {
+    this.ajustesTarget = u;
+    this.ajustesTodos = u.todosLosAjustes !== false;
+    this.ajustesSel = new Set(this.ajustesTodos ? this.ajustes.map(a => a.id) : (u.ajustesVisiblesIds ?? []));
+    this.ajustesError = null;
+    this.showAjustesModal = true;
+  }
+
+  cerrarAjustes(): void {
+    this.showAjustesModal = false;
+    this.ajustesTarget = null;
+  }
+
+  toggleAjuste(id: number): void {
+    if (this.ajustesSel.has(id)) this.ajustesSel.delete(id); else this.ajustesSel.add(id);
+    // Desmarcar uno quita "Todos"; marcarlos todos a mano equivale a "Todos".
+    this.ajustesTodos = this.ajustes.length > 0 && this.ajustes.every(a => this.ajustesSel.has(a.id));
+  }
+
+  toggleTodosAjustes(): void {
+    this.ajustesTodos = !this.ajustesTodos;
+    this.ajustesSel = new Set(this.ajustesTodos ? this.ajustes.map(a => a.id) : []);
+  }
+
+  guardarAjustes(): void {
+    if (!this.ajustesTarget) return;
+    const nombre = this.ajustesTarget.nombre || this.ajustesTarget.email;
+    const todos = this.ajustesTodos;
+    const ids = todos ? [] : [...this.ajustesSel];
+    this.ajustesSaving = true;
+    this.ajustesError = null;
+    this.userSvc.updateAjustesVisibles(this.ajustesTarget.id, ids, todos).subscribe({
+      next: (updated) => {
+        const idx = this.users.findIndex(u => u.id === updated.id);
+        if (idx !== -1) this.users[idx] = updated;
+        this.ajustesSaving = false;
+        this.cerrarAjustes();
+        this.toast.success(todos ? `${nombre} puede ver el catálogo completo de ajustes`
+          : ids.length ? `Ajustes visibles de ${nombre}: ${this.nombresAjustes(ids)}`
+          : `${nombre} ya no puede ver ningún ajuste`);
+      },
+      error: (err) => {
+        this.ajustesSaving = false;
+        this.ajustesError = err?.error?.error || err?.error?.message || 'Error al guardar los ajustes visibles';
+      },
+    });
+  }
+
   // ── Permisos extra por usuario individual ────────────────────────────────────
 
   abrirExtraPermisos(u: AppUserRecord): void {
@@ -606,7 +706,11 @@ export class UsersComponent implements OnInit, OnDestroy {
     const { mode, value, label, perms } = this.roleModal;
     const obs = mode === 'create'
       ? this.userSvc.createRoleDef({ value, label, permissions: perms })
-      : this.userSvc.patchRoleDef(value, { label, permissions: perms });
+      : this.userSvc.patchRoleDef(value, {
+          label, permissions: perms,
+          todosLosAjustes:    this.roleAjustesTodos,
+          ajustesVisiblesIds: this.roleAjustesTodos ? [] : [...this.roleAjustesSel],
+        });
 
     obs.subscribe({
       next: (saved) => {

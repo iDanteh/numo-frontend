@@ -9,11 +9,17 @@
   <!-- Conciliación Manual (rediseño 2026-12-18): tipografía del módulo -- Plus Jakarta
        Sans (títulos), DM Sans (cuerpo) e IBM Plex Mono (importes/folios/UUIDs). Se
        cargan acá, scope real de aplicación vive en conciliacion-manual.component.css
-       (.cm-wrap), nunca se tocó el font-family global del resto de la app. -->
+       (.cm-wrap), nunca se tocó el font-family global del resto de la app.
+       Lealtad (rediseño 2026-12-22, spec de diseño de Detalle de Tarjeta/Auditoría): el
+       módulo ya usaba 'Outfit'/'JetBrains Mono' en su CSS desde antes (ver
+       tarjeta-detail.component.css, auditoria-lealtad.component.css, etc.) pero nunca se
+       habían cargado acá — caían en silencio a system-ui/monospace genérico. Se suman al
+       MISMO link de abajo (nunca un segundo <link>, evita 2 handshakes a Google Fonts);
+       'Plus Jakarta Sans' ya estaba cargada arriba y el spec de Lealtad la reusa tal cual. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet">
 </head>
 <body>

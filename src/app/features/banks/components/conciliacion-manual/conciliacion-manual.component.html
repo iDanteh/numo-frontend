@@ -5,19 +5,18 @@
        tocar el banco/año/mes. Mismo criterio que .tc-filtros-sticky en
        transferencias-caja-panel.component.css. -->
   <div class="cm-top-sticky" #topStickyRef>
-    <div class="cm-head">
-      <a class="cm-back-btn" routerLink="/banks" title="Volver a bancos">
-        <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
-             stroke="currentColor" stroke-width="2.2">
-          <path d="M13 4l-7 6 7 6"/>
-        </svg>
-        Volver
-      </a>
-    </div>
-
     <div class="cm-barra">
       <div class="cm-barra-titulo">
-        <p class="cm-title">Conciliación Manual</p>
+        <div class="cm-titulo-fila">
+          <a class="cm-back-btn" routerLink="/banks" title="Volver a bancos">
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none"
+                 stroke="currentColor" stroke-width="2.2">
+              <path d="M13 4l-7 6 7 6"/>
+            </svg>
+            Volver
+          </a>
+          <p class="cm-title">Conciliación Manual</p>
+        </div>
         <p class="cm-sub">
           Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
           póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
@@ -36,7 +35,9 @@
           <button type="button" class="cm-periodo-flecha" (click)="mesAnterior()" aria-label="Mes anterior">
             <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 4l-7 6 7 6"/></svg>
           </button>
-          <span class="cm-periodo-label">{{ mesLabel(month) }} {{ year }}</span>
+          <select class="cm-periodo-mes" [(ngModel)]="month" (ngModelChange)="onFiltroChange()" aria-label="Mes">
+            <option *ngFor="let m of MESES" [ngValue]="m.value">{{ m.label }}</option>
+          </select>
           <button type="button" class="cm-periodo-flecha" (click)="mesSiguiente()" aria-label="Mes siguiente">
             <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4l7 6-7 6"/></svg>
           </button>
@@ -58,6 +59,30 @@
       <span class="cm-dot" [ngClass]="'cm-dot--' + corrida.estado" aria-hidden="true"></span>
       Corrida del {{ corrida.createdAt | date:'dd/MM/yyyy HH:mm' }} · {{ corrida.usuario.nombre }}
       <span class="cm-corrida-estado-txt">({{ corrida.estado }})</span>
+      <button type="button" class="cm-export-ni-btn" (click)="exportarPolizaNi()" [disabled]="exportandoPolizaNi">
+        {{ exportandoPolizaNi ? 'Generando…' : 'Exportar Póliza NI' }}
+      </button>
+    </div>
+    <div *ngIf="exportPolizaNiError && !exportFolioModalAbierto" class="cm-banner-reemplazada" role="alert">
+      {{ exportPolizaNiError }}
+    </div>
+
+    <!-- Modal de folio de la Póliza NI (reemplaza el window.prompt() genérico,
+         pedido explícito del usuario, 2026-12-22). -->
+    <div *ngIf="exportFolioModalAbierto" class="cm-folio-backdrop" (click)="cerrarExportFolioModal()">
+      <div class="cm-folio-modal" role="dialog" aria-modal="true" aria-label="Folio de la póliza NI" (click)="$event.stopPropagation()">
+        <p class="cm-folio-titulo">Exportar Póliza NI</p>
+        <p class="cm-folio-sub">Folio de la póliza (CONTPAQ) para esta corrida.</p>
+        <label class="cm-folio-campo">
+          <span>Folio</span>
+          <input type="text" inputmode="numeric" [(ngModel)]="exportFolioInput" (keydown.enter)="confirmarExportPolizaNi()" autofocus>
+        </label>
+        <p *ngIf="exportPolizaNiError" class="cm-folio-error">{{ exportPolizaNiError }}</p>
+        <div class="cm-folio-acciones">
+          <button type="button" class="cm-folio-btn cm-folio-btn--secundario" (click)="cerrarExportFolioModal()">Cancelar</button>
+          <button type="button" class="cm-folio-btn cm-folio-btn--primario" (click)="confirmarExportPolizaNi()">Exportar</button>
+        </div>
+      </div>
     </div>
 
     <div *ngIf="corridaSeleccionada?.estado === 'reemplazada'" class="cm-banner-reemplazada" role="status">
@@ -68,20 +93,35 @@
 
   <div class="cm-body">
 
-    <div *ngIf="!runIdSeleccionado && !historialLoading" class="cm-empty">
+    <div *ngIf="!runIdSeleccionado && !modoSinEstadoCuenta && !historialLoading" class="cm-empty">
       Elige una corrida del historial para ver el cruce con pólizas.
       <button type="button" class="cm-empty-btn" (click)="abrirHistorialDrawer()">Abrir historial de corridas</button>
+      <!-- Decisión de sesión 2026-12-24 ("Conciliación Manual sin estado de cuenta",
+           Opción B): opt-in explícito, visible SOLO cuando no hay ninguna corrida real
+           para este banco+mes -- si ya existe una, _cargarHistorial() la auto-selecciona
+           y este estado vacío nunca llega a mostrarse. -->
+      <button
+        type="button"
+        class="cm-empty-btn cm-empty-btn-secundario"
+        *ngIf="!historial.length"
+        (click)="verSinEstadoCuenta()"
+      >Ver movimientos de Numo sin estado de cuenta</button>
     </div>
 
-    <div *ngIf="historialLoading && !runIdSeleccionado" class="cm-state">Cargando corridas…</div>
+    <div *ngIf="historialLoading && !runIdSeleccionado && !modoSinEstadoCuenta" class="cm-state">Cargando corridas…</div>
     <div *ngIf="historialError" class="cm-state cm-state-error">{{ historialError }}</div>
 
-    <ng-container *ngIf="runIdSeleccionado">
+    <ng-container *ngIf="runIdSeleccionado || modoSinEstadoCuenta">
+      <!-- Mismo criterio que el banner de "corrida reemplazada" de arriba: informativo,
+           puramente de lectura -- este modo nunca persiste nada en ConciliacionRealRun. -->
+      <div *ngIf="modoSinEstadoCuenta && cruce" class="cm-banner-reemplazada" role="status">
+        Estás viendo los movimientos de Numo <strong>sin estado de cuenta cargado</strong> — ningún
+        movimiento puede marcarse como "conciliado" todavía. Cuando se cargue el estado de cuenta
+        real de este banco y mes, los que empaten pasarán a "conciliado".
+      </div>
+
       <div *ngIf="cruceLoading" class="cm-skeleton" aria-hidden="true">
         <span class="cm-sr-only">Cargando cruce con pólizas…</span>
-        <div class="cm-skeleton-metricas">
-          <span class="cm-skeleton-bar" *ngFor="let _ of [1,2,3,4]"></span>
-        </div>
         <div class="cm-skeleton-row" *ngFor="let _ of [1,2,3,4,5]">
           <span class="cm-skeleton-bar cm-skeleton-bar--xs"></span>
           <span class="cm-skeleton-bar cm-skeleton-bar--sm"></span>
@@ -93,38 +133,14 @@
       </div>
 
       <div *ngIf="cruceError" class="cm-state cm-state-error">{{ cruceError }}</div>
-
-      <ng-container *ngIf="cruce && metricas as m">
-        <div class="cm-metricas">
-          <div class="cm-metrica">
-            <span class="cm-metrica-label">Total depósitos</span>
-            <span class="cm-metrica-valor">{{ m.totalDepositos | number:'1.2-2' }}</span>
-          </div>
-
-          <div class="cm-metrica">
-            <span class="cm-metrica-label">Total retiros</span>
-            <span class="cm-metrica-valor">{{ m.totalRetiros | number:'1.2-2' }}</span>
-          </div>
-
-          <div class="cm-metrica">
-            <span class="cm-metrica-label">Fase A · Conciliación Real</span>
-            <span class="cm-metrica-valor">{{ m.faseA.conciliado }} de {{ m.faseA.total }}</span>
-            <span class="cm-metrica-sub">{{ m.faseA.pendiente }} por revisar · {{ m.faseA.sinConciliar }} sin conciliar</span>
-          </div>
-
-          <div class="cm-metrica cm-metrica--faseb">
-            <span class="cm-metrica-label">Fase B · Póliza CONTPAQ</span>
-            <span class="cm-metrica-valor">{{ m.faseB.contabilizadas }} de {{ m.faseB.aplicables }} ({{ m.faseB.porcentaje }}%)</span>
-            <div class="cm-metrica-barra">
-              <div class="cm-metrica-barra-fill" [style.width.%]="m.faseB.porcentaje"></div>
-            </div>
-          </div>
-        </div>
-      </ng-container>
+      <div *ngIf="justificacionError" class="cm-state cm-state-error">{{ justificacionError }}</div>
 
       <app-conciliacion-manual-tabla
         *ngIf="cruce"
-        [lineas]="cruce.lineas">
+        [lineas]="cruce.lineas"
+        (guardarJustificacion)="guardarJustificacionManual($event)"
+        (eliminarJustificacion)="eliminarJustificacionManual($event)"
+        (vincularGuardado)="onVincularGuardado()">
       </app-conciliacion-manual-tabla>
     </ng-container>
 

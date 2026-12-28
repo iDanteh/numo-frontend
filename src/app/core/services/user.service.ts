@@ -28,6 +28,12 @@ export interface AppUserRecord {
   // todas; [] sin ella = NINGUNA (2026-11-06).
   sucursalIds?: number[];
   todasSucursales?: boolean;
+  // Ajustes de Lealtad (ids de LoyaltyAdjustmentReason) que puede VER este usuario — en
+  // Configuración de Tuberos y en el selector de motivo al aplicar un AJUSTE. Solo el
+  // administrador los asigna. A diferencia de sucursales, el default es TRUE (el catálogo ya es
+  // visible para todos hoy; ver User.js en el backend).
+  ajustesVisiblesIds?: number[];
+  todosLosAjustes?: boolean;
 }
 
 /** Rol con permisos retornado por GET /api/users/roles */
@@ -36,6 +42,11 @@ export interface RoleOption {
   label:       string;
   permissions: string[];   // ['*'] = acceso total (admin)
   isSystem?:   boolean;
+  // Ajustes de Lealtad (ids) que ve CUALQUIER usuario con este rol — base aditiva que se combina
+  // con lo propio de cada persona (AppUserRecord#ajustesVisiblesIds), nunca lo revoca. Default
+  // false/[] (2026-12-29): un rol nuevo no ve nada hasta configurarlo.
+  ajustesVisiblesIds?: number[];
+  todosLosAjustes?: boolean;
 }
 
 /** Permiso del catálogo retornado por GET /api/users/permissions */
@@ -65,7 +76,7 @@ export class UserService {
     return this.http.post<RoleOption>(`${this.api}/roles`, data);
   }
 
-  patchRoleDef(value: string, data: { label?: string; permissions?: string[] }): Observable<RoleOption> {
+  patchRoleDef(value: string, data: { label?: string; permissions?: string[]; ajustesVisiblesIds?: number[]; todosLosAjustes?: boolean }): Observable<RoleOption> {
     return this.http.patch<RoleOption>(`${this.api}/roles/${value}`, data);
   }
 
@@ -115,5 +126,10 @@ export class UserService {
 
   updateExtraPermissions(id: number, extraPermissions: string[]): Observable<AppUserRecord> {
     return this.http.patch<AppUserRecord>(`${this.api}/${id}/permissions`, { extraPermissions });
+  }
+
+  /** Reemplaza los ajustes de Lealtad que puede ver el usuario (todos=true → catálogo completo; [] → ninguno). Solo administrador. */
+  updateAjustesVisibles(id: number, ajustesVisiblesIds: number[], todos = false): Observable<AppUserRecord> {
+    return this.http.patch<AppUserRecord>(`${this.api}/${id}/ajustes-visibles`, { ajustesVisiblesIds, todos });
   }
 }

@@ -2,8 +2,11 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { AuditoriaLealtadComponent } from './auditoria-lealtad.component';
-import { LoyaltyService, LoyaltySecurityEvent, LoyaltyKoreVentaLog } from '../../../core/services/loyalty.service';
+import {
+  LoyaltyService, LoyaltySecurityEvent, LoyaltyKoreVentaLog, LoyaltyCongelamientoKoreEvento,
+} from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { Router } from '@angular/router';
 
 function evento(overrides: Partial<LoyaltySecurityEvent> = {}): LoyaltySecurityEvent {
   return {
@@ -30,18 +33,35 @@ function pagoKore(overrides: Partial<LoyaltyKoreVentaLog> = {}): LoyaltyKoreVent
   };
 }
 
+function eventoCongelamiento(overrides: Partial<LoyaltyCongelamientoKoreEvento> = {}): LoyaltyCongelamientoKoreEvento {
+  return {
+    tipoEvento: 'desactivacion_tarjeta',
+    cardId: 'card-1',
+    telefono: '5512345678',
+    nombreCliente: 'Juan Pérez',
+    fecha: '2026-12-22T10:00:00.000Z',
+    usuarioId: null,
+    usuarioNombre: null,
+    cambios: { activa: { antes: true, despues: false } },
+    ...overrides,
+  };
+}
+
 describe('AuditoriaLealtadComponent', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
   let auth: jasmine.SpyObj<AuthService>;
+  let router: jasmine.SpyObj<Router>;
   let comp: AuditoriaLealtadComponent;
 
   beforeEach(() => {
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore', 'listar']);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     loyalty.listarEventosSeguridad.and.returnValue(of({ total: 0, eventos: [] }));
     loyalty.listarVentasLogKore.and.returnValue(of({ total: 0, logs: [] }));
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 0, eventos: [] }));
     auth.hasPermission.and.returnValue(true); // default: todos los permisos, como admin
-    comp = new AuditoriaLealtadComponent(loyalty, auth);
+    comp = new AuditoriaLealtadComponent(loyalty, auth, router);
   });
 
   describe('ngOnInit() — arranca en la pestaña correcta según permisos', () => {
@@ -172,6 +192,45 @@ describe('AuditoriaLealtadComponent', () => {
     });
   });
 
+  describe('irATarjetaPorTelefono() — resuelve la tarjeta real por teléfono (spec de diseño, teléfono clickable)', () => {
+    it('si encuentra una tarjeta con ESE teléfono exacto, navega a su detalle', () => {
+      loyalty.listar.and.returnValue(of({
+        cards: [{ id: 'card-9', telefono: '5512345678' } as any, { id: 'card-9999', telefono: '5590009999' } as any],
+        total: 2, page: 1, limit: 5, pages: 1,
+      }));
+      const ev = jasmine.createSpyObj('Event', ['stopPropagation']);
+
+      comp.irATarjetaPorTelefono('5512345678', ev);
+
+      expect(ev.stopPropagation).toHaveBeenCalled();
+      expect(loyalty.listar).toHaveBeenCalledWith({ search: '5512345678', limit: 5 });
+      expect(router.navigate).toHaveBeenCalledWith(['/lealtad/tarjetas', 'card-9']);
+    });
+
+    it('si `search` trae resultados pero NINGUNO con ese teléfono exacto, informa el error en vez de navegar', () => {
+      loyalty.listar.and.returnValue(of({
+        cards: [{ id: 'card-x', telefono: '5500000000' } as any],
+        total: 1, page: 1, limit: 5, pages: 1,
+      }));
+      const ev = jasmine.createSpyObj('Event', ['stopPropagation']);
+
+      comp.irATarjetaPorTelefono('5512345678', ev);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(comp.error).toBe('No se encontró una tarjeta con ese teléfono.');
+    });
+
+    it('si la búsqueda falla, informa el error sin navegar', () => {
+      loyalty.listar.and.returnValue(throwError(() => ({ error: {} })));
+      const ev = jasmine.createSpyObj('Event', ['stopPropagation']);
+
+      comp.irATarjetaPorTelefono('5512345678', ev);
+
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(comp.error).toBe('No se pudo buscar la tarjeta asociada a ese teléfono.');
+    });
+  });
+
   describe('cambiarPestana() carga pagos-kore la primera vez que se abre', () => {
     it('al cambiar a "pagos-kore" sin datos todavía, carga la lista', () => {
       comp.cambiarPestana('pagos-kore');
@@ -291,6 +350,133 @@ describe('AuditoriaLealtadComponent', () => {
       expect(comp.payloadFormateado({ serieFolio: 'A0-1' })).toBe(JSON.stringify({ serieFolio: 'A0-1' }, null, 2));
     });
   });
+
+  describe('cambiarPestana() carga congelamiento-kore la primera vez que se abre', () => {
+    it('al cambiar a "congelamiento-kore" sin datos todavía, carga la lista', () => {
+      comp.cambiarPestana('congelamiento-kore');
+      expect(comp.pestana).toBe('congelamiento-kore');
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalled();
+    });
+
+    it('si ya había datos cargados, no vuelve a pedir la lista', () => {
+      comp.eventosCongelamiento = [eventoCongelamiento()];
+      comp.cambiarPestana('congelamiento-kore');
+      expect(loyalty.listarAuditoriaCongelamientoKore).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cargarCongelamientoKore()', () => {
+    it('camino feliz: carga eventos y total, apaga loading', () => {
+      const ev = eventoCongelamiento();
+      loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 1, eventos: [ev] }));
+
+      comp.cargarCongelamientoKore();
+
+      expect(comp.eventosCongelamiento).toEqual([ev]);
+      expect(comp.totalCongelamiento).toBe(1);
+      expect(comp.loadingCongelamiento).toBe(false);
+      expect(comp.errorCongelamiento).toBe('');
+    });
+
+    it('error: expone un mensaje y apaga loading', () => {
+      loyalty.listarAuditoriaCongelamientoKore.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+      comp.cargarCongelamientoKore();
+      expect(comp.errorCongelamiento).toBe('boom');
+      expect(comp.loadingCongelamiento).toBe(false);
+    });
+
+    it('manda los filtros vacíos como undefined al service', () => {
+      comp.cargarCongelamientoKore();
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalledWith(jasmine.objectContaining({
+        desde: undefined, hasta: undefined, limit: comp.LIMIT, offset: 0,
+      }));
+    });
+  });
+
+  describe('aplicarFiltrosCongelamiento() / limpiarFiltrosCongelamiento()', () => {
+    it('aplicarFiltrosCongelamiento() reinicia la paginación a 0', () => {
+      comp.offsetCongelamiento = 100;
+      comp.aplicarFiltrosCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalled();
+    });
+
+    it('limpiarFiltrosCongelamiento() borra todos los filtros', () => {
+      comp.desdeCongelamiento = '2026-12-01';
+      comp.hastaCongelamiento = '2026-12-22';
+      comp.searchCongelamiento = '5512345678';
+
+      comp.limpiarFiltrosCongelamiento();
+
+      expect(comp.desdeCongelamiento).toBe('');
+      expect(comp.hastaCongelamiento).toBe('');
+      expect(comp.searchCongelamiento).toBe('');
+    });
+  });
+
+  describe('filtrosCongelamientoActivos (buscador por teléfono/nombre, 2026-12-22)', () => {
+    it('es true con searchCongelamiento activo, aunque no haya rango de fechas', () => {
+      comp.searchCongelamiento = 'Juan';
+      expect(comp.filtrosCongelamientoActivos).toBe(true);
+    });
+
+    it('aplicarFiltrosCongelamiento() manda `search` recortado, o undefined si está vacío', () => {
+      comp.searchCongelamiento = '  5512345678  ';
+      comp.aplicarFiltrosCongelamiento();
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalledWith(jasmine.objectContaining({ search: '5512345678' }));
+
+      comp.searchCongelamiento = '   ';
+      comp.aplicarFiltrosCongelamiento();
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalledWith(jasmine.objectContaining({ search: undefined }));
+    });
+  });
+
+  describe('onRangoCongelamiento()', () => {
+    it('setea desde/hasta y vuelve a pedir la lista', () => {
+      comp.onRangoCongelamiento({ fechaInicio: '2026-12-01', fechaFin: '2026-12-22' });
+      expect(comp.desdeCongelamiento).toBe('2026-12-01');
+      expect(comp.hastaCongelamiento).toBe('2026-12-22');
+      expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalled();
+    });
+  });
+
+  describe('paginación de congelamiento-kore', () => {
+    it('paginaSiguienteCongelamiento() avanza el offset si hay más páginas', () => {
+      comp.totalCongelamiento = 120;
+      comp.offsetCongelamiento = 0;
+      comp.paginaSiguienteCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(comp.LIMIT);
+    });
+
+    it('paginaSiguienteCongelamiento() no hace nada si ya se llegó al final', () => {
+      comp.totalCongelamiento = 10;
+      comp.offsetCongelamiento = 0;
+      comp.paginaSiguienteCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+    });
+
+    it('paginaAnteriorCongelamiento() retrocede sin bajar de 0', () => {
+      comp.offsetCongelamiento = comp.LIMIT;
+      comp.paginaAnteriorCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+      comp.paginaAnteriorCongelamiento();
+      expect(comp.offsetCongelamiento).toBe(0);
+    });
+  });
+
+  describe('tipoEventoCongelamientoLabel() / detalleCongelamiento()', () => {
+    it('etiqueta cada tipoEvento', () => {
+      expect(comp.tipoEventoCongelamientoLabel('desactivacion_tarjeta')).toBe('Desactivación de tarjeta');
+      expect(comp.tipoEventoCongelamientoLabel('cancelacion_puntos')).toBe('Cancelación de puntos');
+    });
+
+    it('arma el detalle según tipoEvento', () => {
+      expect(comp.detalleCongelamiento(eventoCongelamiento({ tipoEvento: 'desactivacion_tarjeta' }))).toContain('activa');
+      expect(comp.detalleCongelamiento(eventoCongelamiento({
+        tipoEvento: 'cancelacion_puntos', puntos: '-50.00', saldoResultante: '0.00',
+      }))).toBe('-50.00 pts (saldo resultante: 0.00)');
+    });
+  });
 });
 
 /**
@@ -303,11 +489,15 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
   let auth: jasmine.SpyObj<AuthService>;
 
+  let router: jasmine.SpyObj<Router>;
+
   async function montar(permisos: string[]): Promise<void> {
-    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore']);
+    loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', ['listarEventosSeguridad', 'listarVentasLogKore', 'listarAuditoriaCongelamientoKore', 'listar']);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
+    router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     loyalty.listarEventosSeguridad.and.returnValue(of({ total: 0, eventos: [] }));
     loyalty.listarVentasLogKore.and.returnValue(of({ total: 0, logs: [] }));
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({ total: 0, eventos: [] }));
     auth.hasPermission.and.callFake((p: string) => permisos.includes(p));
 
     await TestBed.configureTestingModule({
@@ -315,6 +505,7 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
       providers: [
         { provide: LoyaltyService, useValue: loyalty },
         { provide: AuthService, useValue: auth },
+        { provide: Router, useValue: router },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -322,7 +513,7 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     fixture = TestBed.createComponent(AuditoriaLealtadComponent);
   }
 
-  it('con loyalty:auditoria Y loyalty:config, muestra las 4 pestañas', async () => {
+  it('con loyalty:auditoria Y loyalty:config, muestra las 5 pestañas', async () => {
     await montar(['loyalty:auditoria', 'loyalty:config']);
     fixture.detectChanges();
 
@@ -331,15 +522,78 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     expect(texto).toContain('Ventas fallidas');
     expect(texto).toContain('Retiros');
     expect(texto).toContain('Pagos Kore');
+    expect(texto).toContain('Congelamiento Kore');
   });
 
-  it('SOLO con loyalty:config, oculta "Eventos OTP" y "Pagos Kore" (mismo permiso: loyalty:auditoria)', async () => {
+  it('SOLO con loyalty:config, oculta "Eventos OTP", "Pagos Kore" y "Congelamiento Kore" (mismo permiso: loyalty:auditoria)', async () => {
     await montar(['loyalty:config']);
     fixture.detectChanges();
 
     const texto = fixture.nativeElement.textContent;
     expect(texto).not.toContain('Eventos OTP');
     expect(texto).not.toContain('Pagos Kore');
+    expect(texto).not.toContain('Congelamiento Kore');
+  });
+
+  it('pestaña "Congelamiento Kore": renderiza fecha/teléfono/cliente/evento/detalle para ambos tipos de evento (ya no el UUID crudo)', async () => {
+    await montar(['loyalty:auditoria']);
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({
+      total: 2,
+      eventos: [
+        eventoCongelamiento({ cardId: 'card-a', telefono: '5512345678', nombreCliente: 'Juan Pérez', tipoEvento: 'desactivacion_tarjeta' }),
+        eventoCongelamiento({
+          cardId: 'card-b', telefono: '5598765432', nombreCliente: 'Ana López',
+          tipoEvento: 'cancelacion_puntos', puntos: '-50.00', saldoResultante: '0.00', cambios: undefined,
+        }),
+      ],
+    }));
+    fixture.detectChanges();
+    fixture.componentInstance.cambiarPestana('congelamiento-kore');
+    fixture.detectChanges();
+
+    const texto = fixture.nativeElement.textContent;
+    expect(texto).not.toContain('card-a');
+    expect(texto).not.toContain('card-b');
+    expect(texto).toContain('5512345678');
+    expect(texto).toContain('Juan Pérez');
+    expect(texto).toContain('Desactivación de tarjeta');
+    expect(texto).toContain('5598765432');
+    expect(texto).toContain('Ana López');
+    expect(texto).toContain('Cancelación de puntos');
+    expect(texto).toContain('-50.00');
+  });
+
+  it('pestaña "Congelamiento Kore": el teléfono es clickable y navega a la tarjeta encontrada', async () => {
+    await montar(['loyalty:auditoria']);
+    loyalty.listarAuditoriaCongelamientoKore.and.returnValue(of({
+      total: 1, eventos: [eventoCongelamiento({ telefono: '5512345678' })],
+    }));
+    loyalty.listar.and.returnValue(of({
+      cards: [{ id: 'card-9', telefono: '5512345678' } as any], total: 1, page: 1, limit: 5, pages: 1,
+    }));
+    fixture.detectChanges();
+    fixture.componentInstance.cambiarPestana('congelamiento-kore');
+    fixture.detectChanges();
+
+    const link: HTMLElement = fixture.nativeElement.querySelector('.al-telefono-link');
+    expect(link).not.toBeNull();
+    link.click();
+
+    expect(loyalty.listar).toHaveBeenCalledWith({ search: '5512345678', limit: 5 });
+    expect(router.navigate).toHaveBeenCalledWith(['/lealtad/tarjetas', 'card-9']);
+  });
+
+  it('pestaña "Congelamiento Kore": el buscador manda `search` y reinicia la paginación', async () => {
+    await montar(['loyalty:auditoria']);
+    fixture.componentInstance.cambiarPestana('congelamiento-kore');
+    fixture.detectChanges();
+    loyalty.listarAuditoriaCongelamientoKore.calls.reset();
+
+    fixture.componentInstance.searchCongelamiento = '5512345678';
+    const boton: HTMLElement = fixture.nativeElement.querySelector('.al-filter-btn');
+    boton.click();
+
+    expect(loyalty.listarAuditoriaCongelamientoKore).toHaveBeenCalledWith(jasmine.objectContaining({ search: '5512345678' }));
   });
 
   it('pestaña "Pagos Kore": renderiza fecha/endpoint/resultado, payload colapsado por default, se expande al hacer clic', async () => {
@@ -386,6 +640,35 @@ describe('AuditoriaLealtadComponent — template real (TestBed)', () => {
     await montar(['loyalty:auditoria']);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sin eventos para estos filtros.');
+  });
+
+  describe('columna "Teléfono" clickable (spec de diseño: "Teléfonos vinculados a tarjetas existentes son clicables")', () => {
+    it('renderiza el teléfono como link clickable que navega a la tarjeta encontrada (compilador real)', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({ total: 1, eventos: [evento({ telefono: '5512345678' })] }));
+      loyalty.listar.and.returnValue(of({
+        cards: [{ id: 'card-9', telefono: '5512345678' } as any], total: 1, page: 1, limit: 5, pages: 1,
+      }));
+      fixture.detectChanges();
+
+      const link: HTMLElement = fixture.nativeElement.querySelector('.al-telefono-link');
+      expect(link).not.toBeNull();
+      expect(link.textContent).toContain('5512345678');
+      link.click();
+
+      expect(loyalty.listar).toHaveBeenCalledWith({ search: '5512345678', limit: 5 });
+      expect(router.navigate).toHaveBeenCalledWith(['/lealtad/tarjetas', 'card-9']);
+    });
+
+    it('sin teléfono en el evento, muestra el placeholder "—" sin link', async () => {
+      await montar(['loyalty:auditoria']);
+      loyalty.listarEventosSeguridad.and.returnValue(of({ total: 1, eventos: [evento({ telefono: null })] }));
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.al-telefono-link')).toBeNull();
+      const celda = fixture.nativeElement.querySelector('td.al-telefono');
+      expect(celda.textContent.trim()).toBe('—');
+    });
   });
 
   describe('columna "Entrega WhatsApp" (webhook de estado de Meta, 2026-11-30)', () => {

@@ -187,6 +187,14 @@ describe('LoyaltyService', () => {
     service.listarReasons().subscribe();
     const req = httpMock.expectOne(`${apiBase}/loyalty/reasons`);
     expect(req.request.method).toBe('GET');
+    expect(req.request.params.has('soloVisibles')).toBe(false);
+    req.flush([]);
+  });
+
+  it('listarReasons({ soloVisibles: true }): agrega ?soloVisibles=true (restricción de visibilidad del selector)', () => {
+    service.listarReasons({ categoria: 'ajuste', soloVisibles: true }).subscribe();
+    const req = httpMock.expectOne(r => r.url === `${apiBase}/loyalty/reasons` && r.params.get('soloVisibles') === 'true');
+    expect(req.request.params.get('categoria')).toBe('ajuste');
     req.flush([]);
   });
 

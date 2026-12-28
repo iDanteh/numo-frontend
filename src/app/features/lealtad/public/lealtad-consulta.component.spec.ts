@@ -55,6 +55,15 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  // Rediseño DESIGN_SPEC.md (2026-12-23): correo/fecha de nacimiento/foto ahora viven detrás de
+  // la pestaña "Perfil" (antes siempre visibles en la vista de resultado) — los tests que los
+  // ejercitan necesitan cambiar de pestaña primero. Pura navegación de UI, el comportamiento real
+  // (guardar/bloquear/actualizar) es exactamente el mismo de siempre.
+  function irAPerfil(): void {
+    fixture.nativeElement.querySelector('[data-testid="consulta-tab-perfil"]').click();
+    fixture.detectChanges();
+  }
+
   it('starts on paso 1 (teléfono) with no sidebar/staff chrome, no NIP field', () => {
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
@@ -69,7 +78,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     const header: HTMLElement = fixture.nativeElement.querySelector('.pc-header');
     expect(header.querySelector('img[src="tyc-logo.png"]')).toBeTruthy();
-    expect(header.querySelector('img[src="MaestroBetoGrande.png"]')).toBeFalsy();
+    expect(header.querySelector('img[src="maestro-llave.svg"]')).toBeFalsy();
     expect(header.querySelector('.pc-header-badge')).toBeFalsy();
     expect(header.textContent).not.toContain('TUBEROS');
     expect(header.textContent).not.toContain('LEALTAD');
@@ -86,7 +95,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
 
     const header: HTMLElement = fixture.nativeElement.querySelector('.pc-header');
     expect(header.querySelector('img[src="tyc-logo.png"]')).toBeTruthy();
-    expect(header.querySelector('img[src="MaestroBetoGrande.png"]')).toBeFalsy();
+    expect(header.querySelector('img[src="maestro-llave.svg"]')).toBeFalsy();
   });
 
   it('requesting a code moves to paso 2 and shows the generic mensaje from the backend', () => {
@@ -137,9 +146,9 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-historial"]')).toBeFalsy();
 
     // 2026-11-03: una vez autenticado (result truthy), el header vuelve al badge circular
-    // con MaestroBetoGrande.png de siempre, con el título de marca ahora en "TUBEROS".
+    // con maestro-llave.svg de siempre, con el título de marca ahora en "TUBEROS".
     const header: HTMLElement = fixture.nativeElement.querySelector('.pc-header');
-    expect(header.querySelector('img[src="MaestroBetoGrande.png"]')).toBeTruthy();
+    expect(header.querySelector('img[src="maestro-llave.svg"]')).toBeTruthy();
     expect(header.querySelector('.pc-header-badge')).toBeTruthy();
     expect(header.textContent).toContain('TUBEROS');
     expect(header.textContent).not.toContain('LEALTAD');
@@ -279,6 +288,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
     setInput('consulta-email', 'cliente@correo.com');
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-email-guardar"]').click();
@@ -320,6 +330,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
     tick();
     fixture.detectChanges();
 
@@ -368,6 +379,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
     setInput('consulta-fecha-nacimiento', '2000-01-15');
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-fecha-nacimiento-guardar"]').click();
@@ -398,6 +410,7 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
     fixture.detectChanges();
+    irAPerfil();
 
     const archivo = new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' });
     const fileInput: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="consulta-foto-input"]');
@@ -419,6 +432,307 @@ describe('LealtadConsultaComponent — template real (TestBed)', () => {
     expect(fileInput.disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-foto-guardar"]')).toBeFalsy();
     expect(fixture.nativeElement.querySelector('[data-testid="consulta-foto-actualizar"]')).toBeTruthy();
+  });
+
+  // Rediseño DESIGN_SPEC.md (2026-12-23) — pestañas Resumen/Movimientos/Perfil, franja de
+  // filtro y modal de detalle. Puramente de UI (nunca toca el backend), ver comentario de
+  // Vista/FiltroMovimiento en el componente.
+  describe('rediseño: pestañas, filtro de movimientos y modal de detalle', () => {
+    const conHistorial: LoyaltyConsultaPublicaResult = {
+      nombre: 'Juan', nivel: 'Plata', saldoPuntos: 123.45,
+      movimientos: [
+        { fecha: '2026-12-01T13:20:00.000Z', tipoLabel: 'Ajuste', puntos: 200, saldoAnterior: 214.76, saldoActual: 414.76 },
+        { fecha: '2026-11-20T10:00:00.000Z', tipoLabel: 'Canje', puntos: -10, saldoAnterior: 133.45, saldoActual: 123.45 },
+        { fecha: '2026-10-20T10:00:00.000Z', tipoLabel: 'Bonificación', puntos: 100, saldoAnterior: 33.45, saldoActual: 133.45 },
+      ],
+    };
+
+    function entrarConHistorial(): void {
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(conHistorial));
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+    }
+
+    it('arranca en la pestaña Resumen, con la vista previa de movimientos (no la lista completa)', () => {
+      entrarConHistorial();
+      expect(fixture.componentInstance.vista).toBe('resumen');
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-historial"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-movs-buscador"]')).toBeFalsy();
+    });
+
+    it('"Ver todos" (resumen) y la pestaña inferior "Movimientos" llevan al mismo modo completo', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-resumen-ver-todos"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.vista).toBe('movimientos');
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-movs-buscador"]')).toBeTruthy();
+      const texto = fixture.nativeElement.textContent as string;
+      expect(texto).toContain('Ajuste');
+      expect(texto).toContain('Canje');
+      expect(texto).toContain('Bonificación');
+    });
+
+    it('la franja de resumen filtra por bucket y navega a Movimientos en un solo tap', () => {
+      entrarConHistorial();
+      const botones = fixture.nativeElement.querySelectorAll('.pc-pass-strip-cell');
+      (botones[2] as HTMLButtonElement).click(); // 3ra columna: Canjes
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.vista).toBe('movimientos');
+      expect(fixture.componentInstance.filtroMovimiento).toBe('canjes');
+      const filas = fixture.nativeElement.querySelectorAll('.pc-mov-row--full');
+      expect(filas.length).toBe(1);
+      expect((filas[0] as HTMLElement).textContent).toContain('Canje');
+    });
+
+    it('el buscador de texto filtra por tipoLabel dentro de la pestaña Movimientos', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-tab-movimientos"]').click();
+      fixture.detectChanges();
+      setInput('consulta-movs-buscador', 'bonific');
+      fixture.detectChanges();
+
+      const filas = fixture.nativeElement.querySelectorAll('.pc-mov-row--full');
+      expect(filas.length).toBe(1);
+      expect((filas[0] as HTMLElement).textContent).toContain('Bonificación');
+    });
+
+    it('tocar un movimiento abre el modal de detalle con saldo anterior/posterior, sin folio/sucursal (no existen en el payload)', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('.pc-mov-row').click();
+      fixture.detectChanges();
+
+      const modal: HTMLElement = fixture.nativeElement.querySelector('[data-testid="consulta-mov-detalle-modal"]');
+      expect(modal).toBeTruthy();
+      expect(modal.textContent).toContain('214.76');
+      expect(modal.textContent).toContain('414.76');
+      expect(modal.textContent).not.toContain('Sucursal');
+      expect(modal.textContent).not.toContain('Folio');
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-mov-detalle-cerrar"]').click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-mov-detalle-modal"]')).toBeFalsy();
+    });
+
+    it('nuevaConsulta() ("Salir") vuelve la vista a Resumen', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-tab-movimientos"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.vista).toBe('movimientos');
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-salir"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.vista).toBe('resumen');
+    });
+
+    // Gap-analysis vs. mockup "Tuberos — Referencia de rediseño móvil" (2026-12-23) — el día de
+    // HOY (zona America/Mexico_City) tiene su propio grupo con fecha completa, separado de los
+    // meses anteriores (Title Case, coma, nunca "de" entre mes y año).
+    it('agrupa el movimiento de HOY con su fecha completa, separado de un mes anterior en Title Case', () => {
+      const conHistorialHoy: LoyaltyConsultaPublicaResult = {
+        nombre: 'Juan', nivel: 'Plata', saldoPuntos: 123.45,
+        movimientos: [
+          { fecha: new Date().toISOString(), tipoLabel: 'Ajuste', puntos: 10, saldoAnterior: 113.45, saldoActual: 123.45 },
+          { fecha: '2026-10-20T10:00:00.000Z', tipoLabel: 'Bonificación', puntos: 100, saldoAnterior: 23.45, saldoActual: 123.45 },
+        ],
+      };
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(conHistorialHoy));
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+
+      const grupos = fixture.componentInstance.movimientosAgrupados;
+      expect(grupos.length).toBe(2);
+      expect(grupos[0].mesLabel).toMatch(/^\d{1,2} de [a-záéíóú]+, \d{4}$/);
+      expect(grupos[1].mesLabel).toBe('Octubre, 2026');
+    });
+
+    // Tabs sin contador en móvil (< 640px, sección 4.5 + mockup "02") — 100% CSS (nunca JS de
+    // resize): ambas etiquetas y el contador conviven en el DOM, el breakpoint solo decide cuál
+    // se ve. Acá solo se prueba que el markup exista, no el resultado visual del media query.
+    it('el tab "Acumulación" trae etiqueta corta/larga y los 4 tabs traen su contador bajo pc-tab-count', () => {
+      entrarConHistorial();
+      fixture.nativeElement.querySelector('[data-testid="consulta-tab-movimientos"]').click();
+      fixture.detectChanges();
+
+      const tabs = fixture.nativeElement.querySelectorAll('.pc-tab');
+      expect(tabs.length).toBe(4);
+      expect(fixture.nativeElement.querySelectorAll('.pc-tab-count').length).toBe(4);
+
+      const tabAcumulacion = tabs[1] as HTMLElement;
+      expect(tabAcumulacion.querySelector('.pc-tab-label-corta')?.textContent).toBe('Abonos');
+      expect(tabAcumulacion.querySelector('.pc-tab-label-larga')?.textContent).toBe('Acumulación');
+    });
+
+    // Ícono "+" cuando el perfil está incompleto (mockup "02"/"03") — reemplaza el ícono de
+    // persona de antes; el check del estado completo no se toca (ver otro describe más abajo).
+    it('muestra el ícono "+" (no el de persona) en la tira cuando el perfil está incompleto', () => {
+      entrarConHistorial();
+      const icono: HTMLElement = fixture.nativeElement.querySelector('.pc-perfil-tira-icon');
+      const path = icono.querySelector('svg path');
+      expect(path?.getAttribute('d')).toBe('M12 5v14M5 12h14');
+      expect(icono.querySelector('circle')).toBeFalsy();
+    });
+  });
+
+  // Asistente guiado de 3 pasos (sección 4.7.3, 2026-12-23) — atajo de alta por primera vez desde
+  // la tira "Completa tu información", comparte el estado con "Mi perfil" (sección 4.6).
+  describe('wizard guiado de 3 pasos ("Completa tu perfil")', () => {
+    function entrarPerfilIncompleto(): void {
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(RESULT_CON_SESION)); // sin email/fecha/foto → incompleto
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+    }
+
+    it('con perfil incompleto, tocar la tira abre el wizard en el paso 1 (no navega a la pestaña Perfil)', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardAbierto).toBe(true);
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+      expect(fixture.componentInstance.vista).toBe('resumen'); // nunca navegó a "Mi perfil"
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-modal"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-email"]')).toBeTruthy();
+    });
+
+    it('con perfil YA completo, tocar la tira navega a "Mi perfil" de siempre (no abre el wizard)', () => {
+      loyalty.solicitarCodigoRecuperacion.and.returnValue(of({ mensaje: 'ok' }));
+      loyalty.confirmarCodigoConsulta.and.returnValue(of({
+        ...RESULT_CON_SESION, emailContacto: 'ya@registrado.com', fechaNacimientoCliente: '2000-01-15', tieneFoto: true,
+      }));
+      fixture.detectChanges();
+      setInput('consulta-telefono', '5512345678');
+      fixture.nativeElement.querySelector('[data-testid="consulta-solicitar"]').click();
+      fixture.detectChanges();
+      setInput('consulta-codigo', '654321');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-submit"]').click();
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardAbierto).toBe(false);
+      expect(fixture.componentInstance.vista).toBe('perfil');
+    });
+
+    it('"Continuar" avanza de paso 1 a 2, y los segmentos de arriba permiten saltar libremente', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(2);
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-fecha"]')).toBeTruthy();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-ir-1"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+    });
+
+    it('"Omitir" limpia el campo del paso actual y avanza igual (cada campo es opcional)', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'algo-a-medio-escribir');
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-omitir"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.email).toBe('');
+      expect(fixture.componentInstance.wizardPaso).toBe(2);
+    });
+
+    it('"Atrás" retrocede un paso', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(2);
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-atras"]').click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+    });
+
+    it('un correo con formato inválido no avanza de paso y muestra el error', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'no-es-un-correo');
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardPaso).toBe(1);
+      expect(fixture.nativeElement.querySelector('[data-testid="consulta-wizard-email-error"]')).toBeTruthy();
+    });
+
+    it('llegar al paso 4 (resumen) y "Guardar información" guarda solo los campos con valor, y cierra el wizard', () => {
+      loyalty.guardarEmailConsulta.and.returnValue(of({ mensaje: 'ok', emailContacto: 'cliente@correo.com' }));
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'cliente@correo.com');
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-continuar"]').click(); // 1→2
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-omitir"]').click(); // 2→3 (sin fecha)
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-omitir"]').click(); // 3→4 (sin foto)
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardPaso).toBe(4);
+      const resumen: HTMLElement = fixture.nativeElement.querySelector('[data-testid="consulta-wizard-guardar"]').closest('.pc-modal-box');
+      expect(resumen.textContent).toContain('cliente@correo.com');
+      expect(resumen.textContent).toContain('Omitido');
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-guardar"]').click();
+      fixture.detectChanges();
+
+      expect(loyalty.guardarEmailConsulta).toHaveBeenCalledWith('5512345678', 'token-real', 'cliente@correo.com');
+      expect(fixture.componentInstance.wizardAbierto).toBe(false);
+    });
+
+    it('cerrar el wizard (click afuera) nunca limpia lo ya tipeado', () => {
+      entrarPerfilIncompleto();
+      fixture.nativeElement.querySelector('[data-testid="consulta-progreso"]').click();
+      fixture.detectChanges();
+      setInput('consulta-wizard-email', 'cliente@correo.com');
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[data-testid="consulta-wizard-modal"]').click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.wizardAbierto).toBe(false);
+      expect(fixture.componentInstance.email).toBe('cliente@correo.com');
+    });
   });
 });
 
@@ -894,6 +1208,68 @@ describe('LealtadConsultaComponent (lógica directa)', () => {
 
       expect(comp.fotoBloqueada).toBe(false);
       expect(comp.fotoPreviewUrl).toBeNull();
+    });
+  });
+
+  describe('wizardGuardarInformacion() — un fallo parcial no bloquea el cierre del wizard', () => {
+    beforeEach(() => {
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(RESULT_CON_SESION));
+      comp.telefono = '5512345678';
+      comp.codigo = '654321';
+      comp.consultar();
+    });
+
+    it('correo falla, fecha tiene éxito → ambos se intentan y el wizard cierra igual', () => {
+      loyalty.guardarEmailConsulta.and.returnValue(throwError(() => ({ status: 500 })));
+      loyalty.guardarFechaNacimientoConsulta.and.returnValue(of({ mensaje: 'ok', fechaNacimientoCliente: '2000-01-15' }));
+      comp.wizardAbierto = true;
+      comp.email = 'cliente@correo.com';
+      comp.fechaNacimiento = '2000-01-15';
+
+      comp.wizardGuardarInformacion();
+
+      expect(loyalty.guardarEmailConsulta).toHaveBeenCalled();
+      expect(loyalty.guardarFechaNacimientoConsulta).toHaveBeenCalled();
+      expect(comp.fechaNacimientoBloqueada).toBe(true);
+      expect(comp.emailBloqueado).toBe(false);
+      expect(comp.wizardAbierto).toBe(false);
+    });
+
+    it('sin ningún campo pendiente (todo vacío) → cierra directo, sin llamar a ningún service', () => {
+      comp.wizardAbierto = true;
+      comp.email = '';
+      comp.fechaNacimiento = '';
+      comp.fotoArchivo = null;
+
+      comp.wizardGuardarInformacion();
+
+      expect(loyalty.guardarEmailConsulta).not.toHaveBeenCalled();
+      expect(loyalty.guardarFechaNacimientoConsulta).not.toHaveBeenCalled();
+      expect(loyalty.guardarFotoConsulta).not.toHaveBeenCalled();
+      expect(comp.wizardAbierto).toBe(false);
+    });
+  });
+
+  describe('abrirWizard() — salta directo al primer campo pendiente', () => {
+    beforeEach(() => {
+      loyalty.confirmarCodigoConsulta.and.returnValue(of(RESULT_CON_SESION));
+      comp.telefono = '5512345678';
+      comp.codigo = '654321';
+      comp.consultar();
+    });
+
+    it('correo ya bloqueado, fecha pendiente → arranca en el paso 2', () => {
+      comp.emailBloqueado = true;
+      comp.abrirWizard();
+      expect(comp.wizardPaso).toBe(2);
+      expect(comp.wizardAbierto).toBe(true);
+    });
+
+    it('correo y fecha ya bloqueados, foto pendiente → arranca en el paso 3', () => {
+      comp.emailBloqueado = true;
+      comp.fechaNacimientoBloqueada = true;
+      comp.abrirWizard();
+      expect(comp.wizardPaso).toBe(3);
     });
   });
 

@@ -9,7 +9,7 @@ import {
   LoyaltyCambiarNipResult, LoyaltyMovimientoListResult, LoyaltyTierHistoryEntry, LoyaltyCardAuditLog,
   LoyaltyAcumulacionPayload, LoyaltyCanjePayload, LoyaltyAjustePayload, LoyaltyMovimientoResult,
   LoyaltyComisionesPreview, LoyaltyPagoComisionesPayload, LoyaltyPagoComisionesResult,
-  LoyaltyComprobanteComisionesConfig,
+  LoyaltyComprobanteComisionesConfig, LoyaltyComisionBonificacionConfig,
   LoyaltyPorcentajes, LoyaltyAdjustmentReason, LoyaltyAdjustmentReasonCategoria, LoyaltySucursal,
   LoyaltyGuardarPorcentajesPayload, LoyaltyConsultaCodigoMaxMesConfig,
   LoyaltySesionConsultaUsosMaxConfig, LoyaltyBackoffRegeneracionConfig,
@@ -29,6 +29,7 @@ import {
   LoyaltyKoreVentaFallida, LoyaltyKoreVentaRetiroConDeposito,
   LoyaltySecurityEventFilter, LoyaltySecurityEventListResult,
   LoyaltyKoreVentaLogFilter, LoyaltyKoreVentaLogListResult,
+  LoyaltyCongelamientoKoreFilter, LoyaltyCongelamientoKoreListResult,
   LoyaltyCardPendienteRevisionKoreListResult,
   LoyaltyCardsExportFilter, LoyaltyCardsExportResult,
   LoyaltyLedgerExportFilter, LoyaltyLedgerExportResult,
@@ -158,8 +159,12 @@ export class LoyaltyService {
   // pantalla sí necesita mostrar subtotal/total/montos ANTES de que el cajero confirme. El `id`
   // de la tarjeta no afecta el cálculo (depende solo del Serie-Folio) pero viaja en la URL para
   // que el permiso/idempotencia se validen en el mismo contexto que el POST de abajo.
-  previewComisiones(cardId: string, serieFolio: string): Observable<LoyaltyComisionesPreview> {
-    return this.api.get<LoyaltyComisionesPreview>(`/loyalty/cards/${cardId}/comisiones/preview`, { serieFolio });
+  previewComisiones(
+    cardId: string, serieFolio: string, opcionBonificacion: 'A' | 'B',
+  ): Observable<LoyaltyComisionesPreview> {
+    return this.api.get<LoyaltyComisionesPreview>(
+      `/loyalty/cards/${cardId}/comisiones/preview`, { serieFolio, opcionBonificacion },
+    );
   }
 
   registrarPagoComisiones(cardId: string, payload: LoyaltyPagoComisionesPayload): Observable<LoyaltyPagoComisionesResult> {
@@ -172,11 +177,11 @@ export class LoyaltyService {
   // propósito distinto del oficial (ver pago-comisiones-modal.component.ts#confirmar): así nunca se
   // acumulan archivos descargados de operaciones que el cajero todavía no confirmó.
   previewComprobantePago(
-    cardId: string, serieFolio: string,
+    cardId: string, serieFolio: string, opcionBonificacion: 'A' | 'B',
     agente: string | null, recibe: string | null,
   ): Observable<Blob> {
     return this.api.downloadBlob(`/loyalty/cards/${cardId}/comisiones/preview/comprobante`, {
-      serieFolio, agente, recibe,
+      serieFolio, opcionBonificacion, agente, recibe,
     });
   }
 
@@ -208,6 +213,19 @@ export class LoyaltyService {
     return this.api.put<LoyaltyComprobanteComisionesConfig>('/loyalty/config/comprobante-comisiones', valores);
   }
 
+  /** Bonificación de Pago de comisiones (2026-12-24, pedido explícito del usuario: "hazlo
+   *  completamente configurable") — Opción A/B de % efectivo+puntos. Mismo criterio que
+   *  obtenerComprobanteComisionesConfig/guardarComprobanteComisionesConfig. */
+  obtenerComisionBonificacionConfig(): Observable<LoyaltyComisionBonificacionConfig> {
+    return this.api.get<LoyaltyComisionBonificacionConfig>('/loyalty/config/comision-bonificacion');
+  }
+
+  guardarComisionBonificacionConfig(
+    valores: Partial<LoyaltyComisionBonificacionConfig>,
+  ): Observable<LoyaltyComisionBonificacionConfig> {
+    return this.api.put<LoyaltyComisionBonificacionConfig>('/loyalty/config/comision-bonificacion', valores);
+  }
+
   // Lectura de la config vigente — la edición (PUT /config/porcentajes, loyalty:config)
   // llega en PR7. Se necesita acá para el preview en vivo de puntos del
   // movimiento-modal (D11: sin % configurado, el backend rechaza con 422).
@@ -219,10 +237,16 @@ export class LoyaltyService {
   // ajuste" y "Catálogo de bonificaciones" (lealtad-config.component.ts, dos secciones separadas
   // sobre el mismo catálogo físico). Sin filtro trae ambas — mismo criterio que usa hoy el
   // selector de un AJUSTE nuevo en movimiento-modal.component.ts.
-  listarReasons(filtro: { soloActivos?: boolean; categoria?: LoyaltyAdjustmentReasonCategoria } = {}): Observable<LoyaltyAdjustmentReason[]> {
+  // `soloVisibles` (2026-12-28): SOLO lo manda el selector de "Registrar ajuste"/"Registrar
+  // bonificación" (movimiento-modal) — aplica la restricción de visibilidad por usuario
+  // (Usuarios → "Ajustes de Lealtad que puede ver"). El catálogo de administración
+  // (lealtad-config.component.ts) y las lecturas de historial/reportes NUNCA lo mandan: necesitan
+  // ver el catálogo completo para no perder la etiqueta de un ajuste ya aplicado antes.
+  listarReasons(filtro: { soloActivos?: boolean; categoria?: LoyaltyAdjustmentReasonCategoria; soloVisibles?: boolean } = {}): Observable<LoyaltyAdjustmentReason[]> {
     const params: Record<string, unknown> = {};
     if (filtro.soloActivos !== undefined) params['soloActivos'] = filtro.soloActivos;
     if (filtro.categoria)                 params['categoria']   = filtro.categoria;
+    if (filtro.soloVisibles)              params['soloVisibles'] = true;
     return this.api.get<LoyaltyAdjustmentReason[]>('/loyalty/reasons', params);
   }
 
@@ -477,6 +501,14 @@ export class LoyaltyService {
     return this.api.get<LoyaltyKoreVentaLogListResult>('/loyalty/kore/ventas-log', { ...filtro });
   }
 
+  // Auditoría del webhook de congelamiento por inactividad de Kore (2026-12-22, Opción C de la
+  // investigación cerrada con el usuario, loyalty:auditoria) — combina desactivacion_tarjeta
+  // (LoyaltyCardAuditLog) + cancelacion_puntos (LoyaltyPointsLedger). Ver
+  // loyalty-kore-congelamiento-auditoria.service.js.
+  listarAuditoriaCongelamientoKore(filtro: LoyaltyCongelamientoKoreFilter = {}): Observable<LoyaltyCongelamientoKoreListResult> {
+    return this.api.get<LoyaltyCongelamientoKoreListResult>('/loyalty/auditoria/congelamiento-kore', { ...filtro });
+  }
+
   // Consulta pública (D13: '/loyalty/public/' está excluido del uriMatcher de
   // AuthHttpInterceptor en app.module.ts — esta llamada sale sin Bearer, haya
   // o no sesión iniciada). Nunca se cachea: '/loyalty/' está en
@@ -663,9 +695,7 @@ export class LoyaltyService {
     return this.api.get<LoyaltyCardsExportResult>('/loyalty/cards', params);
   }
 
-  /** GET /loyalty/ledger/export (nuevo, 2026-10-29) — trae TODOS los movimientos que matchean el
-   *  filtro, sin paginar, con card/reason/centroCosto ya resueltos para exportar directo. */
-  exportarMovimientos(filtros: LoyaltyLedgerExportFilter = {}): Observable<LoyaltyLedgerExportResult> {
+  private _paramsLedgerExport(filtros: LoyaltyLedgerExportFilter): Record<string, unknown> {
     const params: Record<string, unknown> = {};
     if (filtros.fechaInicio)    params['fechaInicio']    = filtros.fechaInicio;
     if (filtros.fechaFin)       params['fechaFin']       = filtros.fechaFin;
@@ -677,7 +707,24 @@ export class LoyaltyService {
     if (filtros.telefono)              params['telefono']      = filtros.telefono;
     if (filtros.puntosMin != null)     params['puntosMin']     = filtros.puntosMin;
     if (filtros.puntosMax != null)     params['puntosMax']     = filtros.puntosMax;
-    return this.api.get<LoyaltyLedgerExportResult>('/loyalty/ledger/export', params);
+    return params;
+  }
+
+  /** GET /loyalty/ledger/export (nuevo, 2026-10-29) — trae TODOS los movimientos que matchean el
+   *  filtro, sin paginar, con card/reason/centroCosto ya resueltos para exportar directo. Exige
+   *  loyalty:reportes (2026-12-29) — NUNCA centroCostoId acá, ver exportarMovimientosPorCentro. */
+  exportarMovimientos(filtros: LoyaltyLedgerExportFilter = {}): Observable<LoyaltyLedgerExportResult> {
+    return this.api.get<LoyaltyLedgerExportResult>('/loyalty/ledger/export', this._paramsLedgerExport(filtros));
+  }
+
+  /** GET /loyalty/reportes/movimientos-por-centro (2026-12-29, separación de responsabilidades) —
+   *  ruta PROPIA del reporte "Movimientos por centro", con su propio permiso
+   *  (loyalty:reportes:por-centro) separado de exportarMovimientos/loyalty:reportes. Mismos
+   *  filtros + centroCostoId, que acá sí viaja (obligatorio o 'Todos' según el selector de la UI). */
+  exportarMovimientosPorCentro(filtros: LoyaltyLedgerExportFilter = {}): Observable<LoyaltyLedgerExportResult> {
+    const params = this._paramsLedgerExport(filtros);
+    if (filtros.centroCostoId != null) params['centroCostoId'] = filtros.centroCostoId;
+    return this.api.get<LoyaltyLedgerExportResult>('/loyalty/reportes/movimientos-por-centro', params);
   }
 
   /** GET /loyalty/reportes/anomalias (2026-12-21) — a diferencia de exportarMovimientos/

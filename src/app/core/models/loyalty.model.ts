@@ -292,6 +292,11 @@ export interface LoyaltyLedgerExportFilter {
   telefono?: string;
   puntosMin?: number;
   puntosMax?: number;
+  /** Centro de costo (2026-12-29, reporte "Movimientos por centro" mejorado) — filtro real del
+   *  lado del backend: antes este endpoint siempre traía TODOS los centros y el frontend agrupaba
+   *  en memoria; un gerente de sucursal que selecciona su propio centro no se baja el ledger
+   *  completo de la empresa. Ausente/undefined = "Todos" (comportamiento de siempre). */
+  centroCostoId?: number;
 }
 
 /** Una fila de GET /loyalty/ledger/export — forma propia del endpoint (no reutiliza
@@ -299,7 +304,10 @@ export interface LoyaltyLedgerExportFilter {
  *  exportar directo, en vez de los *Id sueltos que trae el ledger paginado normal). */
 export interface LoyaltyLedgerExportRow {
   card: { telefono: string; nombre: string };
-  reason: { nombre: string } | null;
+  /** `categoria` (2026-12-29): distingue, dentro de tipo='AJUSTE', un ajuste positivo tipo bono
+   *  ('bonificacion') de uno negativo/correctivo ('ajuste') — usado por el reporte "Movimientos
+   *  por centro" mejorado para separar las secciones "Bonos" y "Cargos". */
+  reason: { nombre: string; categoria?: 'ajuste' | 'bonificacion' } | null;
   centroCosto: { nombre: string; serieFacturacion: string | null } | null;
   tipo: LoyaltyMovimientoTipo;
   puntos: number;
@@ -319,6 +327,12 @@ export interface LoyaltyLedgerExportRow {
    *  LoyaltyPointsLedger.js#montoVenta). NO usar montoVentaTotal acá: esa columna es "solo
    *  auditoría, nunca se muestra en la UI" según su propio comentario en el modelo. */
   montoVenta?: number | null;
+  /** Monto en pesos del movimiento cuando NO es puntos (2026-12-29, agregado para el reporte
+   *  "Movimientos por centro" mejorado) — SOLO COMISION_EFECTIVO (el resto de los tipos siempre
+   *  null, ver comentario real de la columna en LoyaltyPointsLedger.js#montoAsociado). El backend
+   *  YA devolvía esta columna sin tipar (el modelo no tiene `attributes` restringidos en la query
+   *  raíz) — nunca se mostraba en ningún reporte antes de esto. */
+  montoAsociado?: number | null;
   /** Folio propio y dedicado de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO, ver
    *  el mismo campo en LoyaltyMovimiento. */
   folioComprobante?: number | null;
@@ -431,10 +445,18 @@ export interface LoyaltyComisionesPreview {
   /** Nombre de la sucursal resuelta por la serie (ej. "TYC HIDALGO") — mismo mecanismo que
    *  ACUMULACION, nunca elegido a mano. Alimenta "GASTO CON CARGO A" del comprobante impreso. */
   centroCostoNombre: string;
+  /** Si Kore ya acreditó puntos sobre esta venta, se retirarán al confirmar el pago (2026-12-24,
+   *  pedido explícito del usuario) — null si Kore nunca acreditó nada sobre este folio. */
+  puntosARetirar: number | null;
 }
 
 export interface LoyaltyPagoComisionesPayload {
   serieFolio: string;
+  /** Opción elegida por el cajero (2026-12-24, pedido explícito del usuario): 'A' = los % hoy
+   *  configurados como default (históricamente 8% efectivo / 2% puntos), 'B' = la mitad
+   *  (históricamente 4%/1%) — ambos % son configurables en Configuración de Tuberos, nunca un
+   *  valor intermedio. */
+  opcionBonificacion: 'A' | 'B';
   /** Obligatoria (mínimo 5 caracteres) — único rastro de auditoría del pago en efectivo, que no
    *  tiene ningún otro mecanismo de conciliación en el sistema todavía. */
   justificacionEfectivo: string;
@@ -449,9 +471,17 @@ export interface LoyaltyPagoComisionesPayload {
 }
 
 export interface LoyaltyPagoComisionesResult {
-  /** Null si el 2% redondeó a $0 (venta demasiado pequeña) — mismo criterio que ACUMULACION. */
+  /** Null si el % de puntos redondeó a $0 (venta demasiado pequeña) — mismo criterio que ACUMULACION. */
   movimientoPuntos: LoyaltyMovimiento | null;
   movimientoEfectivo: LoyaltyMovimiento;
+  /** Retiro de los puntos que Kore ya haya acreditado sobre esta venta (2026-12-24, pedido
+   *  explícito del usuario) — null si Kore nunca acreditó nada sobre este folio. */
+  movimientoRetiroPuntos: LoyaltyMovimiento | null;
+  /** Cuántos puntos se pudieron retirar realmente (puede ser menor al remanente de Kore si el
+   *  cliente ya había gastado parte — nunca bloquea el pago, ver remanentePuntosNoRecuperado). */
+  puntosRetirados: number;
+  /** > 0 solo si el saldo no alcanzó para cubrir todo lo que Kore había acreditado. */
+  remanentePuntosNoRecuperado: number;
   saldoPuntos: number;
 }
 
@@ -466,6 +496,16 @@ export interface LoyaltyComprobanteComisionesConfig {
   correo: string;
   elabora: string;
   autoriza: string;
+}
+
+/** Bonificación de Pago de comisiones (2026-12-24, pedido explícito del usuario: "hazlo
+ *  completamente configurable") — Opción A/B de % efectivo+puntos, GlobalConfig sección
+ *  'lealtad'. Siempre tiene valor (default histórico 8/2/4/1 si nunca se configuró, D11). */
+export interface LoyaltyComisionBonificacionConfig {
+  opcionAEfectivo: number;
+  opcionAPuntos: number;
+  opcionBEfectivo: number;
+  opcionBPuntos: number;
 }
 
 // ── PR7: Config UI (tier %, reasons CRUD, sucursal flags) ───────────────────
@@ -804,6 +844,48 @@ export interface LoyaltyKoreVentaLogFilter {
 export interface LoyaltyKoreVentaLogListResult {
   total: number;
   logs: LoyaltyKoreVentaLog[];
+}
+
+// ── Auditoría del webhook de congelamiento por inactividad de Kore (2026-12-22, Opción C de la
+// investigación cerrada con el usuario) — combina, SIN migración ni modelo nuevo, lo que
+// `desactivacion_tarjeta` (LoyaltyCardAuditLog) y `cancelacion_puntos` (LoyaltyPointsLedger) ya
+// persisten. `tipoEvento` distingue el origen de cada fila combinada — el resto de los campos
+// varía según ese origen (ver loyalty-kore-congelamiento-auditoria.service.js en el backend).
+export interface LoyaltyCongelamientoKoreEvento {
+  tipoEvento: 'desactivacion_tarjeta' | 'cancelacion_puntos';
+  cardId: string;
+  // Teléfono/nombre de la tarjeta asociada (2026-12-22, pedido explícito del usuario: la columna
+  // "Tarjeta" mostraba el UUID crudo) — vienen de un join de solo lectura, null si por lo que sea
+  // la tarjeta ya no existe (no debería pasar, cardId no es borrable, pero no se asume).
+  telefono: string | null;
+  nombreCliente: string | null;
+  fecha: string;
+  usuarioId: string | null;
+  usuarioNombre: string | null;
+  // Solo 'desactivacion_tarjeta' — { activa: { antes: true, despues: false } }.
+  cambios?: Record<string, { antes: unknown; despues: unknown }>;
+  // Solo 'cancelacion_puntos'.
+  puntos?: string;
+  saldoResultante?: string;
+  justificacion?: string | null;
+  referenciaExterna?: string | null;
+}
+
+// Todos los filtros son opcionales — ApiService.get() ya descarta claves null/undefined/''.
+export interface LoyaltyCongelamientoKoreFilter {
+  desde?: string;
+  hasta?: string;
+  limit?: number;
+  offset?: number;
+  // Buscador (2026-12-22, pedido explícito del usuario) — mismo criterio que LoyaltyCardListFilter:
+  // prefijo de teléfono O coincidencia parcial de nombre, resuelto por el backend contra la
+  // tarjeta asociada.
+  search?: string;
+}
+
+export interface LoyaltyCongelamientoKoreListResult {
+  total: number;
+  eventos: LoyaltyCongelamientoKoreEvento[];
 }
 
 // ── PR7: Public lookup (POST /api/loyalty/public/consulta, D8: never recent

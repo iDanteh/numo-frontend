@@ -1,5 +1,8 @@
-/* Mismos tokens ya aprobados del rebrand Tuberos (navy/sky-blue) — ver ventas-fallidas.component.css.
-   ViewEncapsulation.Emulated no comparte CSS entre componentes, así que se redeclaran acá tal cual. */
+/* Rediseño 2026-12-22 (DESIGN_SPEC_AUDITORIA_UNIVERSAL.md, pedido explícito del usuario) — mismo
+   criterio ya usado en tarjeta-detail.component.css: el spec está en idioma Tailwind v4, acá se
+   traduce a CSS plano con variables propias. Mismos NOMBRES de variable que tarjeta-detail (no es
+   la misma declaración — ViewEncapsulation.Emulated no comparte CSS entre componentes — pero sí el
+   mismo criterio semántico, para que todo el módulo Lealtad se sienta como un solo sistema). */
 .al-wrap {
   padding: 1.5rem;
   --ly-amber: #3c4eaa;
@@ -7,73 +10,168 @@
   --ly-sky-tint: #f0f9ff;
   --ly-sky-tint-strong: #e0f2fe;
   --ly-sky-deep: #0284c7;
+
+  --td-navy-900: #0f1c3d;
+  --td-navy-800: #172855;
+  --td-line: #e3e8f0;
+  --td-line-subtle: #edf1f6;
+  --td-ink-soft: #64748b;
+  --td-ink-faint: #94a3b8;
+  --td-acumulacion: #047857;
+  /* Nuevo frente al set de tarjeta-detail (ahí no hacía falta un rojo semántico) — rojo de
+     Fallo/Error/Cancelación de puntos, spec sección 3. */
+  --td-error: #b91c1c;
+  --td-bonificacion: #b45309;
+  /* Acento interactivo (spec sección 3, --color-navy-700) — hace falta recién acá para el
+     teléfono clickable de "Eventos OTP" (spec Bloque 2/Nivel 3: "Teléfonos vinculados a
+     tarjetas existentes son clicables"), tarjeta-detail no lo necesitó. */
+  --td-navy-700: #223873;
 }
 
-.al-head { margin-bottom: 1rem; }
-.al-title { margin: 0 0 .35rem; font-family: 'Outfit', sans-serif; font-size: 1.3rem; font-weight: 700; color: var(--ink, #1c1917); }
-.al-sub { margin: 0; max-width: 70ch; font-size: .85rem; color: var(--ink-soft, #57534e); line-height: 1.5; }
+.al-telefono-link {
+  color: var(--td-navy-700);
+  cursor: pointer;
+  text-decoration: none;
+}
+.al-telefono-link:hover,
+.al-telefono-link:focus-visible { text-decoration: underline; }
 
-/* ── Pestañas (mismo patrón que poliza-auditoria.component.css) ──────────── */
-.al-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line, #e7e5e4); flex-wrap: wrap; margin-bottom: 1.25rem; }
+.al-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.al-title { margin: 0 0 .35rem; font-family: 'Outfit', sans-serif; font-size: 1.55rem; font-weight: 700; letter-spacing: -.01em; color: var(--td-navy-900); }
+.al-sub { margin: 0; max-width: 70ch; font-size: .82rem; color: var(--td-ink-soft); line-height: 1.5; }
+
+/* "Exportar CSV" (spec Bloque 1): exporta la página ya cargada en pantalla, 100% client-side (ver
+   exportarCsv() en lealtad.constants.ts) — ninguna de las 3 pestañas de acá tiene un endpoint de
+   exportación propio, así que no inventa uno nuevo. En Eventos/Pagos Kore/Congelamiento (paginadas,
+   LIMIT=50) exporta solo la página visible, no el universo filtrado completo. */
+.al-export-btn {
+  display: inline-flex; align-items: center; gap: .4rem; flex-shrink: 0;
+  height: 40px; padding: 0 1rem; border-radius: 12px;
+  border: 1px solid var(--td-line); background: #fff; color: var(--td-ink-soft);
+  font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600; cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.al-export-btn:hover:not(:disabled) { background: var(--td-line-subtle); color: var(--td-navy-900); }
+.al-export-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ── Bloque 2: contenedor unificado (pestañas + filtros + tabla + pie) ───────────────────────── */
+.al-panel { background: #fff; border: 1px solid var(--td-line); border-radius: 16px; overflow: hidden; }
+
+.al-tabs { display: flex; gap: 1.1rem; padding: 0 1.25rem; border-bottom: 1px solid var(--td-line); overflow-x: auto; }
 .al-tab {
+  display: inline-flex; align-items: center; gap: .3rem;
   background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
-  padding: .6rem .95rem; font-family: 'Outfit', sans-serif; font-size: .88rem; font-weight: 600;
-  color: var(--ink-soft, #57534e); cursor: pointer; transition: color .12s ease, border-color .12s ease;
+  padding: .9rem .1rem; font-family: 'Outfit', sans-serif; font-size: .86rem; font-weight: 600;
+  color: var(--td-ink-soft); cursor: pointer; white-space: nowrap;
+  transition: color .12s ease, border-color .12s ease;
 }
-.al-tab:hover { color: var(--ly-amber-deep); }
-.al-tab--active { color: var(--ly-amber-deep); border-bottom-color: var(--ly-amber-deep); }
+.al-tab:hover { color: var(--td-navy-900); }
+.al-tab--active { color: var(--td-navy-900); border-bottom-color: var(--td-navy-900); }
 
-/* ── Filtros ───────────────────────────────────────────────────────────── */
-.al-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+/* ── Filtros (spec: todo h-10/rounded-xl, altura pareja entre input/select/botón) ─────────────── */
+.al-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--td-line-subtle); }
 .al-input, .al-select {
-  border: 1px solid var(--line, #e7e5e4); border-radius: 8px; background: #fff;
-  font-family: 'Outfit', sans-serif; font-size: .82rem; color: var(--ink, #1c1917);
-  padding: .45rem .7rem; min-width: 10rem;
+  height: 40px; box-sizing: border-box;
+  border: 1px solid var(--td-line); border-radius: 12px; background: #fff;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-size: .82rem; color: var(--ink, #1c1917);
+  padding: 0 .85rem; min-width: 10rem;
 }
-.al-input:focus, .al-select:focus { outline: none; border-color: var(--ly-amber-deep); }
+.al-input:focus, .al-select:focus { outline: none; border-color: var(--td-navy-900); }
+.al-filter-btn {
+  height: 40px; padding: 0 1.1rem; border-radius: 12px; border: none;
+  background: var(--td-navy-900); color: #fff;
+  font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600; cursor: pointer;
+}
+.al-filter-btn:hover { background: var(--td-navy-800); }
+/* "Limpiar filtros": visible SOLO cuando hay al menos un filtro activo (spec, regla anti-clutter) —
+   ver *ngIf en el HTML, acá solo el estilo de texto/link. */
 .al-link-btn {
-  background: none; border: none; font-family: 'Outfit', sans-serif; font-size: .8rem; font-weight: 600;
-  color: var(--ly-sky-deep, #0284c7); cursor: pointer; padding: .3rem .4rem;
+  background: none; border: none; height: 40px;
+  font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600;
+  color: var(--td-ink-soft); cursor: pointer; padding: 0 .4rem;
 }
-.al-link-btn:hover { text-decoration: underline; }
+.al-link-btn:hover { color: var(--td-navy-900); text-decoration: underline; }
 
-.al-note { margin: 0 0 1rem; font-size: .78rem; color: var(--ink-faint, #a8a29e); font-style: italic; }
+.al-note { margin: 0; padding: 0 1.25rem .85rem; font-size: .76rem; color: var(--td-ink-faint); }
 
-.al-skeleton { display: flex; align-items: center; gap: .6rem; padding: 2rem 0; color: var(--ink-soft, #57534e); font-size: .85rem; }
+.al-skeleton { display: flex; align-items: center; gap: .6rem; padding: 2.5rem 0; color: var(--td-ink-soft); font-size: .85rem; justify-content: center; }
 
-/* ── Tabla (mismos tokens que vf-table) ───────────────────────────────────── */
-.al-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line, #e7e5e4); border-radius: 10px; overflow: hidden; }
+/* ── Tabla limpia (spec: header Title Case, sin pills, mono/tabular-nums en números/fechas/UUIDs,
+   chevron discreto al final de cada fila clickeable) ─────────────────────────────────────────── */
+.al-table { width: 100%; border-collapse: collapse; }
 .al-table th {
-  text-align: left; font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint, #a8a29e);
-  background: var(--line-soft, #fafaf9); padding: .6rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4);
+  text-align: left; font-family: 'Outfit', sans-serif; font-size: .74rem; font-weight: 600;
+  color: var(--td-ink-soft); background: var(--td-line-subtle);
+  padding: .7rem .9rem; border-bottom: 1px solid var(--td-line-subtle);
 }
-.al-table td { padding: .65rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4); font-size: .85rem; color: var(--ink, #1c1917); vertical-align: middle; }
+.al-th-chevron { width: 2rem; }
+.al-table td { padding: .65rem .9rem; border-bottom: 1px solid var(--td-line-subtle); font-size: .85rem; color: var(--ink, #1c1917); vertical-align: middle; }
 .al-table tbody tr:last-child td { border-bottom: none; }
 
-.al-fecha { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; white-space: nowrap; }
-.al-telefono { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; }
-.al-motivo { max-width: 32ch; color: var(--ink-soft, #57534e); }
-
-.al-badge {
-  display: inline-block; font-family: 'Outfit', sans-serif; font-weight: 600; font-size: .72rem;
-  padding: .22rem .6rem; border-radius: 999px;
-  background: var(--ly-sky-tint-strong, #e0f2fe); color: var(--ly-sky-deep, #0284c7);
+.al-fecha, .al-telefono {
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
 }
-.al-badge--fallo { background: #fee2e2; color: #b91c1c; }
-.al-badge--entrega-ok { background: #dcfce7; color: #15803d; }
+.al-fecha { font-size: .78rem; white-space: nowrap; }
+.al-motivo { max-width: 32ch; color: var(--td-ink-soft); }
 
-.al-empty { text-align: center; padding: 2rem 0; color: var(--ink-faint, #a8a29e); font-size: .85rem; }
+/* Teléfono vinculado a tarjeta (spec: clicable con stopPropagation) — DECISIÓN (ver informe final):
+   no implementado todavía. LoyaltySecurityEvent no trae cardId (solo `telefono`, ver loyalty.model.ts);
+   resolverlo exigiría una búsqueda nueva (GET /loyalty/cards?search=telefono) sin precedente real en
+   el código para ese patrón "resolver por teléfono y navegar" — se deja documentado, no se inventa. */
 
-/* ── Pagos Kore: fila clickeable + payload crudo expandido ────────────────── */
+/* Estados semánticos (spec #4/#6: SIN cápsulas/pills) — texto plano de color, igual criterio que
+   .tl-tier/.tl-badge en tarjetas-list/tarjeta-detail. Los nombres de clase se mantienen igual que
+   antes del rediseño (.al-badge/.al-badge--fallo/.al-badge--entrega-ok) porque el spec de tests ya
+   los verifica — solo cambia el CSS, nunca el HTML que los usa. */
+.al-badge { font-family: 'Outfit', sans-serif; font-weight: 600; font-size: .85rem; color: var(--ly-sky-deep, #0284c7); }
+.al-badge--fallo { color: var(--td-error); }
+.al-badge--entrega-ok { color: var(--td-acumulacion); }
+
+.al-empty { text-align: center; padding: 2.5rem 0; color: var(--td-ink-faint); font-size: .85rem; }
+
+/* ── Pagos Kore: fila clickeable que abre el Drawer (ya no expande inline) ───────────────────── */
 .al-row-clickable { cursor: pointer; }
-.al-row-clickable:hover td { background: var(--line-soft, #fafaf9); }
+.al-row-clickable:hover td { background: var(--td-line-subtle); }
+.al-row-chevron { text-align: right; color: var(--td-ink-faint); font-size: 1rem; }
+
+/* ── Bloque 3: Drawer lateral (spec, payload JSON crudo de Pagos Kore) — mismo patrón ya usado en
+   lealtad-reportes-panel.component.css (.report-sidebar/.report-sidebar-open), redeclarado acá
+   porque ViewEncapsulation.Emulated no comparte CSS entre componentes. .report-sidebar-backdrop y
+   .modal-close SÍ son globales (src/styles.css), no se redeclaran. Ancho 480px (spec), no 380px
+   como el de Reportes — spec explícito: "max-w-[480px]". */
+.al-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 480px; max-width: 92vw;
+  background: #fff;
+  box-shadow: -1px 0 0 var(--td-line), -8px 0 40px rgba(15, 23, 42, .09);
+  z-index: 1101; display: flex; flex-direction: column;
+  transform: translateX(100%);
+  transition: transform .24s cubic-bezier(.16, 1, .3, 1);
+}
+.al-drawer-open { transform: translateX(0); }
+.al-drawer-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  padding: 1.1rem 1.2rem .95rem; border-bottom: 1px solid var(--td-line-subtle); flex-shrink: 0;
+}
+.al-drawer-title { font-family: 'Outfit', sans-serif; font-size: .95rem; font-weight: 700; color: var(--td-navy-900); }
+.al-drawer-sub { margin-top: .2rem; font-family: 'JetBrains Mono', 'DM Mono', monospace; font-size: .76rem; color: var(--td-ink-faint); }
+.al-drawer-body { flex: 1; overflow-y: auto; padding: 1rem 1.2rem; }
+.al-drawer-foot { display: flex; gap: .5rem; padding: .9rem 1.2rem; border-top: 1px solid var(--td-line-subtle); flex-shrink: 0; }
+
+/* Payload JSON crudo (spec: bg-[#0F1C3D] text-slate-100 font-mono text-[12px]) — único bloque
+   oscuro de esta pantalla, igual criterio de "un solo gesto" que el pase de saldo de tarjeta-detail. */
 .al-payload {
-  margin: 0; padding: .75rem 1rem; background: var(--ly-amber-deep, #232e64); color: #e0f2fe;
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .75rem; line-height: 1.5;
-  white-space: pre-wrap; word-break: break-word; border-radius: 8px; max-height: 24rem; overflow-y: auto;
+  margin: 0; padding: .9rem 1rem; background: var(--td-navy-900); color: #e2e8f0;
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .76rem; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word; border-radius: 10px; max-height: 60vh; overflow-y: auto;
 }
 
-/* ── Paginación ────────────────────────────────────────────────────────── */
-.al-pager { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
-.al-pager-info { font-size: .8rem; color: var(--ink-soft, #57534e); font-family: 'DM Mono', ui-monospace, monospace; }
+/* ── Pie estándar (spec: conteo simple) ───────────────────────────────────────────────────────── */
+.al-pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1.25rem; background: var(--td-line-subtle); border-top: 1px solid var(--td-line-subtle); }
+.al-pager-info { font-size: .8rem; color: var(--td-ink-soft); font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.al-pager-nav { display: flex; align-items: center; gap: .75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .al-wrap, .al-wrap *, .al-wrap *::before, .al-wrap *::after { transition-duration: .001ms !important; }
+  .al-drawer { transition: none; }
+}

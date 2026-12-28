@@ -1,6 +1,6 @@
-/* Mismos tokens ya aprobados del rebrand Tuberos (navy/sky-blue) — ver
-   tarjeta-detail.component.css. ViewEncapsulation.Emulated no comparte CSS entre componentes, así
-   que se redeclaran acá tal cual (mismo criterio ya usado en lealtad-config.component.css). */
+/* Rediseño 2026-12-22 (DESIGN_SPEC_AUDITORIA_UNIVERSAL.md, pedido explícito del usuario) — mismos
+   NOMBRES de variable que tarjeta-detail.component.css/auditoria-lealtad.component.css
+   (ViewEncapsulation.Emulated no comparte CSS entre componentes, se redeclaran tal cual). */
 .vf-wrap {
   padding: 1.5rem;
   --ly-amber: #3c4eaa;
@@ -8,56 +8,80 @@
   --ly-sky-tint: #f0f9ff;
   --ly-sky-tint-strong: #e0f2fe;
   --ly-sky-deep: #0284c7;
+
+  --td-navy-900: #0f1c3d;
+  --td-navy-800: #172855;
+  --td-line: #e3e8f0;
+  --td-line-subtle: #edf1f6;
+  --td-ink-soft: #64748b;
+  --td-ink-faint: #94a3b8;
+  --td-acumulacion: #047857;
+  --td-bonificacion: #b45309;
 }
 
-.vf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; }
-.vf-title { margin: 0 0 .35rem; font-family: 'Outfit', sans-serif; font-size: 1.3rem; font-weight: 700; color: var(--ink, #1c1917); }
-.vf-sub { margin: 0; max-width: 60ch; font-size: .85rem; color: var(--ink-soft, #57534e); line-height: 1.5; }
+.vf-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.25rem; }
+.vf-title { margin: 0 0 .35rem; font-family: 'Outfit', sans-serif; font-size: 1.4rem; font-weight: 700; letter-spacing: -.01em; color: var(--td-navy-900); }
+.vf-sub { margin: 0; max-width: 60ch; font-size: .82rem; color: var(--td-ink-soft); line-height: 1.5; }
 
-.vf-filter-bar { display: flex; gap: .5rem; margin-bottom: 1.25rem; }
+/* "Exportar CSV" (spec Bloque 1) — acá SÍ exporta el universo completo del filtro activo (`ventas`
+   no está paginada, ver cargar() en component.ts). */
+.vf-export-btn {
+  display: inline-flex; align-items: center; gap: .4rem; flex-shrink: 0;
+  height: 40px; padding: 0 1rem; border-radius: 12px;
+  border: 1px solid var(--td-line); background: #fff; color: var(--td-ink-soft);
+  font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600; cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.vf-export-btn:hover:not(:disabled) { background: var(--td-line-subtle); color: var(--td-navy-900); }
+.vf-export-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* "Control segmentado Solo no resueltas | Todas" (spec, tabla sección 2) — antes 2 chips sueltos
+   redondeados por separado, ahora un único control partido en dos (mismo patrón ya usado en
+   tarjeta-detail.component.css: .td-segmented/.td-segmented-btn). */
+.vf-filter-bar { display: flex; border: 1px solid var(--td-line); border-radius: 12px; overflow: hidden; margin-bottom: 1.25rem; width: fit-content; }
 .vf-filter-btn {
-  border: 1px solid var(--line, #e7e5e4); background: #fff; color: var(--ink-soft, #57534e);
+  border: none; background: var(--td-line-subtle); color: var(--td-ink-soft); cursor: pointer;
   font-family: 'Outfit', sans-serif; font-size: .82rem; font-weight: 600;
-  padding: .45rem 1rem; border-radius: 999px; cursor: pointer; transition: all .12s ease;
+  padding: .6rem 1.1rem; transition: background-color .12s ease, color .12s ease;
 }
-.vf-filter-btn:hover { border-color: var(--ly-amber-deep); color: var(--ly-amber-deep); }
-.vf-filter-btn--active {
-  background: var(--ly-amber-deep); border-color: var(--ly-amber-deep); color: #fff;
-}
+.vf-filter-btn + .vf-filter-btn { border-left: 1px solid var(--td-line); }
+.vf-filter-btn:hover { color: var(--td-navy-900); }
+.vf-filter-btn--active { background: var(--td-navy-900); color: #fff; }
 
-.vf-skeleton { display: flex; align-items: center; gap: .6rem; padding: 2rem 0; color: var(--ink-soft, #57534e); font-size: .85rem; }
+.vf-skeleton { display: flex; align-items: center; gap: .6rem; padding: 2.5rem 0; color: var(--td-ink-soft); font-size: .85rem; justify-content: center; }
 
-.vf-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line, #e7e5e4); border-radius: 10px; overflow: hidden; }
+.vf-panel { background: #fff; border: 1px solid var(--td-line); border-radius: 16px; overflow: hidden; }
+
+.vf-table { width: 100%; border-collapse: collapse; }
 .vf-table th {
-  text-align: left; font-family: 'Outfit', sans-serif; font-size: .68rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint, #a8a29e);
-  background: var(--line-soft, #fafaf9); padding: .6rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4);
+  text-align: left; font-family: 'Outfit', sans-serif; font-size: .74rem; font-weight: 600;
+  color: var(--td-ink-soft); background: var(--td-line-subtle); padding: .7rem .9rem; border-bottom: 1px solid var(--td-line-subtle);
 }
-.vf-table td { padding: .65rem .9rem; border-bottom: 1px solid var(--line, #e7e5e4); font-size: .85rem; color: var(--ink, #1c1917); vertical-align: middle; }
+.vf-table td { padding: .65rem .9rem; border-bottom: 1px solid var(--td-line-subtle); font-size: .85rem; color: var(--ink, #1c1917); vertical-align: middle; }
 .vf-table tbody tr:last-child td { border-bottom: none; }
-.vf-row--resuelta { background: var(--line-soft, #fafaf9); }
+.vf-row--resuelta { background: var(--td-line-subtle); }
 
-.vf-serie-folio { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-weight: 600; }
+.vf-serie-folio { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-weight: 600; }
 .vf-motivo { max-width: 32ch; }
-.vf-intentos { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-variant-numeric: tabular-nums; text-align: center; }
-.vf-fecha { font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; white-space: nowrap; }
+.vf-intentos { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-variant-numeric: tabular-nums; text-align: center; }
+.vf-fecha { font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .78rem; white-space: nowrap; }
 
-.vf-badge {
-  display: inline-block; font-family: 'Outfit', sans-serif; font-weight: 600; font-size: .72rem;
-  padding: .22rem .6rem; border-radius: 999px;
-  background: #fef3c7; color: #92400e;
-}
-.vf-badge--resuelta { background: var(--ly-sky-tint-strong, #e0f2fe); color: var(--ly-sky-deep, #0284c7); }
-.vf-resuelta-meta { display: block; margin-top: .2rem; font-size: .72rem; color: var(--ink-faint, #a8a29e); }
+/* Estado (spec #4/#6: SIN pill) — texto plano semántico: verde = Resuelta, ámbar = Pendiente. */
+.vf-badge { font-family: 'Outfit', sans-serif; font-weight: 600; font-size: .85rem; color: var(--td-bonificacion); }
+.vf-badge--resuelta { color: var(--td-acumulacion); }
+.vf-resuelta-meta { display: block; margin-top: .15rem; font-size: .74rem; color: var(--td-ink-faint); }
 
 .vf-row-actions { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .vf-detalle-btn { font-size: .78rem; font-weight: 600; }
 
-.vf-detalle-row td { background: var(--ly-sky-tint, #f0f9ff); border-left: 3px solid var(--ly-sky-deep, #0284c7); padding: 0; }
+.vf-detalle-row td { background: var(--ly-sky-tint, #f0f9ff); padding: 0; }
 .vf-payload {
   margin: 0; padding: .9rem 1.1rem; max-height: 320px; overflow: auto;
-  font-family: 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .76rem; line-height: 1.5;
+  font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .76rem; line-height: 1.5;
   color: var(--ink, #1c1917); white-space: pre-wrap; word-break: break-word;
 }
 
-.vf-empty { text-align: center; padding: 2rem 0; color: var(--ink-faint, #a8a29e); font-size: .85rem; }
+.vf-empty { text-align: center; padding: 2.5rem 0; color: var(--td-ink-faint); font-size: .85rem; }
+
+/* Pie estándar (spec: conteo simple) */
+.vf-footer { padding: .85rem 1.25rem; background: var(--td-line-subtle); border-top: 1px solid var(--td-line-subtle); font-size: .8rem; color: var(--td-ink-soft); }

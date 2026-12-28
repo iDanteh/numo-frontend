@@ -51,7 +51,7 @@ export class TransitionOverlayComponent implements OnInit, OnDestroy {
         ? 'transition-overlay__ledger-check'
         : this.variant === 'to-kiosco'
           ? 'transition-overlay__kiosco'
-          : 'transition-overlay__maestro';
+          : 'transition-overlay__maestro-llave';
 
     if (!target || !target.classList.contains(finalElementClass)) {
       return;
