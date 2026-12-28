@@ -51,6 +51,17 @@
           </div>
         </div>
 
+        <!-- Selector de centro (2026-12-29, pedido explícito del usuario) — EXCLUSIVO de
+             "Movimientos por centro": un centro específico o "Todos", nunca multi-select (a
+             diferencia de "Tipo de movimiento" arriba). -->
+        <div class="ffield" *ngIf="reportTipo === 'por-centro'">
+          <span class="ffield-lbl">Centro</span>
+          <select class="form-input" [ngModel]="centroSeleccionado" (ngModelChange)="selectCentro($event)">
+            <option [ngValue]="''">Todos</option>
+            <option *ngFor="let c of centrosConLealtad" [ngValue]="c.id">{{ c.clave }} — {{ c.sucursal }}</option>
+          </select>
+        </div>
+
         <div class="ffield">
           <span class="ffield-lbl">Nivel aplicado</span>
           <div class="chips">

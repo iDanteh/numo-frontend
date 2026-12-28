@@ -2,6 +2,7 @@ import { of, throwError, Subject } from 'rxjs';
 import { LealtadReportesPanelComponent } from './lealtad-reportes-panel.component';
 import { LoyaltyService, LoyaltyAdjustmentReason, LoyaltyAnomaliaRow } from '../../../core/services/loyalty.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { CentrosCostoService } from '../../../core/services/centros-costo.service';
 
 function reason(overrides: Partial<LoyaltyAdjustmentReason> = {}): LoyaltyAdjustmentReason {
   return { id: 1, clave: 'bono', nombre: 'Bono', activo: true, puntosFijos: 100, categoria: 'bonificacion', ...overrides };
@@ -10,11 +11,13 @@ function reason(overrides: Partial<LoyaltyAdjustmentReason> = {}): LoyaltyAdjust
 describe('LealtadReportesPanelComponent', () => {
   let loyalty: jasmine.SpyObj<LoyaltyService>;
   let auth: jasmine.SpyObj<AuthService>;
+  let centrosCosto: jasmine.SpyObj<CentrosCostoService>;
   let comp: LealtadReportesPanelComponent;
 
   beforeEach(() => {
     loyalty = jasmine.createSpyObj<LoyaltyService>('LoyaltyService', [
-      'listarReasons', 'exportarTarjetas', 'exportarMovimientos', 'listarNivelesKore', 'generarReporteAnomalias',
+      'listarReasons', 'exportarTarjetas', 'exportarMovimientos', 'exportarMovimientosPorCentro',
+      'listarNivelesKore', 'generarReporteAnomalias',
     ]);
     loyalty.listarReasons.and.returnValue(of([reason()]));
     // Catálogo real de niveles de Kore (2026-11-17) — reemplaza el array fijo Bronce/Plata/Oro/Azul
@@ -28,10 +31,14 @@ describe('LealtadReportesPanelComponent', () => {
     // lo pedido (armado de filtros + manejo de error), se evita por completo ese efecto secundario.
     loyalty.exportarTarjetas.and.returnValue(new Subject());
     loyalty.exportarMovimientos.and.returnValue(new Subject());
+    loyalty.exportarMovimientosPorCentro.and.returnValue(new Subject());
     loyalty.generarReporteAnomalias.and.returnValue(new Subject());
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasPermission']);
     auth.hasPermission.and.returnValue(true); // default: todos los permisos, como admin
-    comp = new LealtadReportesPanelComponent(loyalty, auth);
+    // Catálogo de centros de costo (2026-12-29) — selector de centro de "Movimientos por centro".
+    centrosCosto = jasmine.createSpyObj<CentrosCostoService>('CentrosCostoService', ['list']);
+    centrosCosto.list.and.returnValue(of([]));
+    comp = new LealtadReportesPanelComponent(loyalty, auth, centrosCosto);
   });
 
   afterEach(() => {
@@ -51,24 +58,43 @@ describe('LealtadReportesPanelComponent', () => {
     });
   });
 
-  describe('reportTiposVisibles — "Anomalías" gateado por permiso propio (2026-12-21)', () => {
-    it('con permiso loyalty:reportes:anomalias: aparece en la lista', () => {
+  // Separación de responsabilidades (2026-12-29, pedido explícito del usuario): cada tipo de
+  // reporte ahora exige SU PROPIO permiso (loyalty:reportes para el grueso, loyalty:reportes:por-
+  // centro y loyalty:reportes:anomalias aparte) — ya no alcanza con loyalty:read para ninguno.
+  describe('reportTiposVisibles — cada tipo exige su propio permiso (2026-12-29)', () => {
+    it('con todos los permisos: aparecen los 8 tipos', () => {
       auth.hasPermission.and.returnValue(true);
-      expect(comp.reportTiposVisibles.some((rt) => rt.value === 'anomalias')).toBe(true);
+      expect(comp.reportTiposVisibles.length).toBe(comp.REPORT_TIPOS.length);
     });
 
-    it('sin el permiso: NO aparece, aunque el resto siga igual', () => {
+    it('sin NINGÚN permiso: no aparece ningún reporte', () => {
       auth.hasPermission.and.returnValue(false);
-      const valores = comp.reportTiposVisibles.map((rt) => rt.value);
-      expect(valores).not.toContain('anomalias');
-      expect(valores).toContain('movimientos');
-      expect(valores.length).toBe(comp.REPORT_TIPOS.length - 1);
+      expect(comp.reportTiposVisibles).toEqual([]);
     });
 
-    it('consulta exactamente el permiso loyalty:reportes:anomalias (nunca loyalty:read)', () => {
+    it('solo loyalty:reportes (sin anomalias ni por-centro): el grueso aparece, esos dos NO', () => {
+      auth.hasPermission.and.callFake((p: string) => p === 'loyalty:reportes');
+      const valores = comp.reportTiposVisibles.map((rt) => rt.value);
+      expect(valores).toContain('movimientos');
+      expect(valores).not.toContain('anomalias');
+      expect(valores).not.toContain('por-centro');
+      expect(valores.length).toBe(comp.REPORT_TIPOS.length - 2);
+    });
+
+    it('solo loyalty:reportes:anomalias: SOLO "Anomalías" aparece', () => {
+      auth.hasPermission.and.callFake((p: string) => p === 'loyalty:reportes:anomalias');
+      expect(comp.reportTiposVisibles.map((rt) => rt.value)).toEqual(['anomalias']);
+    });
+
+    it('solo loyalty:reportes:por-centro: SOLO "Movimientos por centro" aparece', () => {
+      auth.hasPermission.and.callFake((p: string) => p === 'loyalty:reportes:por-centro');
+      expect(comp.reportTiposVisibles.map((rt) => rt.value)).toEqual(['por-centro']);
+    });
+
+    it('nunca consulta loyalty:read para decidir visibilidad de un reporte', () => {
       auth.hasPermission.and.returnValue(true);
       void comp.reportTiposVisibles;
-      expect(auth.hasPermission).toHaveBeenCalledWith('loyalty:reportes:anomalias');
+      expect(auth.hasPermission).not.toHaveBeenCalledWith('loyalty:read');
     });
   });
 
@@ -129,6 +155,48 @@ describe('LealtadReportesPanelComponent', () => {
       comp.visible = true;
       expect(() => comp.ngOnChanges(abrir)).not.toThrow();
       expect(comp.nivelesCatalogo).toEqual([]);
+    });
+  });
+
+  // Selector de centro de "Movimientos por centro" (2026-12-29). Mismo criterio lazy que reasons/
+  // niveles de arriba.
+  describe('ngOnChanges() — carga del catálogo de centros de costo (lazy, una sola vez)', () => {
+    const abrir = { visible: { currentValue: true, previousValue: false, firstChange: true, isFirstChange: () => true } } as any;
+
+    it('al abrir el panel carga el catálogo de centros', () => {
+      centrosCosto.list.and.returnValue(of([
+        { id: 3, clave: 'A0', sucursal: 'Matriz', serieFacturacion: 'A0', isActive: true, participaLealtad: true },
+      ] as any));
+      comp.visible = true;
+      comp.ngOnChanges(abrir);
+
+      expect(comp.centros.map((c) => c.clave)).toEqual(['A0']);
+    });
+
+    it('al reabrir el panel no vuelve a pedir el catálogo', () => {
+      comp.visible = true;
+      comp.ngOnChanges(abrir);
+      comp.ngOnChanges(abrir);
+      expect(centrosCosto.list).toHaveBeenCalledTimes(1);
+    });
+
+    it('si falla, no revienta y el selector queda sin opciones', () => {
+      centrosCosto.list.and.returnValue(throwError(() => new Error('boom')));
+      comp.visible = true;
+      expect(() => comp.ngOnChanges(abrir)).not.toThrow();
+      expect(comp.centros).toEqual([]);
+    });
+  });
+
+  // centrosConLealtad (2026-12-29): el selector de centro solo lista los que acumulan puntos —
+  // listar uno sin Lealtad activa sería puro ruido.
+  describe('centrosConLealtad', () => {
+    it('filtra los centros sin participaLealtad', () => {
+      comp.centros = [
+        { id: 1, clave: 'A0', sucursal: 'Matriz', serieFacturacion: 'A0', isActive: true, participaLealtad: true },
+        { id: 2, clave: 'B0', sucursal: 'Sucursal 2', serieFacturacion: 'B0', isActive: true, participaLealtad: false },
+      ] as any;
+      expect(comp.centrosConLealtad.map((c) => c.clave)).toEqual(['A0']);
     });
   });
 
@@ -348,19 +416,85 @@ describe('LealtadReportesPanelComponent', () => {
 
   // "Movimientos por centro" (2026-11-20) — mismo criterio que "Transacciones por tarjeta": sin
   // endpoint propio, agregación 100% del lado del cliente sobre GET /loyalty/ledger/export.
-  describe('"Movimientos por centro" — reusa exportarMovimientos() (sin endpoint nuevo)', () => {
+  // Ruta/permiso propios desde 2026-12-29 (separación de responsabilidades, pedido explícito del
+  // usuario): exportarMovimientosPorCentro() → GET /reportes/movimientos-por-centro, YA NO
+  // exportarMovimientos() → GET /ledger/export (ese ahora es exclusivo de "Movimientos"/
+  // "Transacciones por tarjeta", nunca lleva centroCostoId).
+  describe('"Movimientos por centro" — ruta y permiso propios (loyalty:reportes:por-centro)', () => {
     beforeEach(() => comp.selectReportTipo('por-centro'));
 
     it('usa los mismos filtros que "Movimientos"', () => {
       comp.movOrigen = 'kore';
       comp.exportarExcel();
-      expect(loyalty.exportarMovimientos).toHaveBeenCalledWith(jasmine.objectContaining({ origen: 'kore' }));
+      expect(loyalty.exportarMovimientosPorCentro).toHaveBeenCalledWith(jasmine.objectContaining({ origen: 'kore' }));
     });
 
     it('no llama al servicio si no hay ningún tipo de movimiento seleccionado', () => {
       comp.movTipos = [];
       comp.exportarExcel();
+      expect(loyalty.exportarMovimientosPorCentro).not.toHaveBeenCalled();
+    });
+
+    // Selector de centro (2026-12-29, pedido explícito del usuario): específico o "Todos", nunca
+    // multi-select — EXCLUSIVO de este reporte, nunca se mete en _filtrosMovimientos() compartida.
+    it('"Todos" (default): no manda centroCostoId', () => {
+      comp.exportarExcel();
+      expect(loyalty.exportarMovimientosPorCentro).toHaveBeenCalledWith(jasmine.objectContaining({ centroCostoId: undefined }));
+    });
+
+    it('centro específico seleccionado: manda su id como centroCostoId', () => {
+      comp.selectCentro('3');
+      comp.exportarExcel();
+      expect(loyalty.exportarMovimientosPorCentro).toHaveBeenCalledWith(jasmine.objectContaining({ centroCostoId: 3 }));
+    });
+
+    it('selectCentro("") vuelve a "Todos"', () => {
+      comp.selectCentro('3');
+      comp.selectCentro('');
+      comp.exportarExcel();
+      expect(loyalty.exportarMovimientosPorCentro).toHaveBeenCalledWith(jasmine.objectContaining({ centroCostoId: undefined }));
+    });
+
+    it('nunca llama a exportarMovimientos() (ese endpoint es exclusivo de "Movimientos"/"Transacciones por tarjeta")', () => {
+      comp.exportarExcel();
       expect(loyalty.exportarMovimientos).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('_categoriaReporte() — clasificación del detalle de "Movimientos por centro"', () => {
+    const base = {
+      card: { telefono: '', nombre: '' }, centroCosto: null, puntos: 0, saldoResultante: 0,
+      nivelAplicado: null, origen: '', justificacion: null, usuarioNombre: null, createdAt: '2026-12-01',
+    } as const;
+
+    it('ACUMULACION → Abonos', () => {
+      expect((comp as any)._categoriaReporte({ ...base, tipo: 'ACUMULACION', reason: null })).toBe('Abonos');
+    });
+
+    it('CANJE → Cargos', () => {
+      expect((comp as any)._categoriaReporte({ ...base, tipo: 'CANJE', reason: null })).toBe('Cargos');
+    });
+
+    it('COMISION_EFECTIVO → Comisiones pagadas', () => {
+      expect((comp as any)._categoriaReporte({ ...base, tipo: 'COMISION_EFECTIVO', reason: null })).toBe('Comisiones pagadas');
+    });
+
+    it('MIGRACION → Migraciones', () => {
+      expect((comp as any)._categoriaReporte({ ...base, tipo: 'MIGRACION', reason: null })).toBe('Migraciones');
+    });
+
+    it('AJUSTE con reason.categoria="bonificacion" → Bonos', () => {
+      const m = { ...base, tipo: 'AJUSTE', reason: { nombre: 'Bono', categoria: 'bonificacion' } };
+      expect((comp as any)._categoriaReporte(m)).toBe('Bonos');
+    });
+
+    it('AJUSTE con reason.categoria="ajuste" → Cargos', () => {
+      const m = { ...base, tipo: 'AJUSTE', reason: { nombre: 'Corrección', categoria: 'ajuste' } };
+      expect((comp as any)._categoriaReporte(m)).toBe('Cargos');
+    });
+
+    it('AJUSTE sin reason (motivo no resuelto) → Cargos (nunca asume bonificación)', () => {
+      expect((comp as any)._categoriaReporte({ ...base, tipo: 'AJUSTE', reason: null })).toBe('Cargos');
     });
   });
 

@@ -1251,12 +1251,19 @@ describe('TarjetaDetailComponent (lógica directa)', () => {
       tick(LOTTIE_MIN_MS);
     }));
 
-    it('canExportarMovimientos(): gatea por loyalty:read', () => {
+    it('canExportarMovimientos(): gatea por loyalty:movimientos:ver (2026-12-29, antes loyalty:read)', () => {
       auth.hasPermission.and.returnValue(false);
       expect(comp.canExportarMovimientos()).toBe(false);
       auth.hasPermission.and.returnValue(true);
       expect(comp.canExportarMovimientos()).toBe(true);
-      expect(auth.hasPermission).toHaveBeenCalledWith('loyalty:read');
+      expect(auth.hasPermission).toHaveBeenCalledWith('loyalty:movimientos:ver');
+    });
+
+    it('canVerMovimientos(): gatea por loyalty:movimientos:ver', () => {
+      auth.hasPermission.and.returnValue(false);
+      expect(comp.canVerMovimientos()).toBe(false);
+      auth.hasPermission.and.returnValue(true);
+      expect(comp.canVerMovimientos()).toBe(true);
     });
 
     it('exportarMovimientosExcel(): pide el historial COMPLETO sin paginar (mismo listarMovimientos, limit alto)', () => {
