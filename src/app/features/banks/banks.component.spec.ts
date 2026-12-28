@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
@@ -6,7 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { of, EMPTY } from 'rxjs';
 
 import { BanksComponent } from './banks.component';
-import { BankService, BankCard } from '../../core/services/bank.service';
+import { BankService, BankCard, BankMovement } from '../../core/services/bank.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SocketService } from '../../core/services/socket.service';
 
@@ -724,5 +724,89 @@ describe('BanksComponent — filtros del dashboard refrescan el DOM (TestBed, Ch
 
       expect(component.showNetpayPanel).toBe(false);
     });
+  });
+
+  // Buscador global (2026-12-29, bug real reportado por el usuario): "no lo detecta" no era un
+  // bug del matching, sino que el dropdown se queda con los primeros 8 resultados del backend sin
+  // avisar que hay más, ni forma de llegar a ellos — ver bankServiceSpy.list en el beforeEach de
+  // arriba, EMPTY por defecto (ngOnInit de carga de movimientos), reemplazado acá con `of(...)`
+  // solo para la búsqueda.
+  describe('buscador global — conteo de resultados y paginación', () => {
+    function buscar(term: string, respuesta: { data: BankMovement[]; pagination: { total: number } }): void {
+      bankServiceSpy.list.and.returnValue(of(respuesta) as any);
+      component.globalSearchTerm = term;
+      component.onGlobalSearchInput();
+      tick(300); // debounceTime del buscador global
+    }
+
+    it('menos resultados que el límite: no muestra el paginador', fakeAsync(() => {
+      buscar('5000', { data: [{} as BankMovement], pagination: { total: 1 } });
+      fixture.detectChanges();
+      expect(component.globalSearchTotal).toBe(1);
+      expect(component.globalSearchTotalPages).toBe(1);
+      expect(el.querySelector('.global-search-pager')).toBeNull();
+    }));
+
+    it('más resultados que el límite: expone el total real y muestra el paginador', fakeAsync(() => {
+      const ocho = Array.from({ length: 8 }, () => ({} as BankMovement));
+      buscar('10000', { data: ocho, pagination: { total: 23 } });
+      fixture.detectChanges();
+      expect(component.globalSearchTotal).toBe(23);
+      expect(component.globalSearchTotalPages).toBe(3); // Math.ceil(23 / 8)
+      expect(text('.gsp-info')).toContain('Página 1 de 3');
+      expect(text('.gsp-info')).toContain('23');
+    }));
+
+    it('respuesta sin pagination (defensivo): cae a data.length, nunca explota', fakeAsync(() => {
+      buscar('5000', { data: [{} as BankMovement], pagination: undefined as any });
+      expect(component.globalSearchTotal).toBe(1);
+    }));
+
+    it('limpiar la búsqueda resetea el total y la página a su valor inicial', fakeAsync(() => {
+      buscar('10000', { data: [{} as BankMovement], pagination: { total: 5 } });
+      component.globalSearchPage = 2;
+
+      component.clearGlobalSearch();
+
+      expect(component.globalSearchResults).toEqual([]);
+      expect(component.globalSearchTotal).toBe(0);
+      expect(component.globalSearchPage).toBe(1);
+    }));
+
+    it('goToGlobalSearchPage(): pide la página 2 del MISMO término, sin pasar por el debounce', fakeAsync(() => {
+      const ocho = Array.from({ length: 8 }, () => ({} as BankMovement));
+      buscar('10000', { data: ocho, pagination: { total: 23 } });
+
+      const pagina2 = [{ concepto: 'fila de la página 2' } as BankMovement];
+      bankServiceSpy.list.and.returnValue(of({ data: pagina2, pagination: { total: 23 } }) as any);
+      component.goToGlobalSearchPage(2);
+
+      expect(bankServiceSpy.list).toHaveBeenCalledWith(
+        jasmine.objectContaining({ search: '10000', page: 2, limit: 8 }),
+      );
+      expect(component.globalSearchPage).toBe(2);
+      expect(component.globalSearchResults).toEqual(pagina2);
+    }));
+
+    it('goToGlobalSearchPage(): ignora páginas fuera de rango (0, o mayor al total de páginas)', fakeAsync(() => {
+      buscar('10000', { data: [{} as BankMovement], pagination: { total: 5 } }); // 1 sola página
+      bankServiceSpy.list.calls.reset();
+
+      component.goToGlobalSearchPage(0);
+      component.goToGlobalSearchPage(2); // no existe una página 2 con total:5/limit:8
+
+      expect(bankServiceSpy.list).not.toHaveBeenCalled();
+    }));
+
+    it('nuevo término: reinicia la página a 1 aunque el anterior estuviera en la página 2', fakeAsync(() => {
+      const ocho = Array.from({ length: 8 }, () => ({} as BankMovement));
+      buscar('10000', { data: ocho, pagination: { total: 23 } });
+      component.goToGlobalSearchPage(2);
+      expect(component.globalSearchPage).toBe(2);
+
+      buscar('bbva', { data: [{} as BankMovement], pagination: { total: 1 } });
+
+      expect(component.globalSearchPage).toBe(1);
+    }));
   });
 });

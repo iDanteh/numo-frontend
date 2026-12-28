@@ -532,6 +532,21 @@
 .global-search-empty {
   padding: 1rem .75rem; text-align: center; font-size: .8rem; color: var(--bk-gray-400);
 }
+/* Paginador del dropdown (2026-12-29) — separado del listado con su propio borde superior,
+   para que se lea como metadato del buscador y no como una fila de resultado más. */
+.global-search-pager {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .45rem .6rem; border-top: 1px solid var(--bk-gray-100);
+}
+.gsp-info {
+  font-size: .72rem; color: var(--bk-gray-400); white-space: nowrap;
+}
+.gsp-btn {
+  border: 1px solid var(--bk-gray-100); background: #fff; border-radius: .35rem;
+  padding: .25rem .55rem; font-size: .72rem; color: var(--bk-gray-600, #4b5563); cursor: pointer;
+}
+.gsp-btn:hover:not(:disabled) { background: var(--bk-gray-50); }
+.gsp-btn:disabled { opacity: .45; cursor: default; }
 
 .filter-chips-row {
   display: flex;

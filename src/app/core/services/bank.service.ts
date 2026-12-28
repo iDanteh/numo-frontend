@@ -290,7 +290,7 @@ export class BankService {
     return this.api.downloadBlob('/banks/template');
   }
 
-  list(filters: BankFilter): Observable<{ data: BankMovement[]; pagination: any }> {
+  list(filters: BankFilter): Observable<{ data: BankMovement[]; pagination: { total: number; page: number; limit: number; pages: number } }> {
     return this.api.get('/banks/movements', filters as Record<string, unknown>);
   }
 
