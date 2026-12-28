@@ -77,6 +77,7 @@ const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
   miscelaneaEfectivo:  'Venta miscelánea',
   cobroOtraSucursal:   'Cobro de otra sucursal',
   cobroOtraSucursalSinFactura: 'Cobro de otra sucursal sin factura',
+  facturaCancelada:    'FACTURA CANCELADA',
   devoluciones:        'Devolución',
   devolucionSinFactura: 'Devolución / cancelación sin factura',
   pagoGastos:          'Pago de gastos',
@@ -1169,7 +1170,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
 
   /** ¿El cobro ya tiene factura (o se facturó después)? Lo de otra sucursal sin factura no cuenta. */
   estaFacturado(d: DetalleFicha): boolean {
-    return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar';
+    return !!d.factura && d.concepto !== 'cobroOtraSucursalSinFactura' && d.concepto !== 'efectivoPorFacturar' && d.concepto !== 'facturaCancelada';
   }
 
   /** De lo cobrado en días anteriores, lo que ya está en Contado facturado (factura individual, 2026-12-22). */
@@ -1237,6 +1238,8 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const detalle = f.detalle ?? [];
     const orden: { clave: string; etiqueta: string; filtro?: (d: DetalleFicha) => boolean }[] =
       this.renglonesDe(f).map(r => ({ clave: r.clave, etiqueta: r.etiqueta }));
+    // 2026-12-28 (pedido del usuario): cobros cuya factura está cancelada y no tienen otra vigente.
+    orden.push({ clave: 'facturaCancelada', etiqueta: 'FACTURA CANCELADA — no suma al total a depositar; falta aclarar el efectivo o volver a facturar' });
     if (this.esFichaNueva(f)) {
       // 2026-11-26 (pedido del usuario): la consignación sin factura se separa en la que dejó
       // saldo pendiente y la que quedó en saldo 0. Fichas sin el saldo guardado → en la primera.

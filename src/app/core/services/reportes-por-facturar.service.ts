@@ -351,6 +351,8 @@ export interface MontosFicha {
   efectivoPorFacturar: number;
   /** Cobro de otra sucursal SIN factura en esta caja: no suma hasta que se facture (2026-11-26). */
   cobroOtraSucursalSinFactura?: number;
+  /** Cobro cuya factura está cancelada y no tiene otra vigente: no suma (2026-12-28). */
+  facturaCancelada?: number;
   /** Ventas misceláneas (MIS, "TIENDITA TYC") — 2026-11-05. */
   miscelaneaEfectivo:  number;
   cobranzaEfectivo:    number;
@@ -441,6 +443,9 @@ export interface DetalleFicha {
   /** Cobrado sin factura; la global que lo ampara es de un día posterior (2026-11-26). */
   facturaPosterior?:    string | null;
   facturaPosteriorDia?: string | null;
+  /** Factura cancelada que tenía la venta, sin otra vigente (2026-12-28). */
+  facturaCanceladaFolio?: string | null;
+  facturaCanceladaUuid?:  string | null;
   /** Cobrado un día anterior y sumado en la ficha del día de su global (2026-11-26). */
   cobradoEl?:   string | null;
   /** Devolución sobre este pago antes de timbrar la global (2026-11-27): total, regresado en efectivo y lo que sigue a favor del cliente. */
@@ -576,6 +581,8 @@ export interface FichaConDepositos {
   total: number;
   sumaDepositos: number;
   sumaCargos: number;
+  /** Cobrado con la factura cancelada: no está en `total`, falta aclararlo (2026-12-28). */
+  facturaCancelada?: number;
   /** depósitos + cargos */
   cubierto: number;
   /** total − cubierto (positivo = falta) */
