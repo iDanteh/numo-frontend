@@ -604,7 +604,11 @@
   .td-tab-panel { animation: none; }
 }
 .td-mov-detalle-grid dt { font-family: 'Outfit', sans-serif; font-size: .68rem; color: var(--td-ink-faint); margin: 0 0 .15rem; }
-.td-mov-detalle-grid dd { margin: 0; font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .84rem; color: var(--ink, #1c1917); font-weight: 500; }
+/* overflow-wrap/word-break (bug real reportado por el usuario, 2026-12-29): "Registrado por"
+   (auth0|...) y "Referencia externa" (idKore:idAbono:tipo) son tokens largos SIN espacios — sin
+   esto, el navegador los deja en una sola línea que se sale de su columna de 200px y se superpone
+   con la columna vecina en vez de partirse. */
+.td-mov-detalle-grid dd { margin: 0; font-family: 'JetBrains Mono', 'DM Mono', ui-monospace, 'Courier New', monospace; font-size: .84rem; color: var(--ink, #1c1917); font-weight: 500; overflow-wrap: break-word; word-break: break-word; }
 /* Especificidad (no solo orden): ".td-mov-detalle-grid > div" de arriba es
    1 clase + 1 elemento, más específico que ".td-mov-detalle-wide" sola (1
    clase) — sin el calificador "> div" acá, esta regla pierde silenciosamente
