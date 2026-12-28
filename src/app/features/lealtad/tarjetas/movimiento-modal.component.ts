@@ -54,8 +54,11 @@ export class MovimientoModalComponent implements OnInit, OnDestroy {
     // guardarAjuste()/registrarAjuste() — el backend solo distingue por la `categoria` del
     // motivo elegido (reasonId), no hace falta mandarla en el payload — pero cada modo carga
     // su propia mitad del catálogo (`categoria` de listarReasons) para no mezclar los selects.
+    // `soloVisibles: true` (2026-12-28): este es el selector al que SÍ aplica la restricción de
+    // visibilidad por usuario — a diferencia del catálogo de administración o el historial, que
+    // llaman a listarReasons() sin esta bandera y siguen viendo el catálogo completo.
     if (this.mode === 'ajuste' || this.mode === 'bonificacion') {
-      this.loyalty.listarReasons({ categoria: this.mode }).pipe(takeUntil(this.destroy$)).subscribe(r => this.reasons = r);
+      this.loyalty.listarReasons({ categoria: this.mode, soloVisibles: true }).pipe(takeUntil(this.destroy$)).subscribe(r => this.reasons = r);
     }
   }
 

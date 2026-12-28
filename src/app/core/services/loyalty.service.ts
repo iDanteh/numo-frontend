@@ -237,10 +237,16 @@ export class LoyaltyService {
   // ajuste" y "Catálogo de bonificaciones" (lealtad-config.component.ts, dos secciones separadas
   // sobre el mismo catálogo físico). Sin filtro trae ambas — mismo criterio que usa hoy el
   // selector de un AJUSTE nuevo en movimiento-modal.component.ts.
-  listarReasons(filtro: { soloActivos?: boolean; categoria?: LoyaltyAdjustmentReasonCategoria } = {}): Observable<LoyaltyAdjustmentReason[]> {
+  // `soloVisibles` (2026-12-28): SOLO lo manda el selector de "Registrar ajuste"/"Registrar
+  // bonificación" (movimiento-modal) — aplica la restricción de visibilidad por usuario
+  // (Usuarios → "Ajustes de Lealtad que puede ver"). El catálogo de administración
+  // (lealtad-config.component.ts) y las lecturas de historial/reportes NUNCA lo mandan: necesitan
+  // ver el catálogo completo para no perder la etiqueta de un ajuste ya aplicado antes.
+  listarReasons(filtro: { soloActivos?: boolean; categoria?: LoyaltyAdjustmentReasonCategoria; soloVisibles?: boolean } = {}): Observable<LoyaltyAdjustmentReason[]> {
     const params: Record<string, unknown> = {};
     if (filtro.soloActivos !== undefined) params['soloActivos'] = filtro.soloActivos;
     if (filtro.categoria)                 params['categoria']   = filtro.categoria;
+    if (filtro.soloVisibles)              params['soloVisibles'] = true;
     return this.api.get<LoyaltyAdjustmentReason[]>('/loyalty/reasons', params);
   }
 

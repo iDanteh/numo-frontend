@@ -28,6 +28,12 @@ export interface AppUserRecord {
   // todas; [] sin ella = NINGUNA (2026-11-06).
   sucursalIds?: number[];
   todasSucursales?: boolean;
+  // Ajustes de Lealtad (ids de LoyaltyAdjustmentReason) que puede VER este usuario — en
+  // Configuración de Tuberos y en el selector de motivo al aplicar un AJUSTE. Solo el
+  // administrador los asigna. A diferencia de sucursales, el default es TRUE (el catálogo ya es
+  // visible para todos hoy; ver User.js en el backend).
+  ajustesVisiblesIds?: number[];
+  todosLosAjustes?: boolean;
 }
 
 /** Rol con permisos retornado por GET /api/users/roles */
@@ -115,5 +121,10 @@ export class UserService {
 
   updateExtraPermissions(id: number, extraPermissions: string[]): Observable<AppUserRecord> {
     return this.http.patch<AppUserRecord>(`${this.api}/${id}/permissions`, { extraPermissions });
+  }
+
+  /** Reemplaza los ajustes de Lealtad que puede ver el usuario (todos=true → catálogo completo; [] → ninguno). Solo administrador. */
+  updateAjustesVisibles(id: number, ajustesVisiblesIds: number[], todos = false): Observable<AppUserRecord> {
+    return this.http.patch<AppUserRecord>(`${this.api}/${id}/ajustes-visibles`, { ajustesVisiblesIds, todos });
   }
 }
