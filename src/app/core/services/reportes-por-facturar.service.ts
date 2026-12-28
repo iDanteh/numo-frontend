@@ -26,6 +26,8 @@ export interface DepositoMostrador {
   clienteFacturado?: string;
   /** REF. (2026-11-20): factura especial — salió a nombre de otro; renglón en color. */
   especial?: boolean;
+  /** Su factura está cancelada y no tiene otra vigente (2026-12-28): la nota viene en la descripción, en rojo. */
+  facturaCancelada?: { folio: string; uuid: string | null };
   /** "COBRADAS EN OTRA CAJA": serie de la caja que cobró (O0…). */
   caja?: string;
   /** 2026-10-30: forma de pago del renglón ('EFECTIVO', 'MIXTO: TRANSFERENCIA $x + EFECTIVO $y', '—'…). */
