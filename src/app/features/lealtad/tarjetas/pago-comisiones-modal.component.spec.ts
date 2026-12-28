@@ -15,6 +15,10 @@ describe('PagoComisionesModalComponent (lógica directa)', () => {
     id: '1', telefono: '5512345678', nombre: 'Juan Pérez', nivel: 'Bronce', saldoPuntos: 100, activa: true,
   };
 
+  const CARD_CON_VENDEDOR: LoyaltyCard = {
+    ...CARD, id: '2', vendedorId: 'V-9', vendedorNombre: 'Ana Vendedora',
+  };
+
   const PREVIEW: LoyaltyComisionesPreview = {
     serieFolio: 'A0-260605320', subtotal: 1000, total: 1160,
     bonificacionPuntos: 20, efectivo: 80, centroCostoNombre: 'TYC HIDALGO',
@@ -83,6 +87,30 @@ describe('PagoComisionesModalComponent (lógica directa)', () => {
   // 2026-12-24, pedido explícito del usuario: cambiar de opción invalida cualquier preview ya
   // calculado -- los montos (puntos/efectivo) dependen del % elegido, nunca se confirma con el
   // preview de la opción vieja.
+  // 2026-12-28, pedido explícito del usuario: precargar "Agente" con el vendedor ya asignado al
+  // cliente (LoyaltyCard.vendedorNombre) — ese campo ya resuelve a nivel de modelo la prioridad
+  // Kore-webhook-gana-sobre-import, acá solo se lee. Sigue editable, el cajero puede corregirlo.
+  describe('elegirCard() / cambiarCard() — precarga de "Agente"', () => {
+    it('cliente con vendedor asignado: precarga el campo agente con vendedorNombre', () => {
+      comp.elegirCard(CARD_CON_VENDEDOR);
+      expect(comp.agente).toBe('Ana Vendedora');
+    });
+
+    it('cliente sin vendedor asignado: deja el campo agente vacío para captura manual', () => {
+      comp.elegirCard(CARD);
+      expect(comp.agente).toBe('');
+    });
+
+    it('cambiar de tarjeta limpia el agente precargado de la tarjeta anterior', () => {
+      comp.elegirCard(CARD_CON_VENDEDOR);
+      expect(comp.agente).toBe('Ana Vendedora');
+
+      comp.cambiarCard();
+
+      expect(comp.agente).toBe('');
+    });
+  });
+
   describe('onOpcionBonificacionChange()', () => {
     it('invalida un preview ya consultado, obligando a volver a consultar', () => {
       comp.preview = PREVIEW;
