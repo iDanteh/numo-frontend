@@ -8,6 +8,7 @@ import {
 } from '../../../core/services/loyalty.service';
 import { insertarLogoExcel } from '../../../shared/utils/excel-logo.util';
 import { AuthService } from '../../../core/services/auth.service';
+import { CentrosCostoService, CentroCosto } from '../../../core/services/centros-costo.service';
 
 type ReportTipo =
   | 'movimientos'
@@ -135,6 +136,14 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
   movPuntosMin: number | null = null;
   movPuntosMax: number | null = null;
 
+  // Selector de centro (2026-12-29, pedido explícito del usuario) — SOLO para "Movimientos por
+  // centro": uno específico o "Todos" ('' ), nunca multi-select (a diferencia de movTipos arriba,
+  // que sí es multi). '' filtra server-side nada (mismo comportamiento de siempre); un id filtra
+  // de verdad en el backend (ver centroCostoId en loyalty.service.ts).
+  centroSeleccionado: number | '' = '';
+  centros: CentroCosto[] = [];
+  private _centrosLoaded = false;
+
   reasons: LoyaltyAdjustmentReason[] = [];
   private _reasonsLoaded = false;
 
@@ -151,14 +160,37 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  constructor(private loyalty: LoyaltyService, public auth: AuthService) {}
+  constructor(
+    private loyalty: LoyaltyService,
+    public auth: AuthService,
+    private centrosCostoSvc: CentrosCostoService,
+  ) {}
 
-  // Permiso propio (loyalty:reportes:anomalias, nunca loyalty:read) — ver rbac.js. El resto de
-  // REPORT_TIPOS no está gateado acá porque todos comparten loyalty:read, ya exigido para abrir
-  // esta pantalla desde el padre; Anomalías es el único con un permiso MÁS estricto.
+  // Solo centros con Lealtad activa (2026-12-29) — listar un centro que nunca va a tener
+  // movimientos sería puro ruido en el selector.
+  get centrosConLealtad(): CentroCosto[] {
+    return this.centros.filter((c) => c.participaLealtad);
+  }
+
+  // Separación de responsabilidades (2026-12-29, pedido explícito del usuario): cada tipo de
+  // reporte exige su propio permiso — 'anomalias' → loyalty:reportes:anomalias, 'por-centro' →
+  // loyalty:reportes:por-centro (un gerente de sucursal puede tener SOLO este, sin acceso a los
+  // reportes de toda la empresa), el resto → loyalty:reportes (general). loyalty:read ya no
+  // alcanza para ninguno de estos botones, solo para listar tarjetas.
+  private static readonly PERMISO_POR_TIPO: Record<ReportTipo, string> = {
+    movimientos: 'loyalty:reportes',
+    tarjetas: 'loyalty:reportes',
+    'transacciones-tarjeta': 'loyalty:reportes',
+    'saldos-totales': 'loyalty:reportes',
+    'saldo-cero': 'loyalty:reportes',
+    'puntos-vencidos': 'loyalty:reportes',
+    'por-centro': 'loyalty:reportes:por-centro',
+    anomalias: 'loyalty:reportes:anomalias',
+  };
+
   get reportTiposVisibles(): { value: ReportTipo; label: string }[] {
     return this.REPORT_TIPOS.filter(
-      (rt) => rt.value !== 'anomalias' || this.auth.hasPermission('loyalty:reportes:anomalias'),
+      (rt) => this.auth.hasPermission(LealtadReportesPanelComponent.PERMISO_POR_TIPO[rt.value]),
     );
   }
 
@@ -184,6 +216,17 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
             // No bloquea el resto del panel — solo los chips de "Nivel" quedan sin opciones.
             // eslint-disable-next-line no-console
             console.error('[LealtadReportes] No se pudo cargar el catálogo de niveles de Kore:', err);
+          },
+        });
+      }
+      if (!this._centrosLoaded) {
+        this.centrosCostoSvc.list().pipe(takeUntil(this.destroy$)).subscribe({
+          next: (c) => { this.centros = c; this._centrosLoaded = true; },
+          error: (err) => {
+            // No bloquea el resto del panel — solo el selector de centro queda sin opciones
+            // (sigue pudiéndose generar "Movimientos por centro" para Todos).
+            // eslint-disable-next-line no-console
+            console.error('[LealtadReportes] No se pudo cargar el catálogo de centros de costo:', err);
           },
         });
       }
@@ -246,6 +289,11 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
     this.movPuntosMax = v ? Number(v) : null;
   }
 
+  // Selector de centro de "Movimientos por centro" (2026-12-29) — un específico o "Todos" ('').
+  selectCentro(v: string): void {
+    this.centroSeleccionado = v === '' ? '' : Number(v);
+  }
+
   // ── Tarjetas: toggles ────────────────────────────────────────────────────
 
   selectTarNivel(n: string): void {
@@ -299,6 +347,15 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
   private _digestMovimientos(): string {
     const parts: string[] = [];
     parts.push(this._rangoTexto(this.movFechaInicio, this.movFechaFin));
+
+    if (this.reportTipo === 'por-centro') {
+      if (this.centroSeleccionado === '') {
+        parts.push('todos los centros');
+      } else {
+        const c = this.centros.find((x) => x.id === this.centroSeleccionado);
+        parts.push(c ? `centro ${c.clave} — ${c.sucursal}` : 'centro seleccionado');
+      }
+    }
 
     if (this.movTipos.length === this.MOV_TIPOS.length) {
       parts.push('todos los tipos');
@@ -542,11 +599,20 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
     });
   }
 
-  // "Movimientos por centro" (2026-11-20, pedido explícito del usuario) — mismo endpoint/filtros
-  // que "Movimientos", agregado por centro de costo del lado del cliente (sin backend nuevo, salvo
-  // sumar serieFacturacion al include de CentroCosto en loyalty-ledger.service.js).
+  // "Movimientos por centro" (2026-11-20, mejorado 2026-12-29 con selector de centro + secciones
+  // por categoría; ruta/permiso propios desde 2026-12-29, separación de responsabilidades) — mismos
+  // filtros que "Movimientos", MÁS `centroCostoId` cuando se eligió un centro específico (filtra
+  // server-side, ver listarMovimientosGlobal en el backend) — nunca se mete en
+  // `_filtrosMovimientos()` compartida, porque ese filtro es EXCLUSIVO de este reporte, no de
+  // "Movimientos"/"Transacciones por tarjeta". exportarMovimientosPorCentro() (no exportarMovimientos)
+  // porque pega a GET /reportes/movimientos-por-centro, no a GET /ledger/export — rutas y permisos
+  // distintos a propósito.
   private _exportarPorCentro(): void {
-    this.loyalty.exportarMovimientos(this._filtrosMovimientos()).pipe(takeUntil(this.destroy$)).subscribe({
+    const filtros: LoyaltyLedgerExportFilter = {
+      ...this._filtrosMovimientos(),
+      centroCostoId: this.centroSeleccionado === '' ? undefined : this.centroSeleccionado,
+    };
+    this.loyalty.exportarMovimientosPorCentro(filtros).pipe(takeUntil(this.destroy$)).subscribe({
       next: async (res) => {
         try {
           // El agregado (_agruparPorCentro) sigue igual; el detalle crudo por movimiento (2026-11-20,
@@ -975,66 +1041,147 @@ export class LealtadReportesPanelComponent implements OnChanges, OnDestroy {
       ws.addRow(f);
     }
 
-    // ── Hoja 2: detalle por movimiento (2026-11-20, pedido explícito del usuario) — una fila por
-    // movimiento crudo, coloreada por centro. Antes `rows` se agregaba en _agruparPorCentro() y el
-    // detalle se perdía sin usarse; ahora se conserva acá.
+    // ── Hoja 2: detalle por movimiento, en secciones por categoría (2026-11-20, rediseñada
+    // 2026-12-29 tomando como referencia un reporte histórico — "Abonos"/"Bonos"/"Cargos"/
+    // "Comisiones pagadas" apiladas en una misma hoja, cada una con su propio encabezado y
+    // subtotal — más el set de columnas COMPLETO que ya usa "Movimientos" (antes esta hoja solo
+    // tenía 8 columnas sueltas; un gerente de sucursal pedía ver Usuario/Motivo/Saldo/Nivel que
+    // antes solo existían en el reporte genérico). Coloreada por centro igual que antes.
     const wsDetalle = wb.addWorksheet('Detalle de movimientos');
+    await insertarLogoExcel(wb, wsDetalle);
     wsDetalle.columns = [
       { key: 'cliente', width: 28 },
       { key: 'telefono', width: 16 },
-      { key: 'serieFolio', width: 18 },
-      { key: 'tipoMovimiento', width: 22 },
+      { key: 'tipo', width: 18 },
       { key: 'fecha', width: 14 },
+      { key: 'serieFolio', width: 16 },
       { key: 'venta', width: 14 },
+      { key: 'montoComision', width: 16 },
       { key: 'puntos', width: 12 },
+      { key: 'puntosComisionAbonados', width: 20 },
+      { key: 'saldoResultante', width: 16 },
+      { key: 'nivelAplicado', width: 14 },
+      { key: 'origen', width: 12 },
+      { key: 'motivo', width: 24 },
+      { key: 'justificacion', width: 28 },
+      { key: 'folioComprobante', width: 16 },
       { key: 'centro', width: 24 },
+      { key: 'usuario', width: 22 },
     ];
-    const headerDetalle = wsDetalle.getRow(1);
-    headerDetalle.values = [
-      'Cliente', 'Teléfono/Tarjeta', 'Serie-Folio', 'Tipo', 'Fecha', 'Venta', 'Puntos', 'Centro',
+    const COLUMNAS_DETALLE = [
+      'Cliente', 'Teléfono', 'Tipo', 'Fecha', 'Serie-Folio', 'Venta', 'Monto comisión', 'Puntos',
+      'Puntos abonados (2%)', 'Saldo resultante', 'Nivel aplicado', 'Origen', 'Motivo',
+      'Justificación', 'Folio comprobante', 'Centro', 'Usuario',
     ];
-    headerDetalle.font = { bold: true };
 
-    // Un color por centro distinto, asignado en el orden en que cada uno aparece por primera vez,
-    // usando _claveColorDetalle() (serieFacturacion, con fallback a nombre y luego a 'Sin centro' —
-    // ver comentario de _claveColorDetalle). El valor MOSTRADO en la columna "Centro" sigue siendo
-    // el nombre legible de sucursal; solo la llave de agrupación/color usa el fallback. Cicla la
-    // paleta si hay más centros que colores.
+    // Un color por centro distinto, asignado en el orden de primera aparición (mismo criterio de
+    // siempre), pero compartido entre TODAS las secciones — un mismo centro conserva su color sin
+    // importar en qué sección de la hoja aparezca.
     const colorPorCentro = new Map<string, string>();
     const paleta = LealtadReportesPanelComponent.PALETA_CENTROS;
 
-    // Orden ascendente por fecha (2026-11-23, pedido explícito del usuario: el movimiento más
-    // ANTIGUO primero) — se ordena una copia de `rows` antes de recorrer; la asignación de color
-    // por centro (orden de primera aparición) queda definida sobre este mismo orden ascendente.
+    // Orden ascendente por fecha (2026-11-23, el movimiento más ANTIGUO primero) ANTES de
+    // bucketear por categoría — así cada sección queda también ordenada por fecha ascendente.
     const filasOrdenadas = this._ordenarAscPorFecha(rows);
 
+    // Siempre las mismas 4 secciones del reporte de referencia, en ese orden, aunque alguna quede
+    // vacía (el usuario sigue viendo "Bonos" con 0 filas y $0.00, igual que el archivo original) —
+    // "Migraciones" es la única que se omite si no tiene filas: no es una de las 4 categorías
+    // originales, y en el caso común (sin datos migrados en el rango) sería puro ruido.
+    const SECCIONES: { nombre: string; filas: LoyaltyLedgerExportRow[] }[] = [
+      { nombre: 'Abonos', filas: [] },
+      { nombre: 'Bonos', filas: [] },
+      { nombre: 'Cargos', filas: [] },
+      { nombre: 'Comisiones pagadas', filas: [] },
+      { nombre: 'Migraciones', filas: [] },
+    ];
+    const seccionPorNombre = new Map(SECCIONES.map((s) => [s.nombre, s]));
     for (const m of filasOrdenadas) {
-      const clave = this._claveColorDetalle(m);
-      const centroDisplay = m.centroCosto?.nombre || 'Sin centro';
-      let color = colorPorCentro.get(clave);
-      if (!color) {
-        color = paleta[colorPorCentro.size % paleta.length];
-        colorPorCentro.set(clave, color);
+      seccionPorNombre.get(this._categoriaReporte(m))!.filas.push(m);
+    }
+
+    for (const seccion of SECCIONES) {
+      if (seccion.nombre === 'Migraciones' && !seccion.filas.length) continue;
+
+      const filaTitulo = wsDetalle.addRow([seccion.nombre]);
+      filaTitulo.font = { bold: true, size: 13 };
+
+      const filaHeader = wsDetalle.addRow(COLUMNAS_DETALLE);
+      filaHeader.font = { bold: true };
+
+      let totalVenta = 0, totalComision = 0, totalPuntos = 0, totalPuntosComision = 0;
+
+      for (const m of seccion.filas) {
+        const clave = this._claveColorDetalle(m);
+        let color = colorPorCentro.get(clave);
+        if (!color) {
+          color = paleta[colorPorCentro.size % paleta.length];
+          colorPorCentro.set(clave, color);
+        }
+
+        const venta = m.montoVenta != null ? Number(m.montoVenta) : null;
+        const montoComision = m.tipo === 'COMISION_EFECTIVO' && m.montoAsociado != null ? Number(m.montoAsociado) : null;
+        const puntos = Number(m.puntos);
+        const puntosComision = m.tipo === 'COMISION_EFECTIVO' ? Number(m.puntosComisionAbonados ?? 0) : null;
+        if (venta != null) totalVenta += venta;
+        if (montoComision != null) totalComision += montoComision;
+        totalPuntos += puntos;
+        if (puntosComision != null) totalPuntosComision += puntosComision;
+
+        const row = wsDetalle.addRow({
+          cliente: m.card?.nombre ?? '',
+          telefono: m.card?.telefono ?? '',
+          tipo: this.MOV_TIPO_LABELS[m.tipo] ?? m.tipo,
+          fecha: m.createdAt ? m.createdAt.slice(0, 10) : '',
+          serieFolio: this._serieFolioYTipo(m).serieFolio,
+          venta,
+          montoComision,
+          puntos,
+          puntosComisionAbonados: puntosComision,
+          saldoResultante: Number(m.saldoResultante),
+          nivelAplicado: m.nivelAplicado ?? '',
+          origen: m.origen ?? '',
+          motivo: m.reason?.nombre ?? '',
+          justificacion: m.justificacion ?? '',
+          folioComprobante: (m.tipo === 'COMISION_EFECTIVO' && m.folioComprobante != null)
+            ? String(m.folioComprobante).padStart(4, '0')
+            : '',
+          centro: m.centroCosto?.nombre || 'Sin centro',
+          usuario: m.usuarioNombre ?? '',
+        });
+        row.eachCell({ includeEmpty: true }, (cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color! } };
+        });
       }
 
-      const { serieFolio, tipoMovimiento } = this._serieFolioYTipo(m);
+      const filaTotal = wsDetalle.addRow({
+        cliente: 'Total', venta: totalVenta || null, montoComision: totalComision || null,
+        puntos: totalPuntos, puntosComisionAbonados: totalPuntosComision || null,
+      });
+      filaTotal.font = { bold: true };
 
-      const row = wsDetalle.addRow({
-        cliente: m.card?.nombre ?? '',
-        telefono: m.card?.telefono ?? '',
-        serieFolio,
-        tipoMovimiento,
-        fecha: m.createdAt ? m.createdAt.slice(0, 10) : '',
-        venta: m.montoVenta != null ? Number(m.montoVenta) : null,
-        puntos: Number(m.puntos),
-        centro: centroDisplay,
-      });
-      row.eachCell({ includeEmpty: true }, (cell) => {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color! } };
-      });
+      wsDetalle.addRow([]); // separador antes de la siguiente sección
     }
 
     this._descargar(await wb.xlsx.writeBuffer(), `tuberos-movimientos-por-centro-${this._fechaHoy()}.xlsx`);
+  }
+
+  // Clasifica cada movimiento en una de las secciones del reporte "Movimientos por centro"
+  // mejorado (2026-12-29, pedido explícito del usuario, tomando como referencia un reporte
+  // histórico que operaba fuera de Numo). AJUSTE se separa en Bonos/Cargos por `reason.categoria`
+  // ('bonificacion'/'ajuste' — la MISMA categorización de negocio que ya existe en
+  // LoyaltyAdjustmentReason, ver Configuración de Tuberos), nunca por el signo de `puntos`: un
+  // ajuste correctivo puede ser positivo y seguir siendo conceptualmente un "Cargo". MIGRACION cae
+  // en su propia sección ("Migraciones"), que la hoja solo muestra si tiene al menos una fila.
+  private _categoriaReporte(m: LoyaltyLedgerExportRow): string {
+    switch (m.tipo) {
+      case 'ACUMULACION':       return 'Abonos';
+      case 'COMISION_EFECTIVO': return 'Comisiones pagadas';
+      case 'MIGRACION':         return 'Migraciones';
+      case 'CANJE':             return 'Cargos';
+      case 'AJUSTE':            return m.reason?.categoria === 'bonificacion' ? 'Bonos' : 'Cargos';
+      default:                  return 'Cargos';
+    }
   }
 
   private async _generarExcelSaldosTotales(cards: LoyaltyCard[]): Promise<void> {

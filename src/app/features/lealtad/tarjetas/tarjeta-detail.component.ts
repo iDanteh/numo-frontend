@@ -219,9 +219,16 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
     this.id = route.snapshot.paramMap.get('id') ?? '';
   }
 
+  // Separación de responsabilidades (2026-12-29, pedido explícito del usuario): GET
+  // /cards/:id/movimientos ahora exige loyalty:movimientos:ver, ya no loyalty:read (que de ahora
+  // en más solo cubre LISTAR tarjetas). Quien no lo tenga sigue viendo esta pantalla (loyalty:read
+  // alcanza para abrirla), solo que la pestaña "Movimientos" (default, sin excepción — ver
+  // historialTab arriba) queda vacía con un aviso en vez de pegarle al backend y comerse un 403.
+  canVerMovimientos(): boolean { return this.auth.hasPermission('loyalty:movimientos:ver'); }
+
   ngOnInit(): void {
     this.cargarCard();
-    this.cargarMovimientos();
+    if (this.canVerMovimientos()) this.cargarMovimientos();
     this.cargarTierHistory();
     this.cargarHistorialCambios();
     this._cargarResumenMovimientos();
@@ -731,8 +738,9 @@ export class TarjetaDetailComponent implements OnInit, OnDestroy {
   canAjustes():     boolean { return this.auth.hasPermission('loyalty:ajustes'); }
   canNivel():       boolean { return this.auth.hasPermission('loyalty:tarjetas:nivel'); }
   // Exportar el historial de la tarjeta es una lectura — mismo permiso que ya gatea
-  // GET /cards/:id/movimientos (loyalty:read), nunca uno de escritura.
-  canExportarMovimientos(): boolean { return this.auth.hasPermission('loyalty:read'); }
+  // GET /cards/:id/movimientos (loyalty:movimientos:ver, 2026-12-29: antes loyalty:read), nunca
+  // uno de escritura.
+  canExportarMovimientos(): boolean { return this.canVerMovimientos(); }
 
   /** ACUMULACION/CANJE quedan bloqueados en una tarjeta inactiva (spec
    *  "Deactivated card blocks new movements"); AJUSTE no tiene esa

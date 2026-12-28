@@ -292,6 +292,11 @@ export interface LoyaltyLedgerExportFilter {
   telefono?: string;
   puntosMin?: number;
   puntosMax?: number;
+  /** Centro de costo (2026-12-29, reporte "Movimientos por centro" mejorado) — filtro real del
+   *  lado del backend: antes este endpoint siempre traía TODOS los centros y el frontend agrupaba
+   *  en memoria; un gerente de sucursal que selecciona su propio centro no se baja el ledger
+   *  completo de la empresa. Ausente/undefined = "Todos" (comportamiento de siempre). */
+  centroCostoId?: number;
 }
 
 /** Una fila de GET /loyalty/ledger/export — forma propia del endpoint (no reutiliza
@@ -299,7 +304,10 @@ export interface LoyaltyLedgerExportFilter {
  *  exportar directo, en vez de los *Id sueltos que trae el ledger paginado normal). */
 export interface LoyaltyLedgerExportRow {
   card: { telefono: string; nombre: string };
-  reason: { nombre: string } | null;
+  /** `categoria` (2026-12-29): distingue, dentro de tipo='AJUSTE', un ajuste positivo tipo bono
+   *  ('bonificacion') de uno negativo/correctivo ('ajuste') — usado por el reporte "Movimientos
+   *  por centro" mejorado para separar las secciones "Bonos" y "Cargos". */
+  reason: { nombre: string; categoria?: 'ajuste' | 'bonificacion' } | null;
   centroCosto: { nombre: string; serieFacturacion: string | null } | null;
   tipo: LoyaltyMovimientoTipo;
   puntos: number;
@@ -319,6 +327,12 @@ export interface LoyaltyLedgerExportRow {
    *  LoyaltyPointsLedger.js#montoVenta). NO usar montoVentaTotal acá: esa columna es "solo
    *  auditoría, nunca se muestra en la UI" según su propio comentario en el modelo. */
   montoVenta?: number | null;
+  /** Monto en pesos del movimiento cuando NO es puntos (2026-12-29, agregado para el reporte
+   *  "Movimientos por centro" mejorado) — SOLO COMISION_EFECTIVO (el resto de los tipos siempre
+   *  null, ver comentario real de la columna en LoyaltyPointsLedger.js#montoAsociado). El backend
+   *  YA devolvía esta columna sin tipar (el modelo no tiene `attributes` restringidos en la query
+   *  raíz) — nunca se mostraba en ningún reporte antes de esto. */
+  montoAsociado?: number | null;
   /** Folio propio y dedicado de "Pago de comisiones" (2026-12-03) — solo COMISION_EFECTIVO, ver
    *  el mismo campo en LoyaltyMovimiento. */
   folioComprobante?: number | null;

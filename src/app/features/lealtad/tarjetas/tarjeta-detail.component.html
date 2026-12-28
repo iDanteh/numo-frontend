@@ -359,10 +359,16 @@
                 </ng-container>
                 <tr *ngIf="!movimientosFiltrados.length">
                   <td colspan="6" class="tl-empty">
-                    <ng-container *ngIf="!movimientos.length; else sinCoincidencias">Sin movimientos todavía.</ng-container>
-                    <ng-template #sinCoincidencias>
-                      Sin movimientos que coincidan con la búsqueda.
-                      <button type="button" class="btn-ghost" (click)="movBusqueda = ''; movFiltroTipo = ''">Limpiar filtros</button>
+                    <!-- Separación de responsabilidades (2026-12-29): sin loyalty:movimientos:ver
+                         ni siquiera se intenta cargar (ver canVerMovimientos() en ngOnInit), así
+                         que "Sin movimientos todavía." sería engañoso — distingue el caso. -->
+                    <ng-container *ngIf="!canVerMovimientos(); else conPermiso">No tenés permiso para ver los movimientos de esta tarjeta.</ng-container>
+                    <ng-template #conPermiso>
+                      <ng-container *ngIf="!movimientos.length; else sinCoincidencias">Sin movimientos todavía.</ng-container>
+                      <ng-template #sinCoincidencias>
+                        Sin movimientos que coincidan con la búsqueda.
+                        <button type="button" class="btn-ghost" (click)="movBusqueda = ''; movFiltroTipo = ''">Limpiar filtros</button>
+                      </ng-template>
                     </ng-template>
                   </td>
                 </tr>

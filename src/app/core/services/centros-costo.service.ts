@@ -8,6 +8,11 @@ export interface CentroCosto {
   sucursal:         string;
   serieFacturacion: string | null;
   isActive:         boolean;
+  /** Sistema de Lealtad (2026-12-29): si esta sucursal acumula puntos. El backend siempre la
+   *  devuelve (findAll sin `attributes`, ver centros-costo.service.js#list) — faltaba tipar acá.
+   *  Usado por el selector de centro del reporte "Movimientos por centro" para no listar centros
+   *  que nunca van a tener movimientos de Lealtad. */
+  participaLealtad?: boolean;
   createdAt?:       string;
 }
 

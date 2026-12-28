@@ -695,9 +695,7 @@ export class LoyaltyService {
     return this.api.get<LoyaltyCardsExportResult>('/loyalty/cards', params);
   }
 
-  /** GET /loyalty/ledger/export (nuevo, 2026-10-29) — trae TODOS los movimientos que matchean el
-   *  filtro, sin paginar, con card/reason/centroCosto ya resueltos para exportar directo. */
-  exportarMovimientos(filtros: LoyaltyLedgerExportFilter = {}): Observable<LoyaltyLedgerExportResult> {
+  private _paramsLedgerExport(filtros: LoyaltyLedgerExportFilter): Record<string, unknown> {
     const params: Record<string, unknown> = {};
     if (filtros.fechaInicio)    params['fechaInicio']    = filtros.fechaInicio;
     if (filtros.fechaFin)       params['fechaFin']       = filtros.fechaFin;
@@ -709,7 +707,24 @@ export class LoyaltyService {
     if (filtros.telefono)              params['telefono']      = filtros.telefono;
     if (filtros.puntosMin != null)     params['puntosMin']     = filtros.puntosMin;
     if (filtros.puntosMax != null)     params['puntosMax']     = filtros.puntosMax;
-    return this.api.get<LoyaltyLedgerExportResult>('/loyalty/ledger/export', params);
+    return params;
+  }
+
+  /** GET /loyalty/ledger/export (nuevo, 2026-10-29) — trae TODOS los movimientos que matchean el
+   *  filtro, sin paginar, con card/reason/centroCosto ya resueltos para exportar directo. Exige
+   *  loyalty:reportes (2026-12-29) — NUNCA centroCostoId acá, ver exportarMovimientosPorCentro. */
+  exportarMovimientos(filtros: LoyaltyLedgerExportFilter = {}): Observable<LoyaltyLedgerExportResult> {
+    return this.api.get<LoyaltyLedgerExportResult>('/loyalty/ledger/export', this._paramsLedgerExport(filtros));
+  }
+
+  /** GET /loyalty/reportes/movimientos-por-centro (2026-12-29, separación de responsabilidades) —
+   *  ruta PROPIA del reporte "Movimientos por centro", con su propio permiso
+   *  (loyalty:reportes:por-centro) separado de exportarMovimientos/loyalty:reportes. Mismos
+   *  filtros + centroCostoId, que acá sí viaja (obligatorio o 'Todos' según el selector de la UI). */
+  exportarMovimientosPorCentro(filtros: LoyaltyLedgerExportFilter = {}): Observable<LoyaltyLedgerExportResult> {
+    const params = this._paramsLedgerExport(filtros);
+    if (filtros.centroCostoId != null) params['centroCostoId'] = filtros.centroCostoId;
+    return this.api.get<LoyaltyLedgerExportResult>('/loyalty/reportes/movimientos-por-centro', params);
   }
 
   /** GET /loyalty/reportes/anomalias (2026-12-21) — a diferencia de exportarMovimientos/
