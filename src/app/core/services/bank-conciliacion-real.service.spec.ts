@@ -159,4 +159,23 @@ describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)'
 
     expect(resultado).toEqual(fake);
   });
+
+  // Conciliación Manual sin estado de cuenta (decisión de sesión 2026-12-24, "Opción B")
+  it('obtenerCruceSinEstadoCuenta(): hace GET a /banks/conciliacion-real/cruce-sin-estado-cuenta con banco/year/month como query params', () => {
+    const cruce: CruceConPolizasResponse = { runId: null, banco: 'BBVA', year: 2026, month: 10, lineas: [] };
+    let resultado: CruceConPolizasResponse | undefined;
+
+    service.obtenerCruceSinEstadoCuenta('BBVA', 2026, 10).subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(
+      r => r.url === `${environment.apiUrl}/banks/conciliacion-real/cruce-sin-estado-cuenta`
+        && r.params.get('banco') === 'BBVA'
+        && r.params.get('year') === '2026'
+        && r.params.get('month') === '10',
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush(cruce);
+
+    expect(resultado).toEqual(cruce);
+  });
 });

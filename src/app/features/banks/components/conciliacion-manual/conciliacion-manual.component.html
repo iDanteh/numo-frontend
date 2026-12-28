@@ -93,20 +93,35 @@
 
   <div class="cm-body">
 
-    <div *ngIf="!runIdSeleccionado && !historialLoading" class="cm-empty">
+    <div *ngIf="!runIdSeleccionado && !modoSinEstadoCuenta && !historialLoading" class="cm-empty">
       Elige una corrida del historial para ver el cruce con pólizas.
       <button type="button" class="cm-empty-btn" (click)="abrirHistorialDrawer()">Abrir historial de corridas</button>
+      <!-- Decisión de sesión 2026-12-24 ("Conciliación Manual sin estado de cuenta",
+           Opción B): opt-in explícito, visible SOLO cuando no hay ninguna corrida real
+           para este banco+mes -- si ya existe una, _cargarHistorial() la auto-selecciona
+           y este estado vacío nunca llega a mostrarse. -->
+      <button
+        type="button"
+        class="cm-empty-btn cm-empty-btn-secundario"
+        *ngIf="!historial.length"
+        (click)="verSinEstadoCuenta()"
+      >Ver movimientos de Numo sin estado de cuenta</button>
     </div>
 
-    <div *ngIf="historialLoading && !runIdSeleccionado" class="cm-state">Cargando corridas…</div>
+    <div *ngIf="historialLoading && !runIdSeleccionado && !modoSinEstadoCuenta" class="cm-state">Cargando corridas…</div>
     <div *ngIf="historialError" class="cm-state cm-state-error">{{ historialError }}</div>
 
-    <ng-container *ngIf="runIdSeleccionado">
+    <ng-container *ngIf="runIdSeleccionado || modoSinEstadoCuenta">
+      <!-- Mismo criterio que el banner de "corrida reemplazada" de arriba: informativo,
+           puramente de lectura -- este modo nunca persiste nada en ConciliacionRealRun. -->
+      <div *ngIf="modoSinEstadoCuenta && cruce" class="cm-banner-reemplazada" role="status">
+        Estás viendo los movimientos de Numo <strong>sin estado de cuenta cargado</strong> — ningún
+        movimiento puede marcarse como "conciliado" todavía. Cuando se cargue el estado de cuenta
+        real de este banco y mes, los que empaten pasarán a "conciliado".
+      </div>
+
       <div *ngIf="cruceLoading" class="cm-skeleton" aria-hidden="true">
         <span class="cm-sr-only">Cargando cruce con pólizas…</span>
-        <div class="cm-skeleton-metricas">
-          <span class="cm-skeleton-bar" *ngFor="let _ of [1,2,3,4]"></span>
-        </div>
         <div class="cm-skeleton-row" *ngFor="let _ of [1,2,3,4,5]">
           <span class="cm-skeleton-bar cm-skeleton-bar--xs"></span>
           <span class="cm-skeleton-bar cm-skeleton-bar--sm"></span>
@@ -119,24 +134,6 @@
 
       <div *ngIf="cruceError" class="cm-state cm-state-error">{{ cruceError }}</div>
       <div *ngIf="justificacionError" class="cm-state cm-state-error">{{ justificacionError }}</div>
-
-      <ng-container *ngIf="cruce && metricas as m">
-        <div class="cm-metricas">
-          <div class="cm-metrica">
-            <span class="cm-metrica-label">Fase A · Conciliación Real</span>
-            <span class="cm-metrica-valor">{{ m.faseA.conciliado }} de {{ m.faseA.total }}</span>
-            <span class="cm-metrica-sub">{{ m.faseA.pendiente }} por revisar · {{ m.faseA.sinConciliar }} sin conciliar</span>
-          </div>
-
-          <div class="cm-metrica cm-metrica--faseb">
-            <span class="cm-metrica-label">Fase B · Póliza CONTPAQ</span>
-            <span class="cm-metrica-valor">{{ m.faseB.contabilizadas }} de {{ m.faseB.aplicables }} ({{ m.faseB.porcentaje }}%)</span>
-            <div class="cm-metrica-barra">
-              <div class="cm-metrica-barra-fill" [style.width.%]="m.faseB.porcentaje"></div>
-            </div>
-          </div>
-        </div>
-      </ng-container>
 
       <app-conciliacion-manual-tabla
         *ngIf="cruce"

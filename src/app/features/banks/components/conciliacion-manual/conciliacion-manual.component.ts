@@ -8,15 +8,6 @@ import { BankConciliacionRealService } from '../../../../core/services/bank-conc
 import { BankService } from '../../../../core/services/bank.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
 import { CruceConPolizasResponse, LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
-import { FASE_A_GRUPO, calcularFaseB } from './conciliacion-manual-ui.util';
-
-/** Franja superior de métricas (sección "4 métricas" del rediseño) — se calcula acá,
- *  no en la tabla, porque no depende de los filtros en memoria de esta última (la
- *  franja siempre resume la corrida completa, aunque la tabla esté filtrada). */
-interface MetricasCruceUi {
-  faseA: { conciliado: number; pendiente: number; sinConciliar: number; total: number };
-  faseB: { contabilizadas: number; aplicables: number; porcentaje: number };
-}
 
 /**
  * Conciliación Manual — Fase C (vista de solo lectura), change
@@ -64,6 +55,14 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   cruce: CruceConPolizasResponse | null = null;
   cruceLoading = false;
   cruceError: string | null = null;
+
+  /** true mientras se muestra el cruce "sin estado de cuenta" (verSinEstadoCuenta()
+   *  de abajo) -- a diferencia del modo normal, acá `runIdSeleccionado` se mantiene
+   *  en null a propósito (no hay una corrida real detrás), así que este flag es la
+   *  única señal explícita de que el bloque principal (loading/error/tabla) debe
+   *  mostrarse. Se resetea a false en onFiltroChange() y en verCruce() (volver al
+   *  modo normal). */
+  modoSinEstadoCuenta = false;
 
   /** Error puntual de guardar/eliminar una justificación manual -- separado de `cruceError`
    *  (ese es de CARGA de la corrida completa, este es de una escritura puntual sobre un
@@ -191,43 +190,10 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     return this.historial.find((h) => h.runId === this.runIdSeleccionado) ?? null;
   }
 
-  get metricas(): MetricasCruceUi | null {
-    if (!this.cruce) return null;
-    return this._calcularMetricas(this.cruce.lineas);
-  }
-
-  private _calcularMetricas(lineas: LineaConCruce[]): MetricasCruceUi {
-    const faseA = { conciliado: 0, pendiente: 0, sinConciliar: 0, total: lineas.length };
-    let faseBContabilizadas = 0;
-    let faseBAplicables = 0;
-
-    for (const linea of lineas) {
-      switch (FASE_A_GRUPO[linea.resultado]) {
-        case 'conciliado':     faseA.conciliado += 1; break;
-        case 'pendiente':      faseA.pendiente += 1; break;
-        case 'sin_conciliar':  faseA.sinConciliar += 1; break;
-      }
-
-      const faseB = calcularFaseB(linea);
-      if (faseB.estado !== 'no_aplica') {
-        faseBAplicables += 1;
-        if (faseB.estado === 'contabilizada') faseBContabilizadas += 1;
-      }
-    }
-
-    return {
-      faseA,
-      faseB: {
-        contabilizadas: faseBContabilizadas,
-        aplicables: faseBAplicables,
-        porcentaje: faseBAplicables === 0 ? 0 : Math.round((faseBContabilizadas / faseBAplicables) * 100),
-      },
-    };
-  }
-
   onFiltroChange(): void {
     this._cancelarEnVuelo$.next();
     this.runIdSeleccionado = null;
+    this.modoSinEstadoCuenta = false;
     this.cruce = null;
     this.cruceError = null;
     // Limpia también el historial ya mostrado (no solo el cruce): mientras la
@@ -275,10 +241,56 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
       });
   }
 
+  /** Conciliación Manual SIN estado de cuenta cargado (decisión de sesión
+   *  2026-12-24, "Opción B"): se activa desde el botón del estado vacío cuando no
+   *  hay ninguna corrida real para este banco+mes (ver template). Mismo patrón de
+   *  cancelación-en-vuelo/loading/error que verCruce(), pero sin requerir un
+   *  `ConciliacionRealRunListItem` -- `runIdSeleccionado` sigue `null` (no hay
+   *  corrida real detrás), y la respuesta trae `cruce.runId: null`, que es como el
+   *  resto de esta clase distingue "estamos en este modo" sin un flag aparte. */
+  verSinEstadoCuenta(): void {
+    if (this.cruceLoading) return;
+    this._cancelarEnVuelo$.next();
+
+    this.runIdSeleccionado = null;
+    this.modoSinEstadoCuenta = true;
+    this.cruce        = null;
+    this.cruceLoading  = true;
+    this.cruceError    = null;
+    const filtroSolicitado = this._filtroActual();
+
+    this.service.obtenerCruceSinEstadoCuenta(this.banco, this.year, this.month)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (cruce) => {
+          this.cruceLoading = false;
+          if (!this._sigueVigente(filtroSolicitado)) return; // el usuario ya cambió de filtro
+          this.cruce = cruce;
+        },
+        error: (err) => {
+          this.cruceLoading = false;
+          if (!this._sigueVigente(filtroSolicitado)) return;
+          this.cruceError = err?.error?.error || 'Error al cargar los movimientos sin estado de cuenta';
+        },
+      });
+  }
+
+  /** Recarga el cruce vigente tras una escritura puntual (justificación manual,
+   *  vincular/desvincular) -- cubre los 2 modos de esta pantalla: una corrida real
+   *  seleccionada (`corridaSeleccionada`) o el modo "sin estado de cuenta"
+   *  (`cruce.runId === null`, ver verSinEstadoCuenta() arriba). Sin ninguno de los
+   *  dos (p.ej. el usuario cambió de filtro antes de que la escritura respondiera),
+   *  no hace nada -- no hay nada vigente que recargar. */
+  private _recargarCruceActual(): void {
+    if (this.corridaSeleccionada) { this.verCruce(this.corridaSeleccionada); return; }
+    if (this.modoSinEstadoCuenta) { this.verSinEstadoCuenta(); }
+  }
+
   verCruce(item: ConciliacionRealRunListItem): void {
     if (this.cruceLoading && this.runIdSeleccionado === item.runId) return;
 
     this.runIdSeleccionado = item.runId;
+    this.modoSinEstadoCuenta = false;
     this.cruce        = null;
     this.cruceLoading  = true;
     this.cruceError    = null;
@@ -308,7 +320,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     this.bankService.setJustificacionManual(ev.movimiento.movementId, ev.nota)
       .pipe(takeUntil(this._cancelarEnVuelo$))
       .subscribe({
-        next: () => { if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada); },
+        next: () => this._recargarCruceActual(),
         error: (err) => {
           this.justificacionError = err?.error?.error || 'Error al guardar la justificación manual';
         },
@@ -320,7 +332,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     this.bankService.deleteJustificacionManual(mov.movementId)
       .pipe(takeUntil(this._cancelarEnVuelo$))
       .subscribe({
-        next: () => { if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada); },
+        next: () => this._recargarCruceActual(),
         error: (err) => {
           this.justificacionError = err?.error?.error || 'Error al eliminar la justificación manual';
         },
@@ -331,7 +343,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
    *  ya persistió su propio cambio -- acá solo se recarga el cruce completo, mismo criterio
    *  que guardarJustificacionManual/eliminarJustificacionManual de arriba. */
   onVincularGuardado(): void {
-    if (this.corridaSeleccionada) this.verCruce(this.corridaSeleccionada);
+    this._recargarCruceActual();
   }
 
   exportandoPolizaNi = false;

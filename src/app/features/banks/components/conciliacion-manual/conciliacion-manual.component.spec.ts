@@ -56,7 +56,7 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
 
   beforeEach(async () => {
     serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
-      'listarCorridas', 'obtenerCrucePolizas', 'exportarPolizaNi',
+      'listarCorridas', 'obtenerCrucePolizas', 'exportarPolizaNi', 'obtenerCruceSinEstadoCuenta',
     ]);
     serviceSpy.listarCorridas.and.returnValue(of([fakeItem()]));
     // Default: cualquier auto-selección de la corrida más reciente (ver
@@ -179,6 +179,83 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     respuesta$.next(FAKE_CRUCE);
 
     expect(component.cruce).toBeNull();
+  });
+
+  // Conciliación Manual SIN estado de cuenta cargado (decisión de sesión 2026-12-24,
+  // "Opción B"): vista en vivo sobre BankMovement, sin ConciliacionRealRun detrás --
+  // `runIdSeleccionado` se mantiene null a propósito, `modoSinEstadoCuenta` es la señal
+  // explícita de que el bloque principal (loading/error/tabla) debe mostrarse.
+  describe('verSinEstadoCuenta (modo "sin estado de cuenta")', () => {
+    const FAKE_CRUCE_SIN_ESTADO: CruceConPolizasResponse = { ...FAKE_CRUCE, runId: null };
+
+    it('pide el cruce sin estado de cuenta y lo expone, sin tocar runIdSeleccionado', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([])); // sin corridas reales para este banco/mes
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+
+      component.verSinEstadoCuenta();
+
+      expect(serviceSpy.obtenerCruceSinEstadoCuenta).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(component.runIdSeleccionado).toBeNull();
+      expect(component.modoSinEstadoCuenta).toBe(true);
+      expect(component.cruce).toEqual(FAKE_CRUCE_SIN_ESTADO);
+      expect(component.cruceLoading).toBe(false);
+    });
+
+    it('error -> cruceError con el mensaje del backend, cruce queda null', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+
+      component.verSinEstadoCuenta();
+
+      expect(component.cruceError).toBe('boom');
+      expect(component.cruce).toBeNull();
+    });
+
+    it('onFiltroChange resetea modoSinEstadoCuenta (volver al estado vacío normal al cambiar de banco/mes)', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+      component.verSinEstadoCuenta();
+      expect(component.modoSinEstadoCuenta).toBe(true);
+
+      component.banco = 'Banamex';
+      component.onFiltroChange();
+
+      expect(component.modoSinEstadoCuenta).toBe(false);
+    });
+
+    it('verCruce (elegir una corrida real) resetea modoSinEstadoCuenta a false', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+      component.verSinEstadoCuenta();
+      expect(component.modoSinEstadoCuenta).toBe(true);
+
+      serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+      component.verCruce(fakeItem({ runId: 'run-1' }));
+
+      expect(component.modoSinEstadoCuenta).toBe(false);
+      expect(component.runIdSeleccionado).toBe('run-1');
+    });
+
+    it('guardarJustificacionManual, en este modo, recarga vía verSinEstadoCuenta (no verCruce)', () => {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of(FAKE_CRUCE_SIN_ESTADO));
+      component.verSinEstadoCuenta();
+      serviceSpy.obtenerCruceSinEstadoCuenta.calls.reset();
+      bankServiceSpy.setJustificacionManual.and.returnValue(of({
+        _id: 'mov-1', justificacionManual: 'nota', justificacionManualBy: 'u-1',
+        justificacionManualNombre: 'Ana', justificacionManualAt: '2026-12-22T10:00:00.000Z',
+      }));
+
+      component.guardarJustificacionManual({ movimiento: FAKE_CRUCE.lineas[0].movimientos[0], nota: 'nota' });
+
+      expect(serviceSpy.obtenerCruceSinEstadoCuenta).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(serviceSpy.obtenerCrucePolizas).not.toHaveBeenCalled();
+    });
   });
 
   describe('historial drawer: carrera cerrar/reabrir', () => {
