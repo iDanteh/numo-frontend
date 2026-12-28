@@ -46,6 +46,11 @@ export class UsersComponent implements OnInit, OnDestroy {
   };
   deletingRole:      string | null = null;
   roleModalPermSearch = '';
+  // Ajustes de Lealtad visibles por ROL (2026-12-29) — solo editable en modo 'edit' (un rol recién
+  // creado arranca sin nada, se configura después). Base aditiva: ver nombresAjustes()/ajustes más
+  // abajo (mismo catálogo ya cargado para el picker por persona).
+  roleAjustesTodos = false;
+  roleAjustesSel = new Set<number>();
   private roleModalValueEdited = false;
   entidadesDisponibles: Entity[] = [];
 
@@ -266,6 +271,8 @@ export class UsersComponent implements OnInit, OnDestroy {
         isSystem: role.isSystem ?? false,
         error: null, saving: false,
       };
+      this.roleAjustesTodos = role.todosLosAjustes === true;
+      this.roleAjustesSel   = new Set(this.roleAjustesTodos ? this.ajustes.map(a => a.id) : (role.ajustesVisiblesIds ?? []));
     } else {
       this.roleModal = {
         show: true, mode: 'create',
@@ -273,9 +280,21 @@ export class UsersComponent implements OnInit, OnDestroy {
         isSystem: false, error: null, saving: false,
       };
       this.roleModalValueEdited = false;
+      this.roleAjustesTodos = false;
+      this.roleAjustesSel   = new Set();
     }
     this.deletingRole       = null;
     this.roleModalPermSearch = '';
+  }
+
+  toggleRoleAjuste(id: number): void {
+    if (this.roleAjustesSel.has(id)) this.roleAjustesSel.delete(id); else this.roleAjustesSel.add(id);
+    this.roleAjustesTodos = this.ajustes.length > 0 && this.ajustes.every(a => this.roleAjustesSel.has(a.id));
+  }
+
+  toggleRoleAjustesTodos(): void {
+    this.roleAjustesTodos = !this.roleAjustesTodos;
+    this.roleAjustesSel   = new Set(this.roleAjustesTodos ? this.ajustes.map(a => a.id) : []);
   }
 
   closeRoleForm(): void {
@@ -687,7 +706,11 @@ export class UsersComponent implements OnInit, OnDestroy {
     const { mode, value, label, perms } = this.roleModal;
     const obs = mode === 'create'
       ? this.userSvc.createRoleDef({ value, label, permissions: perms })
-      : this.userSvc.patchRoleDef(value, { label, permissions: perms });
+      : this.userSvc.patchRoleDef(value, {
+          label, permissions: perms,
+          todosLosAjustes:    this.roleAjustesTodos,
+          ajustesVisiblesIds: this.roleAjustesTodos ? [] : [...this.roleAjustesSel],
+        });
 
     obs.subscribe({
       next: (saved) => {
