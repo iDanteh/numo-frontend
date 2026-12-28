@@ -156,35 +156,22 @@
 }
 .cm-empty-btn:hover { background: var(--cm-accent-soft); }
 
-/* ── Franja de 4 métricas: separadas por líneas finas, sin tarjetas anidadas ──── */
-.cm-metricas {
-  display: grid; grid-template-columns: repeat(4, 1fr); background: var(--cm-surface);
-  border: 1px solid var(--cm-line); border-radius: 10px; margin-bottom: .9rem; overflow: hidden;
+/* Opt-in a "sin estado de cuenta" (decisión de sesión 2026-12-24) -- menor énfasis
+   que el botón primario de arriba (sin fondo/borde de tarjeta), pero con color +
+   subrayado de link para que siga leyéndose como clickeable y no como texto plano
+   (bug real reportado: con --cm-ink-subtle se confundía con la descripción de arriba). */
+.cm-empty-btn-secundario {
+  border-color: transparent; background: transparent;
+  color: var(--cm-accent); text-decoration: underline; text-underline-offset: 3px;
 }
-.cm-metrica {
-  display: flex; flex-direction: column; gap: .25rem; padding: .85rem 1rem;
-  border-right: 1px solid var(--cm-line-subtle);
-}
-.cm-metrica:last-child { border-right: none; }
-.cm-metrica-label { font-size: 10px; font-weight: 700; color: var(--cm-ink-subtle); text-transform: uppercase; letter-spacing: .05em; }
-.cm-metrica-valor {
-  font-family: var(--cm-font-mono); font-variant-numeric: tabular-nums; font-size: 1.05rem;
-  font-weight: 600; color: var(--cm-ink);
-}
-.cm-metrica-sub { font-size: 10.5px; color: var(--cm-ink-subtle); }
+.cm-empty-btn-secundario:hover { background: var(--cm-accent-soft); text-decoration-color: transparent; }
 
-.cm-metrica--faseb { gap: .4rem; }
-.cm-metrica-barra { height: 4px; border-radius: 999px; background: var(--cm-line-subtle); overflow: hidden; }
-.cm-metrica-barra-fill { height: 100%; background: var(--cm-accent); border-radius: 999px; transition: width .25s ease; }
-
-/* ── Skeleton rows (solo mientras cruceLoading, manteniendo ancho/alto de la franja
-     + primeras filas de la tabla real) ───────────────────────────────────────── */
+/* ── Skeleton rows (solo mientras cruceLoading, manteniendo ancho/alto de las
+     primeras filas de la tabla real) ───────────────────────────────────────── */
 .cm-sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0,0,0,0); white-space: nowrap; border: 0;
 }
-.cm-skeleton-metricas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-bottom: .9rem; }
-.cm-skeleton-metricas .cm-skeleton-bar { height: 52px; border-radius: 8px; }
 .cm-skeleton-row {
   display: grid; grid-template-columns: 1.2fr 2.4fr 1fr 1fr 1fr 1fr; gap: .75rem;
   padding: .55rem .5rem; border-bottom: 1px solid var(--cm-line-subtle);

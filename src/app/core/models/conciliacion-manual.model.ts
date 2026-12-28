@@ -98,9 +98,14 @@ export interface LineaConCruce {
   movimientos: MovimientoConCxcs[];
 }
 
-/** Respuesta de GET /conciliacion-real/corridas/:runId/cruce-polizas. */
+/** Respuesta de GET /conciliacion-real/corridas/:runId/cruce-polizas, o de
+ *  GET /conciliacion-real/cruce-sin-estado-cuenta (decisión de sesión 2026-12-24,
+ *  "Conciliación Manual sin estado de cuenta") -- mismo shape, `runId: null` en
+ *  el segundo caso: no hay una corrida real detrás (proyección en vivo sobre
+ *  BankMovement, sin pasar por ConciliacionRealRun), el frontend distingue el
+ *  modo por este campo. */
 export interface CruceConPolizasResponse {
-  runId: string;
+  runId: string | null;
   banco: string;
   year: number;
   month: number;
