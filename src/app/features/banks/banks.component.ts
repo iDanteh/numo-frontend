@@ -61,8 +61,14 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   // concepto en TODOS los bancos, reusando GET /banks/movements sin filtro `banco` —
   // el backend ya prioriza coincidencias de importe sobre concepto en su scoring
   // (bank.service.js), así que no hace falta ningún cambio de backend.
+  // Tope de resultados del dropdown — expuesto como constante para poder compararlo contra
+  // `globalSearchTotal` en el template (2026-12-29: antes de esto, un monto redondo/común podía
+  // tener más coincidencias que las mostradas y el usuario no tenía forma de saberlo).
+  static readonly GLOBAL_SEARCH_LIMIT = 8;
   globalSearchTerm      = '';
   globalSearchResults:  BankMovement[] = [];
+  globalSearchTotal     = 0;
+  globalSearchPage      = 1;
   globalSearchLoading   = false;
   globalSearchOpen      = false;
   globalSearchActiveIdx = -1;
@@ -338,8 +344,15 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ── Buscador global de movimientos (dashboard) ───────────────────────────────
   onGlobalSearchInput(): void {
+    // Cada término nuevo arranca de nuevo en la página 1 — si no, al pasar de buscar "10000"
+    // (con 3 páginas) a "bbva" se podía quedar pidiendo una página 3 que ya no existe.
+    this.globalSearchPage = 1;
     this.globalSearch$.next(this.globalSearchTerm);
-    if (!this.globalSearchTerm.trim()) { this.globalSearchOpen = false; this.globalSearchResults = []; }
+    if (!this.globalSearchTerm.trim()) {
+      this.globalSearchOpen    = false;
+      this.globalSearchResults = [];
+      this.globalSearchTotal   = 0;
+    }
   }
 
   /** Reabre el dropdown al re-enfocar si ya había resultados cacheados — evita re-consultar. */
@@ -350,12 +363,49 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
   clearGlobalSearch(): void {
     this.globalSearchTerm      = '';
     this.globalSearchResults   = [];
+    // Bug real encontrado al escribir el test de este mismo cambio (2026-12-29): sin resetear
+    // esto, el aviso de "resultados truncados" (ver template, compara contra
+    // globalSearchResults.length) quedaba mostrando un total viejo con la caja ya vacía.
+    this.globalSearchTotal     = 0;
+    this.globalSearchPage      = 1;
     this.globalSearchOpen      = false;
     this.globalSearchActiveIdx = -1;
     // Sin este next(''), distinctUntilChanged() se queda con el ÚLTIMO término buscado como
     // "valor anterior" — si la siguiente búsqueda coincide exacto con esa, quedaría bloqueada
     // en silencio (caso de borde, no la causa principal del bug reportado, pero real).
     this.globalSearch$.next('');
+  }
+
+  /** Total de páginas del término actual, según el conteo real que ya devuelve el backend. */
+  get globalSearchTotalPages(): number {
+    return Math.max(1, Math.ceil(this.globalSearchTotal / BanksComponent.GLOBAL_SEARCH_LIMIT));
+  }
+
+  /**
+   * Pide una página distinta del MISMO término ya buscado. No reusa `globalSearch$` (el Subject
+   * del debounce): `distinctUntilChanged()` compara por término, así que pedir la página 2 del
+   * mismo término dos veces seguidas quedaría silenciosamente descartado por esa misma guarda.
+   */
+  goToGlobalSearchPage(page: number): void {
+    const term = this.globalSearchTerm.trim();
+    if (!term || page < 1 || page > this.globalSearchTotalPages || page === this.globalSearchPage) return;
+
+    this.globalSearchLoading = true;
+    this.bankService.list({ search: term, limit: BanksComponent.GLOBAL_SEARCH_LIMIT, page } as BankFilter)
+      .pipe(
+        catchError(err => {
+          console.error('[BanksComponent] buscador global: falló al cambiar de página', err);
+          return of({ data: [] as BankMovement[], pagination: { total: this.globalSearchTotal } });
+        }),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(res => {
+        this.globalSearchLoading   = false;
+        this.globalSearchResults   = res.data;
+        this.globalSearchTotal     = res.pagination?.total ?? this.globalSearchTotal;
+        this.globalSearchPage      = page;
+        this.globalSearchActiveIdx = -1;
+      });
   }
 
   /** Navega al banco del movimiento con ese _id ya enfocado — mismo mecanismo que usa OCR. */
@@ -409,17 +459,17 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
       switchMap(term => {
         try {
           const q = term.trim();
-          if (!q) return of({ data: [] as BankMovement[] });
+          if (!q) return of({ data: [] as BankMovement[], pagination: { total: 0 } });
           this.globalSearchLoading = true;
-          return this.bankService.list({ search: q, limit: 8, page: 1 } as BankFilter).pipe(
+          return this.bankService.list({ search: q, limit: BanksComponent.GLOBAL_SEARCH_LIMIT, page: this.globalSearchPage } as BankFilter).pipe(
             catchError(err => {
               console.error('[BanksComponent] buscador global: falló la búsqueda HTTP', err);
-              return of({ data: [] as BankMovement[] });
+              return of({ data: [] as BankMovement[], pagination: { total: 0 } });
             }),
           );
         } catch (err) {
           console.error('[BanksComponent] buscador global: error sincrónico armando la búsqueda', err);
-          return of({ data: [] as BankMovement[] });
+          return of({ data: [] as BankMovement[], pagination: { total: 0 } });
         }
       }),
       takeUntil(this.destroy$),
@@ -427,6 +477,11 @@ export class BanksComponent implements OnInit, AfterViewInit, OnDestroy {
       next: (res) => {
         this.globalSearchLoading  = false;
         this.globalSearchResults  = res.data;
+        // Antes se descartaba `pagination.total` y solo quedaban los primeros 8 resultados sin
+        // ningún aviso (2026-12-29, bug real reportado por el usuario: un depósito ya
+        // identificado, con un monto redondo/común, quedaba enterrado detrás de coincidencias más
+        // recientes y parecía "no detectado" aunque el buscador sí lo encontraba).
+        this.globalSearchTotal     = res.pagination?.total ?? res.data.length;
         this.globalSearchActiveIdx = -1;
         this.globalSearchOpen     = this.globalSearchTerm.trim().length > 0;
       },
