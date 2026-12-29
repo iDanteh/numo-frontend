@@ -6,7 +6,12 @@
     </div>
 
     <p class="cmdm-concepto">{{ linea.concepto }}</p>
-    <p class="cmdm-fecha">{{ linea.fecha | date:'dd/MM/yyyy' }}</p>
+    <p class="cmdm-fecha">
+      {{ linea.fecha | date:'dd/MM/yyyy' }}
+      <!-- Estatus CRUDO de Numo (BankMovement.status) -- distinto de "Resultado" (Fase A,
+           ver cmdm-col de abajo) y de Fase B/pólizas: 3 conceptos separados a propósito. -->
+      · Estatus en Numo: <span class="cmdm-status" [ngClass]="claseStatus(movimiento.status)">{{ etiquetaStatus(movimiento.status) }}</span>
+    </p>
 
     <div class="cmdm-comparativa">
       <div class="cmdm-col">
@@ -22,7 +27,7 @@
            [class.cmdm-col--diferencia]="comparacion === 'diferencia'"
            [class.cmdm-col--neutral]="sinComparacion">
         <span class="cmdm-col-label">Diferencia</span>
-        <span class="cmdm-col-valor">{{ linea.diferencia ?? 0 | number:'1.2-2' }}</span>
+        <span class="cmdm-col-valor">{{ linea.diferencia == null ? '—' : (linea.diferencia | number:'1.2-2') }}</span>
         <span class="cmdm-estado" *ngIf="!sinComparacion">
           <span class="cmdm-estado-dot"></span>
           {{ cuadrado ? 'Cuadrado' : 'Con diferencia' }}
@@ -37,9 +42,17 @@
       <span class="cmdm-seccion-titulo">Documentos CFDI y póliza CONTPAQ</span>
 
       <div *ngIf="movimiento.cxcs.length === 0" class="cmdm-sin-cxcs">
-        <ng-container *ngIf="movimiento.ficha; else sinCxcsNiFicha">
+        <ng-container *ngIf="movimiento.ficha; else sinFichaLegacy">
           Identificado con ficha {{ movimiento.ficha }} (sin CxC: no corresponde a factura/pago en el ERP).
         </ng-container>
+        <ng-template #sinFichaLegacy>
+          <ng-container *ngIf="movimiento.fichaEfectivoLinks.length; else sinCxcsNiFicha">
+            <div *ngFor="let fe of movimiento.fichaEfectivoLinks">
+              Identificado con Ficha de efectivo {{ fe.folio ?? 'N/D' }}/{{ fe.anio ?? 'N/D' }}
+              (sucursal {{ fe.sucursal ?? 'N/D' }}, importe {{ fe.importe == null ? 'N/D' : (fe.importe | number:'1.2-2') }}).
+            </div>
+          </ng-container>
+        </ng-template>
         <ng-template #sinCxcsNiFicha>Sin CxC vinculadas a este movimiento.</ng-template>
       </div>
 

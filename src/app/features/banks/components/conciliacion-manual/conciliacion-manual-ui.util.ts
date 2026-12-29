@@ -8,6 +8,7 @@
 
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
 import { CxcPoliza, LineaConCruce } from '../../../../core/models/conciliacion-manual.model';
+import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
 /** Agrupa las 6 categorías reales de `resultado` en los 3 baldes de la franja de
  *  métricas (Fase A): el balde es solo para el resumen, la tabla/los filtros
@@ -48,6 +49,17 @@ export function calcularFaseB(linea: LineaConCruce): FaseBResumenUi {
     return { estado: 'diferencia', poliza: null, totalPolizas: 0 };
   }
   if (linea.movimientos.length === 0) {
+    return { estado: 'no_aplica', poliza: null, totalPolizas: 0 };
+  }
+
+  // Identificado por una fuente especial (traspaso interno / compensación-interés
+  // bancario / Netpay) que NUNCA tiene una CxC real que facturar -- para estos 3
+  // casos, "sin CxC" o "CxC sin póliza" es el estado FINAL, no "en espera" de
+  // facturación (bug real, mismo síntoma que el backend: conciliacion-real.service.js
+  // #obtenerCruceConPolizas). Cubre tanto traspaso/compensación (cero cxcs) como
+  // Netpay (cxcs con erpLink sintético pero sin pólizas) en un solo lugar.
+  const tieneCasoEspecial = linea.movimientos.some((m) => m.identificadoPorFuenteEspecial);
+  if (tieneCasoEspecial) {
     return { estado: 'no_aplica', poliza: null, totalPolizas: 0 };
   }
 
@@ -110,4 +122,19 @@ export async function copiarAlPortapapeles(texto: string | null | undefined): Pr
   } catch {
     return false;
   }
+}
+
+/** Cubeta implícita: toda línea 'diferencia' que no cae en ningún umbral configurado
+ *  -- nunca se crea como DiferenciaUmbral, siempre existe (ver DiferenciaUmbral.model.js). */
+export const UMBRAL_LOS_DEMAS = 'Los demás';
+
+/** Clasifica una línea 'diferencia' en el PRIMER umbral (de menor a mayor
+ *  limiteSuperior) cuyo límite supere |diferencia|; si ninguno aplica, cae en
+ *  UMBRAL_LOS_DEMAS. Se reordena acá a propósito (defensivo): no asume que
+ *  `umbrales` ya venga ordenado, aunque listarUmbrales() (backend) también ordena. */
+export function clasificarPorUmbral(diferencia: number, umbrales: DiferenciaUmbral[]): string {
+  const absoluta = Math.abs(diferencia);
+  const ordenados = [...umbrales].sort((a, b) => a.limiteSuperior - b.limiteSuperior);
+  const umbral = ordenados.find(u => u.limiteSuperior > absoluta);
+  return umbral ? umbral.nombre : UMBRAL_LOS_DEMAS;
 }

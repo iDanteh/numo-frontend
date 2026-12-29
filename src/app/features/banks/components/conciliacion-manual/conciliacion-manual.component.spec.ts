@@ -8,11 +8,18 @@ import { of, throwError, Subject, NEVER } from 'rxjs';
 import { ConciliacionManualComponent } from './conciliacion-manual.component';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
 import { BankService } from '../../../../core/services/bank.service';
+import { DiferenciaUmbralService } from '../../../../core/services/diferencia-umbral.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
 import { CruceConPolizasResponse, ConciliacionBorradorSnapshot } from '../../../../core/models/conciliacion-manual.model';
 
 function fakeBankServiceSpy(): jasmine.SpyObj<BankService> {
   return jasmine.createSpyObj<BankService>('BankService', ['setJustificacionManual', 'deleteJustificacionManual']);
+}
+
+function fakeUmbralServiceSpy(): jasmine.SpyObj<DiferenciaUmbralService> {
+  const spy = jasmine.createSpyObj<DiferenciaUmbralService>('DiferenciaUmbralService', ['listar', 'crear', 'actualizar', 'eliminar']);
+  spy.listar.and.returnValue(of([]));
+  return spy;
 }
 
 function fakeItem(overrides: Partial<ConciliacionRealRunListItem> = {}): ConciliacionRealRunListItem {
@@ -43,6 +50,7 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
       fichaEfectivoLinks: [],
       saldoErp: null,
       justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+      identificadoPorFuenteEspecial: false, status: null,
       cxcs: [{ erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: null, polizas: [] }],
     }],
   }],
@@ -51,6 +59,7 @@ const FAKE_CRUCE: CruceConPolizasResponse = {
 describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => {
   let serviceSpy: jasmine.SpyObj<BankConciliacionRealService>;
   let bankServiceSpy: jasmine.SpyObj<BankService>;
+  let umbralServiceSpy: jasmine.SpyObj<DiferenciaUmbralService>;
   let component: ConciliacionManualComponent;
   let fixture: import('@angular/core/testing').ComponentFixture<ConciliacionManualComponent>;
 
@@ -69,6 +78,7 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     // recibiría `undefined` en vez de un Observable.
     serviceSpy.listarSnapshotsBorrador.and.returnValue(of([]));
     bankServiceSpy = fakeBankServiceSpy();
+    umbralServiceSpy = fakeUmbralServiceSpy();
 
     await TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule],
@@ -76,6 +86,7 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       providers: [
         { provide: BankConciliacionRealService, useValue: serviceSpy },
         { provide: BankService, useValue: bankServiceSpy },
+        { provide: DiferenciaUmbralService, useValue: umbralServiceSpy },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       ],
       schemas: [NO_ERRORS_SCHEMA], // child components (tabla/cruce-detalle) ya tienen specs propios
@@ -89,6 +100,23 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
     fixture.detectChanges();
     expect(serviceSpy.listarCorridas).toHaveBeenCalledWith(component.banco, component.year, component.month);
     expect(component.historial.length).toBe(1);
+  });
+
+  it('ngOnInit: carga los umbrales de Diferencia (una sola vez, no dependen de banco/mes)', () => {
+    const UMBRAL = { _id: 'u-1', nombre: 'Centavos', limiteSuperior: 1, creadoPor: { userId: null, nombre: null } };
+    umbralServiceSpy.listar.and.returnValue(of([UMBRAL]));
+
+    fixture.detectChanges();
+
+    expect(umbralServiceSpy.listar).toHaveBeenCalledTimes(1);
+    expect(component.umbrales).toEqual([UMBRAL]);
+  });
+
+  it('error al cargar umbrales: no rompe la pantalla, queda lista vacía', () => {
+    umbralServiceSpy.listar.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+    fixture.detectChanges();
+    expect(component.umbrales).toEqual([]);
+    expect(component.historial.length).toBe(1); // el resto de la pantalla sigue funcionando
   });
 
   it('historial vacío: no es error, solo lista vacía (y no intenta auto-seleccionar nada)', () => {
@@ -338,6 +366,27 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       expect(component.guardandoSnapshotBorrador).toBe(false);
     });
 
+    it('panel "Progreso guardado" colapsado por default; el toggle lo muestra/oculta', () => {
+      entrarEnModoSinEstadoCuenta();
+      expect(component.mostrarProgresoBorrador).toBe(false);
+
+      component.mostrarProgresoBorrador = !component.mostrarProgresoBorrador;
+      expect(component.mostrarProgresoBorrador).toBe(true);
+
+      component.mostrarProgresoBorrador = !component.mostrarProgresoBorrador;
+      expect(component.mostrarProgresoBorrador).toBe(false);
+    });
+
+    it('onFiltroChange: vuelve a colapsar el panel "Progreso guardado"', () => {
+      entrarEnModoSinEstadoCuenta();
+      component.mostrarProgresoBorrador = true;
+
+      component.banco = 'Banamex';
+      component.onFiltroChange();
+
+      expect(component.mostrarProgresoBorrador).toBe(false);
+    });
+
     it('onFiltroChange: limpia snapshotsBorrador y sus errores', () => {
       entrarEnModoSinEstadoCuenta();
       component.snapshotsBorrador = [FAKE_SNAPSHOT];
@@ -547,6 +596,7 @@ describe('ConciliacionManualComponent — runId por query param (botón "Ver en 
       providers: [
         { provide: BankConciliacionRealService, useValue: serviceSpy },
         { provide: BankService, useValue: fakeBankServiceSpy() },
+        { provide: DiferenciaUmbralService, useValue: fakeUmbralServiceSpy() },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(queryParams) } } },
       ],
       schemas: [NO_ERRORS_SCHEMA],

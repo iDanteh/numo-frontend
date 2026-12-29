@@ -82,6 +82,16 @@ export interface MovimientoConCxcs {
   justificacionManual: string | null;
   justificacionManualNombre: string | null;
   justificacionManualAt: string | null;
+  /** Identificado por una fuente especial (traspaso interno / compensación-interés
+   *  bancario / Netpay) que NUNCA tiene una CxC real que facturar -- para estos 3
+   *  casos, `cxcs` vacío (o sin póliza) es el estado FINAL y correcto, no "sin
+   *  resolver" (bug real, BBVA folio 067766, conciliacion-real.service.js backend). */
+  identificadoPorFuenteEspecial: boolean;
+  /** Estatus CRUDO de Numo (BankMovement.model.js#status) -- NO confundir con
+   *  `resultado` de la línea (Fase A, calculado cruzando contra el estado de cuenta)
+   *  ni con Fase B (pólizas CONTPAQ, ver conciliacion-manual-ui.util.ts#calcularFaseB):
+   *  son 3 conceptos distintos. `null` cuando el BankMovement no trae el dato. */
+  status: 'no_identificado' | 'identificado' | 'otros' | 'reclasificado' | null;
   cxcs: CxcConPolizas[];
 }
 

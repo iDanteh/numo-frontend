@@ -169,7 +169,7 @@
 /* ── "Guardar progreso" + lista de snapshots (decisión de sesión 2026-12-29,
      persistencia sin estado de cuenta) — reusa los tokens --cm-* ya declarados en
      .cm-wrap, mismo lenguaje visual que el resto de la pantalla. ──────────────── */
-.cm-borrador-barra { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.cm-borrador-barra { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .5rem; }
 .cm-borrador-btn {
   border: 1px solid var(--cm-line); border-radius: 7px; padding: .4rem .8rem;
   background: var(--cm-surface); color: var(--cm-accent); font-size: 12.5px; font-weight: 600;
@@ -177,6 +177,21 @@
 }
 .cm-borrador-btn:hover:not(:disabled) { border-color: var(--cm-accent); background: var(--cm-accent-soft); color: var(--cm-accent-hover); }
 .cm-borrador-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Toggle del panel "Progreso guardado" -- ghost/secundario, sin borde de tarjeta,
+   misma altura que .cm-borrador-btn (mismo padding/font-size) para que ambos
+   queden alineados en la misma fila. */
+.cm-borrador-toggle {
+  display: inline-flex; align-items: center; gap: .4rem;
+  border: 1px solid transparent; border-radius: 7px; padding: .4rem .6rem;
+  background: none; color: var(--cm-ink-subtle); font-size: 12.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer; transition: background .12s, color .12s;
+}
+.cm-borrador-toggle:hover { background: var(--cm-line-subtle); color: var(--cm-ink); }
+.cm-borrador-badge {
+  background: var(--cm-accent); color: #fff; font-size: 10px; font-weight: 700;
+  border-radius: 999px; padding: .05rem .4rem; font-family: var(--cm-font-mono);
+}
 
 .cm-borrador-panel {
   background: var(--cm-surface); border: 1px solid var(--cm-line); border-radius: 10px;
