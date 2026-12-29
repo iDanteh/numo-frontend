@@ -323,6 +323,11 @@ export class ReportesPorFacturarService {
     return this.api.get<FichaGuardada>(`${this.path}/fichas/guardadas/${id}`, { rfc });
   }
 
+  /** Movimientos de Bancos de una ficha guardada, para su tabla de bancos (2026-12-29). Permiso reportes:fichas-efectivo:depositos. */
+  depositosDeFicha(rfc: string, id: string): Observable<FichaConDepositos> {
+    return this.api.get<FichaConDepositos>(`${this.path}/fichas/guardadas/${id}/depositos`, { rfc });
+  }
+
   /** Anexo › Actualizar de una ficha generada sin guardar: ¿las ventas sin factura ya se facturaron? */
   actualizarAnexo(body: { rfc: string; centroCostoId: number; detalle: DetalleFicha[] }): Observable<ResultadoActualizarAnexo & { detalle: DetalleFicha[]; actualizadoEn: string }> {
     return this.api.post<ResultadoActualizarAnexo & { detalle: DetalleFicha[]; actualizadoEn: string }>(`${this.path}/fichas/anexo/actualizar`, body);

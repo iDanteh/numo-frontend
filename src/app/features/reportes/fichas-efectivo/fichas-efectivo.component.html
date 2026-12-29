@@ -672,7 +672,29 @@
         <div><span class="fe-ficha__lbl">Fecha de entrega:</span> {{ fechaEntrega(f) | date:'dd/MM/yy' }}</div>
         <!-- Todos los bancos (2026-11-17); el importe se llena a mano (fichas viejas traen el suyo). -->
         <div *ngIf="!bancosFicha.length"><span class="fe-ficha__lbl">Institución bancaria:</span> <span class="fe-linea"></span></div>
-        <table class="fe-ficha__tabla fe-ficha__tabla--bancos" *ngIf="bancosFicha.length">
+        <!-- Ficha guardada con depósitos relacionados en Bancos (2026-12-29, pedido del usuario): cada banco con los suyos. -->
+        <table class="fe-ficha__tabla fe-ficha__tabla--bancos" *ngIf="depFicha?.depositos?.length && depFicha as d">
+          <thead><tr><th>Institución bancaria</th><th>Cta.</th><th class="num">Importe</th></tr></thead>
+          <tbody>
+            <ng-container *ngFor="let r of bancosConDepositos">
+              <tr>
+                <td><span class="fe-ficha__banco"><img *ngIf="logoBanco(r.banco.banco) as logo" [src]="logo" alt="" class="fe-ficha__banco-logo" (error)="$any($event.target).style.display = 'none'"><b>{{ r.banco.banco }}</b></span></td>
+                <td class="font-mono">{{ r.banco.numeroCuenta || '' }}</td>
+                <td class="num"><b>{{ (r.suma ?? r.banco.importe) | currency:'MXN':'symbol-narrow' }}</b></td>
+              </tr>
+              <tr *ngFor="let m of r.movs" class="fe-ficha__dep">
+                <td colspan="2">{{ m.fecha | date:'dd/MM/yy':'UTC' }} · <span class="font-mono">{{ m.folio || '—' }}</span> · {{ m.concepto }}<ng-container *ngIf="m.retiro"> (cargo pagado con el efectivo)</ng-container></td>
+                <td class="num">{{ (m.deposito || m.retiro) | currency:'MXN':'symbol-narrow' }}</td>
+              </tr>
+            </ng-container>
+            <tr><td colspan="2"><b>Total depositado</b></td><td class="num"><b>{{ d.sumaDepositos | currency:'MXN':'symbol-narrow' }}</b></td></tr>
+            <tr *ngIf="d.numCargos"><td colspan="2">Cargos pagados con el efectivo</td><td class="num">{{ d.sumaCargos | currency:'MXN':'symbol-narrow' }}</td></tr>
+            <tr class="fe-no-imprimir" [class.fe-ok]="d.cuadre === 'cuadra'" [class.fe-mal]="d.cuadre !== 'cuadra'">
+              <td colspan="2"><b>{{ cuadreTexto(d) }}</b> contra el total a depositar</td><td class="num"><b>{{ (d.diferencia < 0 ? -d.diferencia : d.diferencia) | currency:'MXN':'symbol-narrow' }}</b></td>
+            </tr>
+          </tbody>
+        </table>
+        <table class="fe-ficha__tabla fe-ficha__tabla--bancos" *ngIf="bancosFicha.length && !depFicha?.depositos?.length">
           <thead><tr><th>Institución bancaria</th><th>Cta.</th><th class="num">Importe</th></tr></thead>
           <tbody>
             <tr *ngFor="let b of bancosFicha">
@@ -1045,6 +1067,8 @@
   .fe-ficha__tabla--bancos { margin: .25rem 0 .5rem; font-size: .8rem; }
   .fe-ficha__tabla--bancos td, .fe-ficha__tabla--bancos th { padding: .2rem .5rem; }
   .fe-ficha__tabla--bancos td.num { min-width: 9rem; }
+  .fe-ficha__dep td { font-size: .72rem; color: #475569; }
+  .fe-ficha__dep td:first-child { padding-left: 1.5rem; }
   .fe-ficha__banco-logo { height: 1.3rem; max-width: 6.5rem; }
 
   .fe-ficha { background: #fff; color: #000; border: 1px solid #cbd5e1; border-radius: .5rem; padding: 1.5rem; max-width: 900px; margin: 0 auto 2rem; font-size: .85rem; }
