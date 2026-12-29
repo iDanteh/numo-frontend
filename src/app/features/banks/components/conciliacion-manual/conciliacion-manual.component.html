@@ -120,6 +120,34 @@
         real de este banco y mes, los que empaten pasarán a "conciliado".
       </div>
 
+      <!-- "Guardar progreso" (decisión de sesión 2026-12-29): snapshot manual del cruce
+           en vivo vigente, para no perder el trabajo hecho antes de que llegue el estado
+           de cuenta real del mes. Solo tiene sentido en este modo. -->
+      <div *ngIf="modoSinEstadoCuenta && cruce" class="cm-borrador-barra">
+        <button type="button" class="cm-borrador-btn" (click)="guardarProgresoBorrador()" [disabled]="guardandoSnapshotBorrador">
+          {{ guardandoSnapshotBorrador ? 'Guardando…' : 'Guardar progreso' }}
+        </button>
+      </div>
+      <div *ngIf="guardarSnapshotBorradorError" class="cm-banner-reemplazada" role="alert">
+        {{ guardarSnapshotBorradorError }}
+      </div>
+
+      <div *ngIf="modoSinEstadoCuenta" class="cm-borrador-panel">
+        <p class="cm-borrador-titulo">Progreso guardado</p>
+        <div *ngIf="snapshotsBorradorLoading" class="cm-state">Cargando snapshots…</div>
+        <div *ngIf="snapshotsBorradorError" class="cm-state cm-state-error">{{ snapshotsBorradorError }}</div>
+        <div *ngIf="!snapshotsBorradorLoading && !snapshotsBorradorError && snapshotsBorrador.length === 0" class="cm-state">
+          Todavía no hay progreso guardado para este banco y mes.
+        </div>
+        <ul *ngIf="!snapshotsBorradorLoading && !snapshotsBorradorError && snapshotsBorrador.length > 0" class="cm-borrador-lista">
+          <li *ngFor="let s of snapshotsBorrador" class="cm-borrador-fila">
+            <span class="cm-borrador-fecha">{{ s.dia | date:'dd/MM/yyyy' }}</span>
+            <span class="cm-borrador-origen">{{ s.origen === 'manual' ? 'Manual · ' + s.usuario.nombre : 'Automático' }}</span>
+            <span class="cm-borrador-resumen">{{ s.resumen.registrado }} registrados · {{ s.resumen.diferencia }} con diferencia</span>
+          </li>
+        </ul>
+      </div>
+
       <div *ngIf="cruceLoading" class="cm-skeleton" aria-hidden="true">
         <span class="cm-sr-only">Cargando cruce con pólizas…</span>
         <div class="cm-skeleton-row" *ngFor="let _ of [1,2,3,4,5]">

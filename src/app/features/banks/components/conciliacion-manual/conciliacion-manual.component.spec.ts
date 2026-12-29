@@ -3,13 +3,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { of, throwError, Subject } from 'rxjs';
+import { of, throwError, Subject, NEVER } from 'rxjs';
 
 import { ConciliacionManualComponent } from './conciliacion-manual.component';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
 import { BankService } from '../../../../core/services/bank.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
-import { CruceConPolizasResponse } from '../../../../core/models/conciliacion-manual.model';
+import { CruceConPolizasResponse, ConciliacionBorradorSnapshot } from '../../../../core/models/conciliacion-manual.model';
 
 function fakeBankServiceSpy(): jasmine.SpyObj<BankService> {
   return jasmine.createSpyObj<BankService>('BankService', ['setJustificacionManual', 'deleteJustificacionManual']);
@@ -57,12 +57,17 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
   beforeEach(async () => {
     serviceSpy = jasmine.createSpyObj<BankConciliacionRealService>('BankConciliacionRealService', [
       'listarCorridas', 'obtenerCrucePolizas', 'exportarPolizaNi', 'obtenerCruceSinEstadoCuenta',
+      'listarSnapshotsBorrador', 'guardarSnapshotBorrador',
     ]);
     serviceSpy.listarCorridas.and.returnValue(of([fakeItem()]));
     // Default: cualquier auto-selección de la corrida más reciente (ver
     // `_cargarHistorial`) que dispare `fixture.detectChanges()` tiene una
     // respuesta real con la que trabajar, sin que cada test deba configurarla.
     serviceSpy.obtenerCrucePolizas.and.returnValue(of(FAKE_CRUCE));
+    // Default: verSinEstadoCuenta() siempre dispara _cargarSnapshotsBorrador() en
+    // paralelo -- sin esto, cualquier test de ese modo que no la configure explícita
+    // recibiría `undefined` en vez de un Observable.
+    serviceSpy.listarSnapshotsBorrador.and.returnValue(of([]));
     bankServiceSpy = fakeBankServiceSpy();
 
     await TestBed.configureTestingModule({
@@ -255,6 +260,96 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
 
       expect(serviceSpy.obtenerCruceSinEstadoCuenta).toHaveBeenCalledWith(component.banco, component.year, component.month);
       expect(serviceSpy.obtenerCrucePolizas).not.toHaveBeenCalled();
+    });
+  });
+
+  // "Guardar progreso" + lista de snapshots (decisión de sesión 2026-12-29,
+  // persistencia sin estado de cuenta) -- solo tiene sentido en modoSinEstadoCuenta.
+  describe('snapshots de borrador (guardar progreso)', () => {
+    const FAKE_SNAPSHOT: ConciliacionBorradorSnapshot = {
+      dia: '2026-12-29T12:00:00.000Z', origen: 'manual', usuario: { userId: 'u-1', nombre: 'Ana' },
+      resumen: { registrado: 3, diferencia: 1, total: 4 },
+    };
+
+    function entrarEnModoSinEstadoCuenta(): void {
+      serviceSpy.listarCorridas.and.returnValue(of([]));
+      fixture.detectChanges();
+      serviceSpy.obtenerCruceSinEstadoCuenta.and.returnValue(of({ ...FAKE_CRUCE, runId: null }));
+      component.verSinEstadoCuenta();
+    }
+
+    it('verSinEstadoCuenta: también carga la lista de snapshots guardados', () => {
+      serviceSpy.listarSnapshotsBorrador.and.returnValue(of([FAKE_SNAPSHOT]));
+
+      entrarEnModoSinEstadoCuenta();
+
+      expect(serviceSpy.listarSnapshotsBorrador).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(component.snapshotsBorrador).toEqual([FAKE_SNAPSHOT]);
+      expect(component.snapshotsBorradorLoading).toBe(false);
+    });
+
+    it('carga de snapshots: error -> snapshotsBorradorError con el mensaje del backend', () => {
+      serviceSpy.listarSnapshotsBorrador.and.returnValue(throwError(() => ({ error: { error: 'boom' } })));
+
+      entrarEnModoSinEstadoCuenta();
+
+      expect(component.snapshotsBorradorError).toBe('boom');
+    });
+
+    it('guardarProgresoBorrador: llama al servicio y, al resolver, recarga la lista de snapshots', () => {
+      entrarEnModoSinEstadoCuenta();
+      serviceSpy.listarSnapshotsBorrador.calls.reset();
+      serviceSpy.listarSnapshotsBorrador.and.returnValue(of([FAKE_SNAPSHOT]));
+      serviceSpy.guardarSnapshotBorrador.and.returnValue(of(FAKE_SNAPSHOT));
+
+      component.guardarProgresoBorrador();
+
+      expect(serviceSpy.guardarSnapshotBorrador).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(serviceSpy.listarSnapshotsBorrador).toHaveBeenCalledWith(component.banco, component.year, component.month);
+      expect(component.snapshotsBorrador).toEqual([FAKE_SNAPSHOT]);
+      expect(component.guardandoSnapshotBorrador).toBe(false);
+      expect(component.guardarSnapshotBorradorError).toBeNull();
+    });
+
+    it('guardarProgresoBorrador: error -> guardarSnapshotBorradorError con el mensaje del backend, no recarga la lista', () => {
+      entrarEnModoSinEstadoCuenta();
+      serviceSpy.listarSnapshotsBorrador.calls.reset();
+      serviceSpy.guardarSnapshotBorrador.and.returnValue(throwError(() => ({ error: { error: 'No se pudo guardar' } })));
+
+      component.guardarProgresoBorrador();
+
+      expect(component.guardarSnapshotBorradorError).toBe('No se pudo guardar');
+      expect(component.guardandoSnapshotBorrador).toBe(false);
+      expect(serviceSpy.listarSnapshotsBorrador).not.toHaveBeenCalled();
+    });
+
+    it('onFiltroChange: resetea guardandoSnapshotBorrador aunque la petición en vuelo nunca responda ' +
+       '(bug real: takeUntil(_cancelarEnVuelo$) cancela el Observable sin next/error, el botón quedaba ' +
+       'en "Guardando…" para siempre)', () => {
+      entrarEnModoSinEstadoCuenta();
+      serviceSpy.guardarSnapshotBorrador.and.returnValue(NEVER);
+
+      component.guardarProgresoBorrador();
+      expect(component.guardandoSnapshotBorrador).toBe(true);
+
+      component.banco = 'Banamex';
+      component.onFiltroChange();
+
+      expect(component.guardandoSnapshotBorrador).toBe(false);
+    });
+
+    it('onFiltroChange: limpia snapshotsBorrador y sus errores', () => {
+      entrarEnModoSinEstadoCuenta();
+      component.snapshotsBorrador = [FAKE_SNAPSHOT];
+      component.snapshotsBorradorError = 'algo';
+      component.guardarSnapshotBorradorError = 'algo';
+
+      component.banco = 'Banamex';
+      component.onFiltroChange();
+
+      expect(component.snapshotsBorrador).toEqual([]);
+      expect(component.snapshotsBorradorError).toBeNull();
+      expect(component.guardarSnapshotBorradorError).toBeNull();
     });
   });
 
