@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ToastService } from '../../../core/services/toast.service';
 import {
-  CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, HistorialCuenta, PendientesCliente,
+  CuentasClientesService, CuentaConClientes, CuentaPendienteKore, DepositoSugerido, VentaSugerida, HistorialCuenta, PendientesCliente,
   ResumenSugerencias, TipoHuella, LiquidacionKore, EstadoCatalogo, ClaseDeposito, FichaCercana, VentasPlataforma, EstatusSugerencias,
 } from '../../../core/services/cuentas-clientes.service';
 
@@ -223,8 +223,9 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     this.errorVenta = false;
     this.recalculandoVenta = false;
     this.verMenores = false;
-    if (d.candidatos.length || d.yaLigado || d.folioEnConcepto) this.recalcularVenta(d);
-    this.elegirCliente(d.ventaSugerida?.tipo ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
+    if (d.candidatos.length || d.yaLigado || d.folioEnConcepto || this.porImporte(d)) this.recalcularVenta(d);
+    // Solo por importe no hay cliente probable: no se piden a Kore las cuentas de ese cliente.
+    this.elegirCliente(d.ventaSugerida?.tipo && !this.porImporte(d) ? d.ventaSugerida.nombre : d.candidatos[0]?.nombre ?? null);
     if (d.huella) this.cargarHistorial(this.claveHuella(d.huella.tipo, d.huella.valor));
   }
 
@@ -239,7 +240,8 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     this.errorVenta = false;
     this.svc.recalcularVenta(d.id).subscribe({
       next: r => {
-        if (r.ventaSugerida) d.ventaSugerida = r.ventaSugerida;
+        // Solo por importe: si en Kore ya no está pendiente, se quita.
+        if (r.ventaSugerida || this.porImporte(d)) d.ventaSugerida = r.ventaSugerida;
         // La nota del concepto se encontró en Kore al abrirlo (2026-12-15): ya tiene cliente probable.
         const nuevo = !d.candidatos.length && !!r.candidatos?.length;
         if (nuevo) d.candidatos = r.candidatos!;
@@ -434,9 +436,14 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return d.sugerencia?.tipo === 'anticipo';
   }
 
+  /** Sin cliente probable: la única venta pendiente de Kore con ese importe (2026-12-29). Solo es una pista. */
+  porImporte(d: DepositoSugerido): VentaSugerida | null {
+    return !d.candidatos.length && d.ventaSugerida?.tipo === 'importe_unico' ? d.ventaSugerida : null;
+  }
+
   tieneVenta(d: DepositoSugerido): boolean {
     if (d.yaLigado?.variacion) return true;
-    const v = d.candidatos.length || d.clase === 'plataforma' ? d.ventaSugerida : null;
+    const v = d.candidatos.length || d.clase === 'plataforma' || this.porImporte(d) ? d.ventaSugerida : null;
     return !!(v && (v.tipo || v.aproximadas?.length));
   }
 
@@ -444,7 +451,7 @@ export class CuentasClientesComponent implements OnInit, OnDestroy {
     return this.depositos.filter(d => this.tieneVenta(d)).length;
   }
 
-  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', descuento_vencido: 'saldo con pronto pago a todas (incluye facturas que ya no lo tenían)', plataforma: 'venta en línea menos comisión' };
+  readonly comoCuadra: Record<string, string> = { saldo: 'saldo exacto', total: 'total exacto', suma: 'suma de saldos', descuento: 'saldo con descuento de pronto pago', descuento_vencido: 'saldo con pronto pago a todas (incluye facturas que ya no lo tenían)', plataforma: 'venta en línea menos comisión', importe_unico: 'solo coincide el importe' };
 
   /** Sin coincidencia exacta: la cuenta se acerca al depósito (≤ 10 % y máx. $2,000, igual que el backend). */
   aproximada(k: CuentaPendienteKore, d: DepositoSugerido): boolean {

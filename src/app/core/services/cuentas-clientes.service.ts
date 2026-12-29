@@ -131,8 +131,9 @@ export interface DepositoSugerido {
 
 export interface VentaSugerida {
   /** saldo = saldo exacto · total = total exacto · suma = varias facturas · descuento = saldo con pronto pago ·
+   *  importe_unico = sin cliente probable: la única venta pendiente de Kore con ese saldo (solo pista) ·
    *  plataforma = Shopify / Stripe: venta(s) en línea menos la comisión · null = ninguna cuadra */
-  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'descuento_vencido' | 'plataforma' | null;
+  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'descuento_vencido' | 'plataforma' | 'importe_unico' | null;
   rfc:          string | null;
   nombre:       string | null;
   cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null; conDescuento?: ConDescuento | null }[];

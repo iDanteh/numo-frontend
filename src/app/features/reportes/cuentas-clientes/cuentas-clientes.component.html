@@ -144,7 +144,12 @@
                     <div class="text-muted">{{ v.plataforma?.procesador }} · comisión {{ v.plataforma?.pct }} %<span class="cc-mal" *ngIf="v.alternativas"> · ⚠ +{{ v.alternativas }} opción{{ v.alternativas === 1 ? '' : 'es' }}</span></div>
                   </ng-container>
                 </div>
-                <ng-template #sinPla><span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion && !d.sugerencia" class="text-muted">—</span></ng-template>
+                <div *ngIf="porImporte(d) as v" class="cc-aprox">
+                  <div *ngFor="let k of v.cuentas" class="cc-nw">❔ <b class="font-mono">{{ k.factura || k.remision }}</b> {{ k.saldo | currency:'MXN':'symbol-narrow' }}</div>
+                  <div>{{ v.nombre || 'sin nombre en Kore' }}</div>
+                  <div class="text-muted">solo coincide el importe · confirmar</div>
+                </div>
+                <ng-template #sinPla><span *ngIf="!d.candidatos.length && !d.yaLigado?.variacion && !d.sugerencia && !porImporte(d)" class="text-muted">—</span></ng-template>
                 <div *ngIf="d.yaLigado?.sobranteDe && d.sugerencia as sg" [class]="sg.tipo === 'anticipo' ? 'cc-anticipo' : 'cc-otrosing'">
                   {{ sg.tipo === 'anticipo' ? '💙' : '🟣' }} <b>{{ sg.tipo === 'anticipo' ? 'Posible anticipo' : 'Otros ingresos' }}</b><div class="text-muted">{{ sg.motivo }}</div></div>
                 <ng-container *ngIf="d.candidatos.length && !d.yaLigado?.variacion && d.ventaSugerida as v; else sinCalc">
@@ -430,6 +435,28 @@
         </ng-template>
       </ng-container>
     </div>
+
+    <!-- Sin cliente probable: la única venta pendiente con ese importe (2026-12-29). Solo sugiere. -->
+    <ng-container *ngIf="porImporte(d) as v">
+      <div class="cc-sec">Venta sugerida por importe
+        <span *ngIf="recalculandoVenta" class="cc-sec-nota">⏳ confirmando con Kore…</span>
+        <span *ngIf="errorVenta" class="cc-sec-nota cc-mal">⚠ Kore no respondió
+          <button type="button" class="btn btn-secondary btn-sm" (click)="recalcularVenta(d)">↻ Reintentar</button></span>
+        <span *ngIf="!recalculandoVenta && v.calculadoEn" class="cc-sec-nota">al {{ v.calculadoEn | date:'dd/MM HH:mm' }}</span>
+      </div>
+      <div class="cc-aprox cc-venta--grande">
+        <div *ngFor="let k of v.cuentas">
+          ❔ <b class="font-mono">{{ k.factura || 'sin factura' }}</b>
+          <span *ngIf="k.remision"> remisión {{ k.remision }}</span>
+          · saldo <b>{{ k.saldo | currency:'MXN':'symbol-narrow' }}</b> de {{ k.total | currency:'MXN':'symbol-narrow' }}
+          <span *ngIf="k.fecha"> · venta del {{ k.fecha | date:'dd/MM/yy' }}</span>
+          <span *ngIf="k.almacen"> · {{ k.almacen }}</span>
+        </div>
+        <div><b>{{ v.nombre || 'sin nombre en Kore' }}</b></div>
+        <div class="text-xs">⚠ <b>Solo es una sugerencia.</b> El depósito no dice quién pagó; es la única venta pendiente en Kore de los últimos 6 meses con este importe exacto.
+          Confírmalo con el cliente o con Cobranza antes de ligarlo en Bancos.</div>
+      </div>
+    </ng-container>
 
     <ng-container *ngIf="d.candidatos.length">
     <!-- Venta sugerida -->
