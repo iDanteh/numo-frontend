@@ -700,8 +700,10 @@
             <tr *ngFor="let b of bancosFicha">
               <td><span class="fe-ficha__banco"><img *ngIf="logoBanco(b.banco) as logo" [src]="logo" alt="" class="fe-ficha__banco-logo" (error)="$any($event.target).style.display = 'none'"><b>{{ b.banco }}</b></span></td>
               <td class="font-mono">{{ b.numeroCuenta || '' }}</td>
-              <td class="num">{{ b.importe != null ? (b.importe | currency:'MXN':'symbol-narrow') : '' }}</td>
+              <td class="num">{{ b.importe != null ? (b.importe | currency:'MXN':'symbol-narrow') : '' }}<div *ngIf="depFicha && b.importe != null" class="fe-ficha__capturado fe-no-imprimir">efectivo contado al guardar la ficha</div></td>
             </tr>
+            <!-- 2026-12-29: en fichas de antes del 17-nov el importe es el efectivo contado (denominaciones), no un depósito de Bancos. -->
+            <tr *ngIf="depFicha" class="fe-no-imprimir fe-ficha__dep"><td colspan="3"><b *ngIf="contadoCuadra" class="fe-ok">Cuadra: lo contado es igual al total a depositar. </b>Sin depósitos relacionados en Bancos.</td></tr>
           </tbody>
         </table>
         <div class="fe-ficha__dia">EFECTIVO {{ periodoTexto(f) }}</div>
@@ -1067,6 +1069,7 @@
   .fe-ficha__tabla--bancos { margin: .25rem 0 .5rem; font-size: .8rem; }
   .fe-ficha__tabla--bancos td, .fe-ficha__tabla--bancos th { padding: .2rem .5rem; }
   .fe-ficha__tabla--bancos td.num { min-width: 9rem; }
+  .fe-ficha__capturado { font-size: .7rem; color: #64748b; }
   .fe-ficha__dep td { font-size: .72rem; color: #475569; }
   .fe-ficha__dep td:first-child { padding-left: 1.5rem; }
   .fe-ficha__banco-logo { height: 1.3rem; max-width: 6.5rem; }

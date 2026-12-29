@@ -21,8 +21,8 @@ describe('FichasEfectivoComponent: depósitos en la tabla de bancos', () => {
   const resumen = { id: 'f7', folio: 12007, total: 364416.35, sumaDepositos: 364416.35, sumaCargos: 0, diferencia: 0, cuadre: 'cuadra', numDepositos: 2, numCargos: 0,
     depositos: [mov('065894', 'BBVA', 161391.08), mov('066095', 'Santander', 203025.27)] };
 
-  async function abrir(permiso: boolean, dep: unknown = resumen) {
-    const svc = { bancosParaFicha: () => of([]), fichaGuardada: () => of(guardada), depositosDeFicha: jasmine.createSpy().and.returnValue(of(dep)) };
+  async function abrir(permiso: boolean, dep: unknown = resumen, ficha: unknown = guardada) {
+    const svc = { bancosParaFicha: () => of([]), fichaGuardada: () => of(ficha), depositosDeFicha: jasmine.createSpy().and.returnValue(of(dep)) };
     await TestBed.configureTestingModule({
       imports: [CommonModule, FormsModule], declarations: [FichasEfectivoComponent], schemas: [NO_ERRORS_SCHEMA],
       providers: [
@@ -52,6 +52,13 @@ describe('FichasEfectivoComponent: depósitos en la tabla de bancos', () => {
     expect(tablas.length).toBe(1);
     expect(texto).toContain('BBVA');
     expect(texto).not.toContain('$');
+    expect(texto).toContain('Sin depósitos relacionados en Bancos');
+  });
+
+  it('ficha vieja sin depósitos: dice que es lo contado y que cuadra', async () => {
+    const vieja = { ...guardada, totalContado: 56041.5, totales: { totalEntregar: 56041.5 }, bancos: [{ banco: 'BBVA', numeroCuenta: '1', importe: 56041.5 }] };
+    const { texto } = await abrir(true, { ...resumen, depositos: [], cuadre: 'sin' }, vieja);
+    for (const x of ['$56,041.50', 'efectivo contado al guardar la ficha', 'Cuadra: lo contado', 'Sin depósitos relacionados en Bancos']) expect(texto).toContain(x);
   });
 
   it('sin permiso: no los pide y la tabla sale en blanco', async () => {

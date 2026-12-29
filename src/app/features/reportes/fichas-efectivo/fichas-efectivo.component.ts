@@ -935,6 +935,12 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return this.ficha?.guardada?.totalContado ?? null;
   }
 
+  /** Ficha vieja (con denominación): lo contado es el total a depositar, no hay faltante (2026-12-29). */
+  get contadoCuadra(): boolean {
+    const contado = this.totalRecibido;
+    return contado != null && Math.abs(contado - (this.ficha?.totales.totalEntregar ?? 0)) < 1;
+  }
+
   // ── Historial ─────────────────────────────────────────────────────────────
   verHistorial(): void {
     this.vistaActual = 'historial';
