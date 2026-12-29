@@ -1,5 +1,6 @@
 import { LineaConCruce, MovimientoConCxcs, CxcConPolizas, CxcPoliza } from '../../../../core/models/conciliacion-manual.model';
-import { FASE_A_GRUPO, calcularFaseB, formatearSerieFolio } from './conciliacion-manual-ui.util';
+import { FASE_A_GRUPO, calcularFaseB, formatearSerieFolio, clasificarPorUmbral, UMBRAL_LOS_DEMAS } from './conciliacion-manual-ui.util';
+import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
 const POLIZA: CxcPoliza = { polizaId: 1, polizaNumero: 100, folioContpaq: null };
 
@@ -14,7 +15,8 @@ function linea(overrides: Partial<LineaConCruce> = {}): LineaConCruce {
 function movimiento(overrides: Partial<MovimientoConCxcs> = {}): MovimientoConCxcs {
   return {
     movementId: 'mov-1', folioNumo: 'NM-1', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
-    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null, cxcs: [],
     ...overrides,
   };
 }
@@ -74,6 +76,30 @@ describe('conciliacion-manual-ui.util', () => {
       expect(resultado.poliza).toEqual(POLIZA);
       expect(resultado.totalPolizas).toBe(1);
     });
+
+    // Casos especiales (traspaso-interno / compensacion-interes-bancario / Netpay):
+    // NUNCA tienen una CxC real que facturar -- "sin CxC"/"CxC sin póliza" es el
+    // estado FINAL, no "en espera" (bug real, mismo síntoma que el backend).
+    it('(h) identificadoPorFuenteEspecial con cero cxcs (traspaso-interno/compensación) -> no_aplica, no en_espera', () => {
+      const l = linea({
+        movimientos: [movimiento({ identificadoPorFuenteEspecial: true, ficha: null, cxcs: [] })],
+      });
+      expect(calcularFaseB(l)).toEqual({ estado: 'no_aplica', poliza: null, totalPolizas: 0 });
+    });
+
+    it('(i) identificadoPorFuenteEspecial con CxC sintética sin póliza (Netpay) -> no_aplica, no sin_poliza', () => {
+      const l = linea({
+        movimientos: [movimiento({ identificadoPorFuenteEspecial: true, cxcs: [cxc({ polizas: [] })] })],
+      });
+      expect(calcularFaseB(l)).toEqual({ estado: 'no_aplica', poliza: null, totalPolizas: 0 });
+    });
+
+    it('(j) identificadoPorFuenteEspecial manda sobre "diferencia"=false pero NO sobre resultado==="diferencia" (caso (a) sigue intacto)', () => {
+      const l = linea({
+        movimientos: [movimiento({ identificadoPorFuenteEspecial: false, cxcs: [] })],
+      });
+      expect(calcularFaseB(l)).toEqual({ estado: 'en_espera', poliza: null, totalPolizas: 0 });
+    });
   });
 
   describe('FASE_A_GRUPO', () => {
@@ -102,6 +128,42 @@ describe('conciliacion-manual-ui.util', () => {
 
     it('ambos null -> "Sin Serie-Folio", no un guión pelado', () => {
       expect(formatearSerieFolio(null, null)).toBe('Sin Serie-Folio');
+    });
+  });
+
+  describe('clasificarPorUmbral', () => {
+    function umbral(nombre: string, limiteSuperior: number): DiferenciaUmbral {
+      return { _id: nombre, nombre, limiteSuperior, creadoPor: { userId: null, nombre: null } };
+    }
+
+    it('1 umbral: diferencia dentro del límite cae en ese umbral', () => {
+      expect(clasificarPorUmbral(0.5, [umbral('Centavos', 1)])).toBe('Centavos');
+    });
+
+    it('1 umbral: diferencia igual o mayor al límite -> "Los demás" (límite EXCLUSIVO)', () => {
+      expect(clasificarPorUmbral(1, [umbral('Centavos', 1)])).toBe(UMBRAL_LOS_DEMAS);
+    });
+
+    it('2+ umbrales desordenados: cae en el primero (de menor a mayor) que aplica', () => {
+      const umbrales = [umbral('Menores', 50), umbral('Centavos', 1)]; // a propósito desordenados
+      expect(clasificarPorUmbral(0.5, umbrales)).toBe('Centavos');
+      expect(clasificarPorUmbral(25, umbrales)).toBe('Menores');
+    });
+
+    it('diferencia 0: cae en el umbral más bajo', () => {
+      expect(clasificarPorUmbral(0, [umbral('Centavos', 1)])).toBe('Centavos');
+    });
+
+    it('diferencia negativa: usa el valor absoluto', () => {
+      expect(clasificarPorUmbral(-0.5, [umbral('Centavos', 1)])).toBe('Centavos');
+    });
+
+    it('lista vacía -> siempre "Los demás"', () => {
+      expect(clasificarPorUmbral(0.01, [])).toBe(UMBRAL_LOS_DEMAS);
+    });
+
+    it('ningún umbral alcanza -> "Los demás"', () => {
+      expect(clasificarPorUmbral(1000, [umbral('Centavos', 1), umbral('Menores', 50)])).toBe(UMBRAL_LOS_DEMAS);
     });
   });
 });

@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
 import { BankService } from '../../../../core/services/bank.service';
+import { DiferenciaUmbralService, DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
 import {
   CruceConPolizasResponse, LineaConCruce, MovimientoConCxcs, ConciliacionBorradorSnapshot,
@@ -58,6 +59,13 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   cruceLoading = false;
   cruceError: string | null = null;
 
+  /** Umbrales configurables de la pestaña Diferencia (Central de configuración ›
+   *  Bancos, Tarea 4) -- globales (no dependen de banco/mes), se cargan UNA sola vez
+   *  acá y se pasan tal cual a app-conciliacion-manual-tabla. Un error al cargarlos
+   *  no bloquea el resto de la pantalla: sin umbrales, esa tabla simplemente no
+   *  muestra sub-tabs (clasificarPorUmbral con lista vacía -> todo "Los demás"). */
+  umbrales: DiferenciaUmbral[] = [];
+
   /** true mientras se muestra el cruce "sin estado de cuenta" (verSinEstadoCuenta()
    *  de abajo) -- a diferencia del modo normal, acá `runIdSeleccionado` se mantiene
    *  en null a propósito (no hay una corrida real detrás), así que este flag es la
@@ -83,6 +91,11 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
    *  de la lista, este es de la escritura puntual del snapshot manual). */
   guardandoSnapshotBorrador = false;
   guardarSnapshotBorradorError: string | null = null;
+
+  /** Panel "Progreso guardado" COLAPSADO por default (pedido explícito del
+   *  coordinador): el bloque estorbaba a los usuarios que solo quieren consultar
+   *  movimientos -- ahora requiere un click explícito en el toggle de la barra. */
+  mostrarProgresoBorrador = false;
 
   /** Drawer lateral de historial (reemplaza la columna fija lateral del diseño
    *  anterior) — mismo patrón que rules-panel.component.ts (drawerVisible aparte de
@@ -119,6 +132,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   constructor(
     private service: BankConciliacionRealService,
     private bankService: BankService,
+    private umbralService: DiferenciaUmbralService,
     private _host: ElementRef<HTMLElement>,
     private _route: ActivatedRoute,
   ) {}
@@ -142,6 +156,16 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
       this._runIdDesdeQueryParams = runId;
     }
     this._cargarHistorial();
+    this._cargarUmbrales();
+  }
+
+  private _cargarUmbrales(): void {
+    this.umbralService.listar().subscribe({
+      next: lista => { this.umbrales = lista; },
+      // Silencioso a propósito (ver docstring de `umbrales`): no es un dato crítico
+      // para ver/trabajar movimientos, solo para sub-filtrar Diferencia.
+      error: () => { this.umbrales = []; },
+    });
   }
 
   ngAfterViewInit(): void {
@@ -215,6 +239,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     this.snapshotsBorradorError = null;
     this.guardarSnapshotBorradorError = null;
     this.guardandoSnapshotBorrador = false;
+    this.mostrarProgresoBorrador = false;
     // Limpia también el historial ya mostrado (no solo el cruce): mientras la
     // corrida nueva carga, el drawer no debe seguir ofreciendo ítems del
     // banco/mes anterior -- clickearlos ahí seleccionaría una corrida que ya

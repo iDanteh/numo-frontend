@@ -20,6 +20,7 @@ function movimiento(overrides: Partial<MovimientoConCxcs> = {}): MovimientoConCx
   return {
     movementId: 'mov-1', folioNumo: 'NM-1', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null,
     cxcs: [], ...overrides,
   };
 }

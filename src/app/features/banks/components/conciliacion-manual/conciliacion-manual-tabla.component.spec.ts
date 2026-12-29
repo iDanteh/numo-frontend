@@ -6,6 +6,7 @@ import { ConciliacionManualTablaComponent } from './conciliacion-manual-tabla.co
 import { ConciliacionManualCruceDetalleComponent } from './conciliacion-manual-cruce-detalle.component';
 import { ConciliacionManualDiferenciaModalComponent } from './conciliacion-manual-diferencia-modal.component';
 import { LineaConCruce } from '../../../../core/models/conciliacion-manual.model';
+import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
 const LINEA_CON_POLIZA: LineaConCruce = {
   idx: 0, resultado: 'registrado', fecha: '2026-10-02', concepto: 'PAGO E0', deposito: 1234.56, retiro: null, diferencia: null,
@@ -16,6 +17,7 @@ const LINEA_CON_POLIZA: LineaConCruce = {
     fichaEfectivoLinks: [],
     saldoErp: null,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null,
     cxcs: [{
       erpId: 'CXC-1', serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
       polizas: [{ polizaId: 348, polizaNumero: 802, folioContpaq: { folio: 802, tipo: 'contado' } }],
@@ -32,6 +34,7 @@ const LINEA_SIN_POLIZA: LineaConCruce = {
     fichaEfectivoLinks: [],
     saldoErp: null,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null,
     cxcs: [{ erpId: 'CXC-2', serie: 'B0', folioExterno: '260801108', folioFiscal: null, polizas: [] }],
   }],
 };
@@ -50,7 +53,8 @@ const LINEA_CON_FICHA: LineaConCruce = {
   idx: 4, resultado: 'registrado', fecha: '2026-10-06', concepto: 'DEPOSITO EFECTIVO', deposito: 500, retiro: null, diferencia: null,
   movimientos: [{
     movementId: 'mov-3', folioNumo: 'NM-000789', ficha: 'F-0042', fichaEfectivoLinks: [], saldoErp: null,
-    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null, cxcs: [],
   }],
 };
 
@@ -58,7 +62,8 @@ const LINEA_DIFERENCIA: LineaConCruce = {
   idx: 5, resultado: 'diferencia', fecha: '2026-10-07', concepto: 'DEPOSITO EN EFECTIVO | Ref. 297530', deposito: 35149.50, retiro: null, diferencia: 25.5,
   movimientos: [{
     movementId: 'mov-4', folioNumo: 'NM-000999', ficha: null, fichaEfectivoLinks: [], saldoErp: 35124.00,
-    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null, cxcs: [],
   }],
 };
 
@@ -71,6 +76,7 @@ const LINEA_CON_FICHA_EFECTIVO: LineaConCruce = {
     fichaEfectivoLinks: [{ fichaEfectivoId: 'FE-1', folio: 1234, anio: 2026, sucursal: 'CEDIS', importe: 5667.46 }],
     saldoErp: 5667.46,
     justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null,
     cxcs: [],
   }],
 };
@@ -79,7 +85,8 @@ const LINEA_RETIRO_SIN_VINCULO: LineaConCruce = {
   idx: 7, resultado: 'conciliado', fecha: '2026-12-01', concepto: 'RETIRO SIN FICHA', deposito: null, retiro: 500, diferencia: null,
   movimientos: [{
     movementId: 'mov-6', folioNumo: 'NM-001100', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
-    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null, cxcs: [],
+    justificacionManual: null, justificacionManualNombre: null, justificacionManualAt: null,
+    identificadoPorFuenteEspecial: false, status: null, cxcs: [],
   }],
 };
 
@@ -88,6 +95,7 @@ const LINEA_RETIRO_JUSTIFICADO: LineaConCruce = {
   movimientos: [{
     movementId: 'mov-7', folioNumo: 'NM-001200', ficha: null, fichaEfectivoLinks: [], saldoErp: null,
     justificacionManual: 'Corresponde al cheque #1234', justificacionManualNombre: 'Ana', justificacionManualAt: '2026-12-22T10:00:00.000Z',
+    identificadoPorFuenteEspecial: false, status: null,
     cxcs: [],
   }],
 };
@@ -96,6 +104,14 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
   function crear(lineas: LineaConCruce[]) {
     const fixture = TestBed.createComponent(ConciliacionManualTablaComponent);
     fixture.componentInstance.lineas = lineas;
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function crearConUmbrales(lineas: LineaConCruce[], umbrales: DiferenciaUmbral[]) {
+    const fixture = TestBed.createComponent(ConciliacionManualTablaComponent);
+    fixture.componentInstance.lineas = lineas;
+    fixture.componentInstance.umbrales = umbrales;
     fixture.detectChanges();
     return fixture;
   }
@@ -496,6 +512,15 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       fixture.detectChanges();
     }
 
+    // Mismo criterio que setBusqueda -- dispara el evento real que [(ngModel)] escucha,
+    // en vez de mutar el componentInstance a ciegas (OnPush).
+    function setFecha(fixture: any, indice: 0 | 1, valor: string): void {
+      const input = fixture.nativeElement.querySelectorAll('.cmt-fecha-inp')[indice] as HTMLInputElement;
+      input.value = valor;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
     it('por defecto (sin filtros) muestra todas las líneas', () => {
       const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
       expect(filas(fixture).length).toBe(2);
@@ -517,6 +542,232 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       expect(filas(fixture).length).toBe(1);
       expect(fixture.nativeElement.textContent).toContain('RETIRO SUCURSAL');
       expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
+    });
+
+    it('busqueda por importe: tolera "$" y comas pegados tal como aparecen en el estado de cuenta', () => {
+      const fixture = crear([LINEA_CON_POLIZA, LINEA_CON_RETIRO]);
+      setBusqueda(fixture, '$1,234.56');
+
+      expect(filas(fixture).length).toBe(1);
+      expect(fixture.nativeElement.textContent).toContain('PAGO E0');
+      expect(fixture.nativeElement.textContent).not.toContain('RETIRO SUCURSAL');
+    });
+
+    // Filtro de fechas (LINEA_CON_POLIZA: '2026-10-02', LINEA_SIN_POLIZA: '2026-10-03')
+    describe('filtro de fechas (fechaDesde/fechaHasta)', () => {
+      it('línea dentro del rango: queda incluida', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        setFecha(fixture, 0, '2026-10-01');
+        setFecha(fixture, 1, '2026-10-04');
+
+        expect(filas(fixture).length).toBe(2);
+      });
+
+      it('línea fuera del rango: queda excluida', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        setFecha(fixture, 0, '2026-10-03');
+        setFecha(fixture, 1, '2026-10-03');
+
+        expect(filas(fixture).length).toBe(1);
+        expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
+        expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
+      });
+
+      it('solo fechaDesde: excluye líneas anteriores, sin límite superior', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        setFecha(fixture, 0, '2026-10-03');
+
+        expect(filas(fixture).length).toBe(1);
+        expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
+      });
+
+      it('solo fechaHasta: excluye líneas posteriores, sin límite inferior', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        setFecha(fixture, 1, '2026-10-02');
+
+        expect(filas(fixture).length).toBe(1);
+        expect(fixture.nativeElement.textContent).toContain('PAGO E0');
+      });
+
+      it('limpiarFiltros() también limpia fechaDesde/fechaHasta', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        setFecha(fixture, 0, '2026-10-03');
+        expect(fixture.componentInstance.hayFiltrosActivos).toBe(true);
+        expect(fixture.componentInstance.lineasFiltradas.length).toBe(1);
+
+        fixture.componentInstance.limpiarFiltros();
+
+        expect(fixture.componentInstance.fechaDesde).toBeNull();
+        expect(fixture.componentInstance.fechaHasta).toBeNull();
+        expect(fixture.componentInstance.hayFiltrosActivos).toBe(false);
+        // Se lee el getter directo (no el DOM): OnPush no re-renderiza un método llamado
+        // a mano desde el test fuera de un evento real -- igual que el resto de esta
+        // pantalla, limpiarFiltros() en producción solo se dispara desde un (click) real.
+        expect(fixture.componentInstance.lineasFiltradas.length).toBe(2);
+      });
+    });
+
+    // Umbrales configurables de la pestaña Diferencia (Tarea 4, Central de
+    // configuración › Bancos): sub-tabs/pills + filtroUmbral, solo visibles/activos
+    // con filtroResultado==='diferencia'.
+    describe('sub-filtro por umbral (filtroUmbral)', () => {
+      const UMBRAL_CENTAVOS: DiferenciaUmbral = { _id: 'u-1', nombre: 'Centavos', limiteSuperior: 1, creadoPor: { userId: null, nombre: null } };
+      const UMBRAL_MENORES: DiferenciaUmbral = { _id: 'u-2', nombre: 'Menores', limiteSuperior: 50, creadoPor: { userId: null, nombre: null } };
+
+      function diferencia(idx: number, valor: number): LineaConCruce {
+        return { ...LINEA_DIFERENCIA, idx, diferencia: valor };
+      }
+
+      function pills(fixture: any): HTMLElement[] {
+        return Array.from(fixture.nativeElement.querySelectorAll('.cmt-umbral-pill'));
+      }
+
+      // Mismo criterio que setFecha/setBusqueda: un click real (dispatchEvent) es un
+      // evento local que SÍ dispara CD en OnPush, a diferencia de llamar al método
+      // directo desde el test -- clickea la pestaña "Diferencia" de Fase A tal como
+      // haría un usuario real.
+      function clickTabDiferencia(fixture: any): void {
+        const btns: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.cmt-tab'));
+        const btn = btns.find(b => b.textContent?.includes('Diferencia'));
+        btn?.dispatchEvent(new Event('click'));
+        fixture.detectChanges();
+      }
+
+      it('sin filtroResultado=diferencia: no muestra las sub-tabs de umbral', () => {
+        const fixture = crearConUmbrales([LINEA_CON_POLIZA, diferencia(9, 0.5)], [UMBRAL_CENTAVOS]);
+        expect(pills(fixture).length).toBe(0);
+      });
+
+      it('con filtroResultado=diferencia: muestra un pill por umbral + "Los demás", con conteo en vivo', () => {
+        const fixture = crearConUmbrales(
+          [diferencia(1, 0.5), diferencia(2, 25), diferencia(3, 1000)],
+          [UMBRAL_CENTAVOS, UMBRAL_MENORES],
+        );
+        clickTabDiferencia(fixture);
+
+        const textos = pills(fixture).map(p => p.textContent?.trim());
+        expect(textos.some(t => t?.includes('Centavos') && t?.includes('1'))).toBe(true);
+        expect(textos.some(t => t?.includes('Menores') && t?.includes('1'))).toBe(true);
+        expect(textos.some(t => t?.includes('Los demás') && t?.includes('1'))).toBe(true);
+      });
+
+      it('clickear un pill filtra lineasFiltradas por ese umbral', () => {
+        const fixture = crearConUmbrales(
+          [diferencia(1, 0.5), diferencia(2, 25)],
+          [UMBRAL_CENTAVOS, UMBRAL_MENORES],
+        );
+        fixture.componentInstance.seleccionarResultado('diferencia');
+        fixture.componentInstance.filtroUmbral = 'Centavos';
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.lineasFiltradas.length).toBe(1);
+        expect(fixture.componentInstance.lineasFiltradas[0].idx).toBe(1);
+      });
+
+      it('seleccionarResultado(otro distinto de "diferencia") resetea filtroUmbral', () => {
+        const fixture = crearConUmbrales([diferencia(1, 0.5)], [UMBRAL_CENTAVOS]);
+        fixture.componentInstance.seleccionarResultado('diferencia');
+        fixture.componentInstance.filtroUmbral = 'Centavos';
+
+        fixture.componentInstance.seleccionarResultado('todos');
+
+        expect(fixture.componentInstance.filtroUmbral).toBeNull();
+      });
+
+      it('limpiarFiltros() también limpia filtroUmbral', () => {
+        const fixture = crearConUmbrales([diferencia(1, 0.5)], [UMBRAL_CENTAVOS]);
+        fixture.componentInstance.seleccionarResultado('diferencia');
+        fixture.componentInstance.filtroUmbral = 'Centavos';
+
+        fixture.componentInstance.limpiarFiltros();
+
+        expect(fixture.componentInstance.filtroUmbral).toBeNull();
+        expect(fixture.componentInstance.hayFiltrosActivos).toBe(false);
+      });
+    });
+
+    // Filtros booleanos globales "Con póliza" / "Con CxC vinculada" -- a diferencia
+    // del sub-filtro de umbral, se combinan con TODOS los filtros, sin depender de
+    // filtroResultado==='diferencia'.
+    describe('filtros booleanos (Con póliza / Con CxC)', () => {
+      function checkPoliza(fixture: any, valor: boolean): void {
+        const input = fixture.nativeElement.querySelectorAll('.cmt-check input')[0] as HTMLInputElement;
+        input.checked = valor;
+        input.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+      }
+
+      it('"Con póliza": deja pasar solo líneas con faseB().estado === "contabilizada"', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        fixture.componentInstance.filtroPoliza = true;
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
+      });
+
+      it('"Con CxC": deja pasar líneas con al menos un movimiento con cxcs no vacío (sin importar póliza)', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA, LINEA_CON_FICHA]);
+        fixture.componentInstance.filtroCxc = true;
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.map(l => l.idx).sort()).toEqual([LINEA_CON_POLIZA.idx, LINEA_SIN_POLIZA.idx].sort());
+      });
+
+      it('ambos combinados: la intersección real, no que uno pise al otro', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA, LINEA_CON_FICHA]);
+        fixture.componentInstance.filtroPoliza = true;
+        fixture.componentInstance.filtroCxc = true;
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        // LINEA_SIN_POLIZA tiene CxC pero sin póliza -> debe quedar afuera igual.
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
+      });
+
+      it('combinado con filtroResultado: se intersecan de verdad (misma faseB, distinto resultado -> queda afuera)', () => {
+        const otraConPoliza = { ...LINEA_CON_POLIZA, idx: 99, resultado: 'ambiguo' as const };
+        const fixture = crear([LINEA_CON_POLIZA, otraConPoliza]);
+        fixture.componentInstance.filtroPoliza = true;
+        fixture.componentInstance.filtroResultado = 'registrado';
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
+      });
+
+      it('combinado con busqueda: se intersecan de verdad (misma faseB, folio distinto -> queda afuera)', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        fixture.componentInstance.filtroCxc = true;
+        setBusqueda(fixture, 'nm-000123'); // folio de LINEA_CON_POLIZA, no el de LINEA_SIN_POLIZA
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
+      });
+
+      it('checkbox real en el DOM: togglear "Con póliza" filtra las filas renderizadas', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        expect(filas(fixture).length).toBe(2);
+
+        checkPoliza(fixture, true);
+
+        expect(filas(fixture).length).toBe(1);
+        expect(fixture.nativeElement.textContent).toContain('PAGO E0');
+        expect(fixture.nativeElement.textContent).not.toContain('PAGO AMBIGUO');
+      });
+
+      it('limpiarFiltros() también limpia filtroPoliza/filtroCxc', () => {
+        const fixture = crear([LINEA_CON_POLIZA]);
+        fixture.componentInstance.filtroPoliza = true;
+        fixture.componentInstance.filtroCxc = true;
+
+        fixture.componentInstance.limpiarFiltros();
+
+        expect(fixture.componentInstance.filtroPoliza).toBe(false);
+        expect(fixture.componentInstance.filtroCxc).toBe(false);
+        expect(fixture.componentInstance.hayFiltrosActivos).toBe(false);
+      });
     });
 
     it('busqueda por folio NUMO: parcial y case-insensitive sobre cualquier movimiento de la línea', () => {

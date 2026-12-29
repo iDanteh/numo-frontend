@@ -37,6 +37,15 @@
   font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums;
 }
 
+/* Badge de color del estatus crudo de Numo (BankMovement.status) -- mismo lenguaje
+   visual que .cmdm-cxc-facturado--si/--no (pill chico, texto fuerte, fondo suave). */
+.cmdm-status { display: inline-flex; font-weight: 700; border-radius: 999px; padding: .05rem .5rem; }
+.cmdm-status--identificado   { color: var(--cm-emerald, #166534); background: #DCFCE7; }
+.cmdm-status--no-identificado { color: var(--cm-amber, #92400E); background: #FEF3C7; }
+.cmdm-status--reclasificado  { color: var(--cm-accent, #1D4ED8); background: #EFF6FF; }
+.cmdm-status--otros,
+.cmdm-status--nd             { color: var(--cm-ink-subtle, #94A3B8); background: #F8FAFC; }
+
 /* ── Franja de 3 columnas: Monto del banco / Saldo ERP / Diferencia ───────────── */
 .cmdm-comparativa {
   display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--cm-line, #E2E8F0);
