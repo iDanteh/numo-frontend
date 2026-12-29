@@ -873,6 +873,35 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
       salidasInformativas: !!g.salidasInformativas,
     };
     this.vistaActual = 'nueva';
+    this.cargarDepositosFicha(g.id);
+  }
+
+  /** Depósitos de Bancos de la ficha abierta: salen en su tabla de bancos (2026-12-29, pedido del usuario). */
+  depFicha: FichaConDepositos | null = null;
+  /** Renglones de la tabla de bancos con sus depósitos; se arma una vez al llegar (no en un getter). */
+  bancosConDepositos: { banco: BancoFichaImporte; suma: number | null; movs: DepositoDeFicha[] }[] = [];
+
+  private cargarDepositosFicha(id: string): void {
+    this.depFicha = null;
+    this.bancosConDepositos = [];
+    const rfc = this.rfc;
+    if (!this.puedeDepositos || !rfc) return;
+    this.svc.depositosDeFicha(rfc, id).subscribe({
+      next: d => {
+        const g = this.ficha?.guardada;
+        if (g?.id !== id) return; // ya se abrió otra ficha
+        const bancos: BancoFichaImporte[] = [...(g.bancos ?? [])];
+        for (const m of d.depositos) if (!bancos.some(b => b.banco === m.banco)) bancos.push({ banco: m.banco, numeroCuenta: null, importe: null });
+        this.bancosConDepositos = bancos.map((b, i) => {
+          // Fichas viejas pueden repetir el banco: sus depósitos salen solo en el primer renglón.
+          const movs = bancos.findIndex(x => x.banco === b.banco) === i ? d.depositos.filter(m => m.banco === b.banco) : [];
+          const deps = movs.filter(m => m.deposito);
+          return { banco: b, movs, suma: deps.length ? deps.reduce((s, m) => s + (m.deposito ?? 0), 0) : null };
+        });
+        this.depFicha = d;
+      },
+      error: err => { if (this.ficha?.guardada?.id === id) this.toast.error(err?.error?.message || 'No se pudieron traer los depósitos de la ficha'); },
+    });
   }
 
   /** Imprime solo la ficha (desde ahí se puede guardar en PDF). */
