@@ -5,7 +5,7 @@ import { BankConciliacionRealService } from './bank-conciliacion-real.service';
 import { ApiService } from './api.service';
 import { environment } from '../../../environments/environment';
 import { ConciliacionRealRun, ConciliacionRealRunListItem } from '../models/conciliacion-real.model';
-import { CruceConPolizasResponse } from '../models/conciliacion-manual.model';
+import { CruceConPolizasResponse, ConciliacionBorradorSnapshot } from '../models/conciliacion-manual.model';
 
 const FAKE_RUN: ConciliacionRealRun = {
   runId: 'run-1', banco: 'BBVA', year: 2026, month: 11,
@@ -177,5 +177,42 @@ describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)'
     req.flush(cruce);
 
     expect(resultado).toEqual(cruce);
+  });
+
+  // Conciliación Bancaria: persistencia sin estado de cuenta (decisión de sesión 2026-12-29)
+  it('listarSnapshotsBorrador(): hace GET a /banks/conciliacion-real/snapshot-borrador con banco/year/month como query params', () => {
+    const snapshots: ConciliacionBorradorSnapshot[] = [
+      { dia: '2026-12-29T12:00:00.000Z', origen: 'manual', usuario: { userId: 'u-1', nombre: 'Ana' }, resumen: { registrado: 3, diferencia: 1, total: 4 } },
+    ];
+    let resultado: ConciliacionBorradorSnapshot[] | undefined;
+
+    service.listarSnapshotsBorrador('BBVA', 2026, 12).subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(
+      r => r.url === `${environment.apiUrl}/banks/conciliacion-real/snapshot-borrador`
+        && r.params.get('banco') === 'BBVA'
+        && r.params.get('year') === '2026'
+        && r.params.get('month') === '12',
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush(snapshots);
+
+    expect(resultado).toEqual(snapshots);
+  });
+
+  it('guardarSnapshotBorrador(): hace POST a /banks/conciliacion-real/snapshot-borrador con banco/year/month en el body', () => {
+    const snapshot: ConciliacionBorradorSnapshot = {
+      dia: '2026-12-29T12:00:00.000Z', origen: 'manual', usuario: { userId: 'u-1', nombre: 'Ana' }, resumen: { registrado: 3, diferencia: 1, total: 4 },
+    };
+    let resultado: ConciliacionBorradorSnapshot | undefined;
+
+    service.guardarSnapshotBorrador('BBVA', 2026, 12).subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/banks/conciliacion-real/snapshot-borrador`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ banco: 'BBVA', year: 2026, month: 12 });
+    req.flush(snapshot);
+
+    expect(resultado).toEqual(snapshot);
   });
 });

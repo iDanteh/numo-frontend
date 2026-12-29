@@ -19,7 +19,7 @@
  * setFichaEfectivoIds/removeFichaEfectivoId, setFicha/deleteFicha) -- ninguno nuevo.
  */
 
-import { ConciliacionRealResultadoLinea } from './conciliacion-real.model';
+import { ConciliacionRealResultadoLinea, ConciliacionRealUsuarioSnapshot } from './conciliacion-real.model';
 
 /** CONTPAQ lleva folio de contado y de crédito en columnas separadas -- un folio
  *  pelado es ambiguo, por eso elegirFolioContpaq ahora dice también de cuál tipo es. */
@@ -110,4 +110,29 @@ export interface CruceConPolizasResponse {
   year: number;
   month: number;
   lineas: LineaConCruce[];
+}
+
+/** ConciliacionBorrador.origen (numo-backend) -- 'cron' (snapshot diario automático,
+ *  8PM México) o 'manual' (botón "Guardar progreso" de esta misma pantalla). */
+export type ConciliacionBorradorOrigen = 'cron' | 'manual';
+
+/** Mismos 3 conteos que ConciliacionBorrador.resumen (backend) -- solo
+ *  'registrado'/'diferencia'/'total': a diferencia de ConciliacionRealResumen, en el
+ *  modo "sin estado de cuenta" ninguna línea puede ser 'conciliado' todavía (cap
+ *  incondicional de obtenerCruceSinEstadoCuenta), así que esas otras categorías no
+ *  aplican acá. */
+export interface ConciliacionBorradorResumen {
+  registrado: number;
+  diferencia: number;
+  total: number;
+}
+
+/** Un snapshot ya tomado para un banco+mes -- GET /conciliacion-real/snapshot-borrador.
+ *  Decisión de sesión 2026-12-29: lista simple (fecha/origen/resumen), sin detalle por
+ *  línea (`lineas[]` del documento no viaja acá, deliberadamente fuera de alcance). */
+export interface ConciliacionBorradorSnapshot {
+  dia: string;
+  origen: ConciliacionBorradorOrigen;
+  usuario: ConciliacionRealUsuarioSnapshot;
+  resumen: ConciliacionBorradorResumen;
 }
