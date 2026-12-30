@@ -14,6 +14,15 @@ type ImportResult = {
   resumen: Record<string, number>;
   sinFecha?: { banco: string; concepto: string; deposito: number | null; retiro: number | null }[];
   sinImporte?: { banco: string; concepto: string; fecha: string | null }[];
+  saldoWarnings?: {
+    banco: string;
+    fecha: string | null;
+    concepto: string;
+    saldoAnterior: number;
+    saldoEsperado: number;
+    saldoReal: number;
+    diferencia: number;
+  }[];
 };
 
 @Component({

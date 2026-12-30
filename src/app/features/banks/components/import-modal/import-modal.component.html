@@ -129,6 +129,25 @@
         </div>
       </div>
 
+      <div *ngIf="uploadResult?.saldoWarnings?.length" class="import-warn-box">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="#92400e" stroke-width="2.2">
+          <path d="M10 3L2 17h16L10 3z"/><path d="M10 9v4M10 15h.01"/>
+        </svg>
+        <div>
+          <strong>{{ uploadResult!.saldoWarnings!.length }} hueco{{ uploadResult!.saldoWarnings!.length > 1 ? 's' : '' }} de saldo detectado{{ uploadResult!.saldoWarnings!.length > 1 ? 's' : '' }} — revisar</strong>
+          <div class="import-warn-list">
+            <div *ngFor="let w of uploadResult!.saldoWarnings" class="import-warn-row">
+              <span class="import-warn-banco">{{ w.banco }}</span>
+              <span class="import-warn-concepto">{{ w.fecha | date:'dd/MM/yyyy':'UTC' }} · {{ w.concepto }}</span>
+              <span class="import-warn-amt import-warn-retiro">
+                esperado {{ w.saldoEsperado | currency:'MXN':'symbol':'1.2-2' }}, real {{ w.saldoReal | currency:'MXN':'symbol':'1.2-2' }} (dif. {{ w.diferencia | currency:'MXN':'symbol':'1.2-2' }})
+              </span>
+            </div>
+          </div>
+          <div class="import-warn-hint">Estos movimientos SÍ se importaron — el salto de saldo puede indicar filas omitidas en el archivo origen. Revísalo contra el estado de cuenta real.</div>
+        </div>
+      </div>
+
       <div *ngIf="uploadError" class="import-result error">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none"
              stroke="#b91c1c" stroke-width="2.2">
