@@ -19,3 +19,8 @@
 .cmcd-copiar-btn:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
 .cmcd-sin-poliza { color: var(--cm-rose, #B91C1C); font-style: italic; margin-top: .15rem; }
 .cmcd-polizas { margin: .15rem 0 0; padding-left: 1.1rem; font-family: var(--cm-font-mono, monospace); font-variant-numeric: tabular-nums; }
+.cmcd-poliza-link {
+  border: none; background: none; padding: 0; font: inherit; color: var(--cm-accent, #1D4ED8);
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.cmcd-poliza-link:hover { color: var(--cm-accent-dark, #1E3A8A); }

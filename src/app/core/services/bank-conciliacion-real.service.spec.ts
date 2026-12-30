@@ -5,7 +5,9 @@ import { BankConciliacionRealService } from './bank-conciliacion-real.service';
 import { ApiService } from './api.service';
 import { environment } from '../../../environments/environment';
 import { ConciliacionRealRun, ConciliacionRealRunListItem } from '../models/conciliacion-real.model';
-import { CruceConPolizasResponse, ConciliacionBorradorSnapshot } from '../models/conciliacion-manual.model';
+import {
+  CruceConPolizasResponse, ConciliacionBorradorSnapshot, PolizaConMovimientosDetalle,
+} from '../models/conciliacion-manual.model';
 
 const FAKE_RUN: ConciliacionRealRun = {
   runId: 'run-1', banco: 'BBVA', year: 2026, month: 11,
@@ -215,5 +217,45 @@ describe('BankConciliacionRealService (Fase 6, TestBed, Chrome real vía Karma)'
     req.flush(snapshot);
 
     expect(resultado).toEqual(snapshot);
+  });
+
+  // "Ver movimientos de la póliza" (pedido explícito del usuario, 2026-12-30)
+  it('obtenerMovimientosPoliza(): hace GET a /banks/conciliacion-real/polizas/:polizaId/movimientos con serie/folioExterno como query params', () => {
+    const detalle: PolizaConMovimientosDetalle = {
+      polizaId: 348, polizaNumero: 802, tipo: 'I', fecha: '2026-10-15', estado: 'contabilizada',
+      movimientos: [{
+        id: 1, orden: 1, cuenta: { codigo: '401-01', nombre: 'Ventas' }, concepto: 'Venta',
+        debe: 0, haber: 100, centroCosto: null, serieVentaTicket: 'E0', folioVentaTicket: '260700017',
+        facturaUuid: 'uuid-1', esLaLineaBuscada: true,
+      }],
+    };
+    let resultado: PolizaConMovimientosDetalle | undefined;
+
+    service.obtenerMovimientosPoliza(348, 'E0', '260700017').subscribe(r => { resultado = r; });
+
+    const req = httpMock.expectOne(
+      r => r.url === `${environment.apiUrl}/banks/conciliacion-real/polizas/348/movimientos`
+        && r.params.get('serie') === 'E0'
+        && r.params.get('folioExterno') === '260700017',
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush(detalle);
+
+    expect(resultado).toEqual(detalle);
+  });
+
+  it('obtenerMovimientosPoliza(): sin serie/folioExterno, no manda esos query params (ApiService los filtra por null)', () => {
+    const detalle: PolizaConMovimientosDetalle = {
+      polizaId: 348, polizaNumero: 802, tipo: 'I', fecha: '2026-10-15', estado: 'contabilizada', movimientos: [],
+    };
+
+    service.obtenerMovimientosPoliza(348, null, null).subscribe();
+
+    const req = httpMock.expectOne(
+      r => r.url === `${environment.apiUrl}/banks/conciliacion-real/polizas/348/movimientos`,
+    );
+    expect(req.request.params.has('serie')).toBe(false);
+    expect(req.request.params.has('folioExterno')).toBe(false);
+    req.flush(detalle);
   });
 });

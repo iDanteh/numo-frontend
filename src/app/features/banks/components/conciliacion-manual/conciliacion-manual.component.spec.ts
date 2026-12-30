@@ -387,6 +387,31 @@ describe('ConciliacionManualComponent (TestBed, Chrome real vía Karma)', () => 
       expect(component.mostrarProgresoBorrador).toBe(false);
     });
 
+    // Aviso "sin estado de cuenta" (pedido explícito del usuario, 2026-12-30): a
+    // diferencia de "Progreso guardado", éste NO se resetea al cambiar de banco/mes --
+    // es una preferencia de sesión del usuario ("no quiero que me estorbe"), no algo
+    // atado al contexto que se esté viendo.
+    it('aviso "sin estado de cuenta" expandido por default; el botón lo colapsa/reabre', () => {
+      entrarEnModoSinEstadoCuenta();
+      expect(component.sinEstadoCuentaBannerColapsado).toBe(false);
+
+      component.sinEstadoCuentaBannerColapsado = true;
+      expect(component.sinEstadoCuentaBannerColapsado).toBe(true);
+
+      component.sinEstadoCuentaBannerColapsado = false;
+      expect(component.sinEstadoCuentaBannerColapsado).toBe(false);
+    });
+
+    it('onFiltroChange NO resetea el colapso del aviso "sin estado de cuenta" (preferencia de sesión)', () => {
+      entrarEnModoSinEstadoCuenta();
+      component.sinEstadoCuentaBannerColapsado = true;
+
+      component.banco = 'Banamex';
+      component.onFiltroChange();
+
+      expect(component.sinEstadoCuentaBannerColapsado).toBe(true);
+    });
+
     it('onFiltroChange: limpia snapshotsBorrador y sus errores', () => {
       entrarEnModoSinEstadoCuenta();
       component.snapshotsBorrador = [FAKE_SNAPSHOT];

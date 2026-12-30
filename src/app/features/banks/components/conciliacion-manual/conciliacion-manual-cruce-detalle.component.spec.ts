@@ -75,4 +75,40 @@ describe('ConciliacionManualCruceDetalleComponent (TestBed, Chrome real vía Kar
     const fixture = crear({ serie: 'E0', folioExterno: '1', folioFiscal: null, polizas: [] });
     expect(fixture.nativeElement.querySelector('.cmcd-folio-fiscal')).toBeNull();
   });
+
+  // "Ver movimientos de la póliza" (pedido explícito del usuario, 2026-12-30)
+  it('clickear "póliza N° X" emite verMovimientos con polizaId + serie/folioExterno de la CxC', () => {
+    const fixture = crear({
+      serie: 'E0', folioExterno: '260700017', folioFiscal: '19D73BD8-...',
+      polizas: [{ polizaId: 348, polizaNumero: 802, folioContpaq: { folio: 802, tipo: 'contado' } }],
+    });
+    let emitido: unknown;
+    fixture.componentInstance.verMovimientos.subscribe((ev) => { emitido = ev; });
+
+    (fixture.nativeElement.querySelector('.cmcd-poliza-link') as HTMLButtonElement).click();
+
+    expect(emitido).toEqual({ polizaId: 348, serie: 'E0', folioExterno: '260700017' });
+  });
+
+  it('con 2+ pólizas, cada botón emite su propio polizaId', () => {
+    const fixture = crear({
+      serie: 'B0', folioExterno: '260801108', folioFiscal: null,
+      polizas: [
+        { polizaId: 450, polizaNumero: 10, folioContpaq: { folio: 10, tipo: 'contado' } },
+        { polizaId: 550, polizaNumero: 20, folioContpaq: { folio: 20, tipo: 'credito' } },
+      ],
+    });
+    const emitidos: unknown[] = [];
+    fixture.componentInstance.verMovimientos.subscribe((ev) => emitidos.push(ev));
+
+    const botones = fixture.nativeElement.querySelectorAll('.cmcd-poliza-link') as NodeListOf<HTMLButtonElement>;
+    expect(botones.length).toBe(2);
+    botones[0].click();
+    botones[1].click();
+
+    expect(emitidos).toEqual([
+      { polizaId: 450, serie: 'B0', folioExterno: '260801108' },
+      { polizaId: 550, serie: 'B0', folioExterno: '260801108' },
+    ]);
+  });
 });

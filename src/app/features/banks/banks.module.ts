@@ -45,6 +45,7 @@ import { ConciliacionManualTablaComponent } from './components/conciliacion-manu
 import { ConciliacionManualCruceDetalleComponent } from './components/conciliacion-manual/conciliacion-manual-cruce-detalle.component';
 import { ConciliacionManualDiferenciaModalComponent } from './components/conciliacion-manual/conciliacion-manual-diferencia-modal.component';
 import { ConciliacionManualVincularModalComponent } from './components/conciliacion-manual/conciliacion-manual-vincular-modal.component';
+import { ConciliacionManualPolizaMovimientosModalComponent } from './components/conciliacion-manual/conciliacion-manual-poliza-movimientos-modal.component';
 import { BankSeccionNumeradaComponent } from './shared/components/bank-seccion-numerada/bank-seccion-numerada.component';
 import { BankPdfDropzoneComponent }     from './shared/components/bank-pdf-dropzone/bank-pdf-dropzone.component';
 
@@ -79,6 +80,7 @@ import { BankPdfDropzoneComponent }     from './shared/components/bank-pdf-dropz
     ConciliacionManualCruceDetalleComponent,
     ConciliacionManualDiferenciaModalComponent,
     ConciliacionManualVincularModalComponent,
+    ConciliacionManualPolizaMovimientosModalComponent,
     BankSeccionNumeradaComponent,
     BankPdfDropzoneComponent,
   ],

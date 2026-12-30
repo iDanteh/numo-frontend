@@ -1,0 +1,50 @@
+<div class="cmpm-backdrop" (click)="cerrar()">
+  <div class="cmpm-modal" role="dialog" aria-modal="true" aria-label="Movimientos de la póliza" (click)="$event.stopPropagation()">
+    <div class="cmpm-head">
+      <span class="cmpm-title" *ngIf="detalle">
+        Póliza N° {{ detalle.polizaNumero }} <span class="cmpm-title-sub">({{ detalle.tipo }} · {{ detalle.estado }} · {{ detalle.fecha | date:'dd/MM/yyyy' }})</span>
+      </span>
+      <span class="cmpm-title" *ngIf="!detalle">Movimientos de la póliza</span>
+      <button type="button" class="cmpm-cerrar" (click)="cerrar()" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div class="cmpm-estado" *ngIf="cargando">Cargando movimientos…</div>
+    <div class="cmpm-estado cmpm-estado--error" *ngIf="error">{{ error }}</div>
+
+    <table class="cmpm-tabla" *ngIf="detalle && !cargando && !error">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Cuenta</th>
+          <th>Concepto</th>
+          <th>Serie-Folio ticket</th>
+          <th>Centro de costo</th>
+          <th class="cmpm-num">Debe</th>
+          <th class="cmpm-num">Haber</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let m of detalle.movimientos" [class.cmpm-fila--resaltada]="m.esLaLineaBuscada">
+          <td>{{ m.orden }}</td>
+          <td>{{ m.cuenta ? (m.cuenta.codigo + ' — ' + m.cuenta.nombre) : '—' }}</td>
+          <td class="cmpm-concepto">{{ m.concepto }}</td>
+          <td class="cmpm-mono">{{ serieFolioTicket(m) }}</td>
+          <td>{{ centroCostoLabel(m) }}</td>
+          <td class="cmpm-num">{{ m.debe ? (m.debe | number:'1.2-2') : '—' }}</td>
+          <td class="cmpm-num">{{ m.haber ? (m.haber | number:'1.2-2') : '—' }}</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="5" class="cmpm-total-label">Total</td>
+          <td class="cmpm-num cmpm-total-label">{{ totalDebe | number:'1.2-2' }}</td>
+          <td class="cmpm-num cmpm-total-label">{{ totalHaber | number:'1.2-2' }}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="cmpm-leyenda" *ngIf="detalle && !cargando && !error && detalle.movimientos.length">
+      <span class="cmpm-leyenda-chip"></span> línea del movimiento que estabas consultando
+    </div>
+  </div>
+</div>
