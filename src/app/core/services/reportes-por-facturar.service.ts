@@ -447,6 +447,13 @@ export interface GlobalMostradorFicha {
 /** Venta que se mueve de categoría al guardar la ficha (2026-12-22). */
 export interface VentaPorMover { serie: string; dia: string; concepto: string; remision: string | null; cobro: string | null; a: string; }
 
+/** Los demás pagos de una venta cobrada en parte en efectivo (2026-12-30); fechas YYYY-MM-DD. Solo informa. */
+export interface PagoMixtoFicha {
+  pagos:     { forma: string; importe: number; fecha: string | null; movimiento?: string | null; idNumo?: string | null; totalDeposito?: number | null }[];
+  ajustes:   { tipo: string; folio: string; fecha: string | null; importe: number }[];
+  saldadaEl: string | null;
+}
+
 export interface DetalleFicha {
   dia:          string;
   serie:        string;
@@ -485,6 +492,7 @@ export interface DetalleFicha {
   recibi?:      string | null;
   /** 2026-12-17 (botón "Ventas"): por qué se quitó / de qué venta quitada viene. */
   motivo?:           string | null;
+  pagoMixto?:        PagoMixtoFicha | null;
   /** Venta agregada: por qué se agregó (2026-12-17). */
   motivoAgregar?:    string | null;
   conceptoOriginal?: string | null;
