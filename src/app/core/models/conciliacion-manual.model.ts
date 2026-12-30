@@ -108,6 +108,36 @@ export interface LineaConCruce {
   movimientos: MovimientoConCxcs[];
 }
 
+/** Una línea real de poliza_movimientos (CONTPAQ) — GET
+ *  /conciliacion-real/polizas/:polizaId/movimientos (2026-12-30, pedido explícito del
+ *  usuario: "consultar los movimientos que tiene registrados dicha póliza", solo
+ *  lectura). `esLaLineaBuscada` ya viene calculado por el backend (mismo criterio de
+ *  match que poliza-busqueda-por-cxc.repository.js: serieVentaTicket-folioVentaTicket,
+ *  nunca por `.serie`) -- el frontend no duplica esa lógica. */
+export interface PolizaMovimientoDetalle {
+  id: number;
+  orden: number;
+  cuenta: { codigo: string; nombre: string } | null;
+  concepto: string;
+  debe: number;
+  haber: number;
+  centroCosto: { clave: string; sucursal: string } | string | null;
+  serieVentaTicket: string | null;
+  folioVentaTicket: string | null;
+  facturaUuid: string | null;
+  esLaLineaBuscada: boolean;
+}
+
+/** Respuesta completa de GET /conciliacion-real/polizas/:polizaId/movimientos. */
+export interface PolizaConMovimientosDetalle {
+  polizaId: number;
+  polizaNumero: number;
+  tipo: string;
+  fecha: string;
+  estado: 'borrador' | 'contabilizada' | 'cancelada';
+  movimientos: PolizaMovimientoDetalle[];
+}
+
 /** Respuesta de GET /conciliacion-real/corridas/:runId/cruce-polizas, o de
  *  GET /conciliacion-real/cruce-sin-estado-cuenta (decisión de sesión 2026-12-24,
  *  "Conciliación Manual sin estado de cuenta") -- mismo shape, `runId: null` en

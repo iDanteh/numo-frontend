@@ -4,8 +4,10 @@ import {
 } from '@angular/core';
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
 import { LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
+import { VerMovimientosPolizaEvent } from './conciliacion-manual-cruce-detalle.component';
 import {
-  FASE_B_LABELS_UI, FaseBResumenUi, calcularFaseB, copiarAlPortapapeles, clasificarPorUmbral, UMBRAL_LOS_DEMAS,
+  FASE_B_LABELS_UI, FASE_B_REAL_KEYS, FaseBEstadoRealUi, FaseBResumenUi, calcularFaseB, calcularFaseBReal,
+  copiarAlPortapapeles, clasificarPorUmbral, UMBRAL_LOS_DEMAS, tienePolizaEncontrada,
 } from './conciliacion-manual-ui.util';
 import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
@@ -119,6 +121,13 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   filtroPoliza = false;
   filtroCxc = false;
 
+  /** Filtro por estado EXACTO de Fase B (pedido explícito del usuario, 2026-12-30) --
+   *  más preciso que "Con póliza"/"Con CxC" (que no distinguen "en espera" de "sin
+   *  póliza", ni dejan aislar "no aplica"). Usa `calcularFaseBReal`, NO `faseB(linea)`:
+   *  mismo motivo que `tienePolizaEncontrada` (el badge visual siempre es 'diferencia'
+   *  en la pestaña Diferencia, sin importar el estado real). */
+  filtroFaseB: 'todos' | FaseBEstadoRealUi = 'todos';
+
   /** "En fila" (acordeón inline, comportamiento histórico) vs "Panel lateral"
    *  (inspector fijo al costado, sin reflow de las filas de abajo) — mismo detalle
    *  de 3 etapas en ambos modos (`<ng-template #etapasTpl>`). */
@@ -142,6 +151,11 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   /** Modal de vinculación simplificado -- null cuando está cerrado, igual que
    *  `diferenciaAbierta`. Solo necesita el movimiento (no la línea completa). */
   vincularAbierto: MovimientoConCxcs | null = null;
+
+  /** "Ver movimientos de la póliza" (pedido explícito del usuario, 2026-12-30) -- igual
+   *  que `vincularAbierto`, el modal hace su propia llamada HTTP; acá solo se guarda qué
+   *  póliza/CxC se clickeó. */
+  polizaMovimientosAbierto: VerMovimientosPolizaEvent | null = null;
 
   private _expandedIdx = new Set<number>();
 
@@ -178,6 +192,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     this.panelAbierto = null;
     this.diferenciaAbierta = null;
     this.vincularAbierto = null;
+    this.polizaMovimientosAbierto = null;
     this._expandedIdx.clear();
     // Cualquier edición de justificación en curso apunta a un objeto `MovimientoConCxcs`
     // de la corrida anterior -- igual que el resto del estado de inspección de arriba, se
@@ -204,6 +219,11 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     return Object.keys(RESULTADO_LABELS) as ConciliacionRealResultadoLinea[];
   }
 
+  /** Claves para poblar el dropdown del filtro "Fase B" -- mismo criterio que
+   *  `resultadoKeys` para Fase A. Las labels ya están expuestas más abajo como
+   *  `FASE_B_LABELS_UI` (usadas por el badge de la columna). */
+  readonly faseBRealKeys = FASE_B_REAL_KEYS;
+
   /** Líneas sin movimientos (falta/fuera_mes) quedan fuera en cuanto se filtra por
    *  Facturado/No facturado: no tienen ningún CxC con el que coincidir.
    *
@@ -213,14 +233,14 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
    *  se filtraba 2 veces lo mismo en cada tecla del buscador. */
   get lineasFiltradas(): LineaConCruce[] {
     const clave = `${this.filtroResultado}|${this.busqueda}|${this.fechaDesde}|${this.fechaHasta}|${this.filtroUmbral}`
-      + `|${this.filtroPoliza}|${this.filtroCxc}`;
+      + `|${this.filtroPoliza}|${this.filtroCxc}|${this.filtroFaseB}`;
     if (this.lineas !== this._filtradasCacheLineas || clave !== this._filtradasCacheClave) {
       this._filtradasCacheLineas = this.lineas;
       this._filtradasCacheClave = clave;
       this._filtradasCache = this.lineas.filter(
         (linea) => this._coincideResultado(linea) && this._coincideBusqueda(linea)
           && this._coincideFecha(linea) && this._coincideUmbral(linea)
-          && this._coincidePoliza(linea) && this._coincideCxc(linea),
+          && this._coincidePoliza(linea) && this._coincideCxc(linea) && this._coincideFaseB(linea),
       );
     }
     return this._filtradasCache;
@@ -281,7 +301,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   get hayFiltrosActivos(): boolean {
     return this.filtroResultado !== 'todos' || this.busqueda.trim() !== ''
       || !!this.fechaDesde || !!this.fechaHasta || !!this.filtroUmbral
-      || this.filtroPoliza || this.filtroCxc;
+      || this.filtroPoliza || this.filtroCxc || this.filtroFaseB !== 'todos';
   }
 
   limpiarFiltros(): void {
@@ -292,6 +312,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     this.filtroUmbral = null;
     this.filtroPoliza = false;
     this.filtroCxc = false;
+    this.filtroFaseB = 'todos';
   }
 
   private _coincideResultado(linea: LineaConCruce): boolean {
@@ -322,18 +343,26 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     return true;
   }
 
-  /** "Con póliza" -- reusa `faseB(linea)` (cacheado por WeakMap, ver más abajo) en vez
-   *  de recalcular `calcularFaseB` aparte: una sola fuente de verdad del estado de
-   *  Fase B por línea. */
+  /** "Con póliza" -- usa `tienePolizaEncontrada` (conciliacion-manual-ui.util.ts), NO
+   *  `faseB(linea).estado==='contabilizada'`: ese estado prioriza 'diferencia' para el
+   *  badge visual y por diseño nunca es 'contabilizada' en la pestaña Diferencia, aunque
+   *  la línea sí tenga póliza (bug real reportado 2026-12-30). */
   private _coincidePoliza(linea: LineaConCruce): boolean {
     if (!this.filtroPoliza) return true;
-    return this.faseB(linea).estado === 'contabilizada';
+    return tienePolizaEncontrada(linea);
   }
 
   /** "Con CxC vinculada" -- alguno de los movimientos de la línea trae al menos una CxC. */
   private _coincideCxc(linea: LineaConCruce): boolean {
     if (!this.filtroCxc) return true;
     return linea.movimientos.some(m => m.cxcs.length > 0);
+  }
+
+  /** Filtro "Fase B" por estado exacto (pedido explícito del usuario, 2026-12-30) --
+   *  `calcularFaseBReal`, no `faseB(linea)`: mismo motivo que `_coincidePoliza`. */
+  private _coincideFaseB(linea: LineaConCruce): boolean {
+    if (this.filtroFaseB === 'todos') return true;
+    return calcularFaseBReal(linea).estado === this.filtroFaseB;
   }
 
   /** Coincide por importe (depósito o retiro, el que no sea cero/null, comparado sin
@@ -370,6 +399,14 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   cerrarVincular(): void {
     this.vincularAbierto = null;
+  }
+
+  abrirMovimientosPoliza(ev: VerMovimientosPolizaEvent): void {
+    this.polizaMovimientosAbierto = ev;
+  }
+
+  cerrarMovimientosPoliza(): void {
+    this.polizaMovimientosAbierto = null;
   }
 
   /** El modal de vinculación ya persistió -- se cierra y se avisa al container para que
@@ -516,6 +553,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.polizaMovimientosAbierto) { this.cerrarMovimientosPoliza(); return; }
     if (this.vincularAbierto) { this.cerrarVincular(); return; }
     if (this.diferenciaAbierta) { this.cerrarDiferencia(); return; }
     if (this.panelAbierto) { this.cerrarPanel(); }

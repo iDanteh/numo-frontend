@@ -1,5 +1,8 @@
 import { LineaConCruce, MovimientoConCxcs, CxcConPolizas, CxcPoliza } from '../../../../core/models/conciliacion-manual.model';
-import { FASE_A_GRUPO, calcularFaseB, formatearSerieFolio, clasificarPorUmbral, UMBRAL_LOS_DEMAS } from './conciliacion-manual-ui.util';
+import {
+  FASE_A_GRUPO, calcularFaseB, calcularFaseBReal, formatearSerieFolio, clasificarPorUmbral, UMBRAL_LOS_DEMAS,
+  tienePolizaEncontrada,
+} from './conciliacion-manual-ui.util';
 import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
 const POLIZA: CxcPoliza = { polizaId: 1, polizaNumero: 100, folioContpaq: null };
@@ -99,6 +102,70 @@ describe('conciliacion-manual-ui.util', () => {
         movimientos: [movimiento({ identificadoPorFuenteEspecial: false, cxcs: [] })],
       });
       expect(calcularFaseB(l)).toEqual({ estado: 'en_espera', poliza: null, totalPolizas: 0 });
+    });
+  });
+
+  // `calcularFaseBReal` es la lógica que calcularFaseB envuelve con el override de
+  // 'diferencia' -- acá se confirma que IGNORA resultado==='diferencia' a propósito
+  // (base del fix real de "Con póliza" y del nuevo filtro "Fase B").
+  describe('calcularFaseBReal', () => {
+    it('resultado==="diferencia" NO manda -- usa el estado real (a diferencia de calcularFaseB)', () => {
+      const l = linea({
+        resultado: 'diferencia',
+        movimientos: [movimiento({ cxcs: [cxc({ polizas: [POLIZA] })] })],
+      });
+      const resultado = calcularFaseBReal(l);
+      expect(resultado.estado).toBe('contabilizada');
+      expect(resultado.poliza).toEqual(POLIZA);
+    });
+
+    it('mismos 4 estados reales que calcularFaseB para resultado !== "diferencia"', () => {
+      const sinPoliza = linea({ movimientos: [movimiento({ cxcs: [cxc({ polizas: [] })] })] });
+      expect(calcularFaseBReal(sinPoliza).estado).toBe('sin_poliza');
+
+      const enEspera = linea({ movimientos: [movimiento({ ficha: null, cxcs: [] })] });
+      expect(calcularFaseBReal(enEspera).estado).toBe('en_espera');
+
+      const noAplica = linea({ movimientos: [] });
+      expect(calcularFaseBReal(noAplica).estado).toBe('no_aplica');
+    });
+  });
+
+  // Bug real reportado (2026-12-30): el filtro "Con póliza" de la tabla reusaba
+  // `calcularFaseB(linea).estado==='contabilizada'`, que por diseño SIEMPRE devuelve
+  // 'diferencia' para `resultado==='diferencia'` -- así que una línea en la pestaña
+  // Diferencia con póliza real encontrada ("Contabilizada en póliza N° 300") nunca
+  // pasaba el filtro. `tienePolizaEncontrada` ignora `resultado` a propósito.
+  describe('tienePolizaEncontrada', () => {
+    it('resultado === "diferencia" con póliza real encontrada -> true (el bug reportado)', () => {
+      const l = linea({
+        resultado: 'diferencia',
+        movimientos: [movimiento({ cxcs: [cxc({ polizas: [POLIZA] })] })],
+      });
+      expect(tienePolizaEncontrada(l)).toBe(true);
+    });
+
+    it('todas las CxC con al menos una póliza -> true', () => {
+      const l = linea({
+        movimientos: [movimiento({ cxcs: [cxc({ polizas: [POLIZA] }), cxc({ polizas: [POLIZA] })] })],
+      });
+      expect(tienePolizaEncontrada(l)).toBe(true);
+    });
+
+    it('alguna CxC sin póliza (mezcla) -> false', () => {
+      const l = linea({
+        movimientos: [movimiento({ cxcs: [cxc({ polizas: [POLIZA] }), cxc({ polizas: [] })] })],
+      });
+      expect(tienePolizaEncontrada(l)).toBe(false);
+    });
+
+    it('sin cxcs -> false', () => {
+      const l = linea({ movimientos: [movimiento({ cxcs: [] })] });
+      expect(tienePolizaEncontrada(l)).toBe(false);
+    });
+
+    it('sin movimientos -> false', () => {
+      expect(tienePolizaEncontrada(linea({ movimientos: [] }))).toBe(false);
     });
   });
 

@@ -33,13 +33,19 @@
                   (click)="busqueda = ''">✕</button>
         </div>
 
-        <div class="cmt-fecha-rango" role="group" aria-label="Filtrar por rango de fechas">
-          <input type="date" class="cmt-fecha-inp" [(ngModel)]="fechaDesde" [ngModelOptions]="{standalone:true}"
-                 aria-label="Fecha desde">
-          <span class="cmt-fecha-sep">–</span>
-          <input type="date" class="cmt-fecha-inp" [(ngModel)]="fechaHasta" [ngModelOptions]="{standalone:true}"
-                 aria-label="Fecha hasta">
-        </div>
+        <app-date-range-popover
+          [fechaInicio]="fechaDesde || ''" [fechaFin]="fechaHasta || ''"
+          variant="compact" placeholder="Rango de fechas"
+          (rangeChange)="fechaDesde = $event.fechaInicio || null; fechaHasta = $event.fechaFin || null">
+        </app-date-range-popover>
+
+        <label class="cmt-campo-faseb">
+          <span>Fase B</span>
+          <select [(ngModel)]="filtroFaseB" [ngModelOptions]="{standalone:true}" aria-label="Filtrar por estado de Fase B">
+            <option value="todos">Todos</option>
+            <option *ngFor="let k of faseBRealKeys" [value]="k">{{ FASE_B_LABELS_UI[k] }}</option>
+          </select>
+        </label>
 
         <div class="cmt-check-grupo" role="group" aria-label="Filtros adicionales">
           <label class="cmt-check">
@@ -276,7 +282,8 @@
 
       <app-conciliacion-manual-cruce-detalle
         *ngFor="let cxc of mov.cxcs"
-        [cxc]="cxc">
+        [cxc]="cxc"
+        (verMovimientos)="abrirMovimientosPoliza($event)">
       </app-conciliacion-manual-cruce-detalle>
     </div>
   </div>
@@ -295,3 +302,11 @@
   (cerrado)="cerrarVincular()"
   (guardado)="onVincularGuardado()">
 </app-conciliacion-manual-vincular-modal>
+
+<app-conciliacion-manual-poliza-movimientos-modal
+  *ngIf="polizaMovimientosAbierto"
+  [polizaId]="polizaMovimientosAbierto.polizaId"
+  [serie]="polizaMovimientosAbierto.serie"
+  [folioExterno]="polizaMovimientosAbierto.folioExterno"
+  (cerrado)="cerrarMovimientosPoliza()">
+</app-conciliacion-manual-poliza-movimientos-modal>

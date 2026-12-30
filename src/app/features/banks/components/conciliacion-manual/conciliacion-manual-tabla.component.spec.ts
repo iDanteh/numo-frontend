@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { ConciliacionManualTablaComponent } from './conciliacion-manual-tabla.component';
 import { ConciliacionManualCruceDetalleComponent } from './conciliacion-manual-cruce-detalle.component';
 import { ConciliacionManualDiferenciaModalComponent } from './conciliacion-manual-diferencia-modal.component';
+import { DateRangePopoverComponent } from '../../../../shared/components/date-range-popover/date-range-popover.component';
 import { LineaConCruce } from '../../../../core/models/conciliacion-manual.model';
 import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
@@ -123,6 +125,7 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
         ConciliacionManualTablaComponent,
         ConciliacionManualCruceDetalleComponent,
         ConciliacionManualDiferenciaModalComponent,
+        DateRangePopoverComponent,
       ],
     }).compileComponents();
   });
@@ -512,12 +515,12 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
       fixture.detectChanges();
     }
 
-    // Mismo criterio que setBusqueda -- dispara el evento real que [(ngModel)] escucha,
-    // en vez de mutar el componentInstance a ciegas (OnPush).
-    function setFecha(fixture: any, indice: 0 | 1, valor: string): void {
-      const input = fixture.nativeElement.querySelectorAll('.cmt-fecha-inp')[indice] as HTMLInputElement;
-      input.value = valor;
-      input.dispatchEvent(new Event('input'));
+    // Migrado a <app-date-range-popover> (2026-12-30) -- dispara su (rangeChange) real,
+    // el mismo evento combinado que emite el componente real (SIEMPRE ambos extremos a
+    // la vez, nunca uno solo -- ver date-range-popover.component.ts#rangeChange.emit).
+    function setRangoFechas(fixture: any, fechaInicio: string, fechaFin: string): void {
+      fixture.debugElement.query(By.directive(DateRangePopoverComponent))
+        .triggerEventHandler('rangeChange', { fechaInicio, fechaFin });
       fixture.detectChanges();
     }
 
@@ -557,41 +560,47 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
     describe('filtro de fechas (fechaDesde/fechaHasta)', () => {
       it('línea dentro del rango: queda incluida', () => {
         const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-        setFecha(fixture, 0, '2026-10-01');
-        setFecha(fixture, 1, '2026-10-04');
+        setRangoFechas(fixture, '2026-10-01', '2026-10-04');
 
         expect(filas(fixture).length).toBe(2);
       });
 
       it('línea fuera del rango: queda excluida', () => {
         const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-        setFecha(fixture, 0, '2026-10-03');
-        setFecha(fixture, 1, '2026-10-03');
+        setRangoFechas(fixture, '2026-10-03', '2026-10-03');
 
         expect(filas(fixture).length).toBe(1);
         expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
         expect(fixture.nativeElement.textContent).not.toContain('PAGO E0');
       });
 
+      // El widget real SIEMPRE emite ambos extremos a la vez (nunca uno solo) -- estos
+      // 2 casos ejercitan la lógica de filtrado con rango abierto (_coincideFecha) que
+      // sigue existiendo en el componente. Se lee `lineasFiltradas` directo (no el DOM):
+      // mutar el componentInstance a mano no es un evento real, y OnPush no re-renderiza
+      // la vista por eso (mismo criterio documentado en 'limpiarFiltros() también limpia
+      // fechaDesde/fechaHasta', más abajo).
       it('solo fechaDesde: excluye líneas anteriores, sin límite superior', () => {
         const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-        setFecha(fixture, 0, '2026-10-03');
+        fixture.componentInstance.fechaDesde = '2026-10-03';
 
-        expect(filas(fixture).length).toBe(1);
-        expect(fixture.nativeElement.textContent).toContain('PAGO AMBIGUO');
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_SIN_POLIZA.idx);
       });
 
       it('solo fechaHasta: excluye líneas posteriores, sin límite inferior', () => {
         const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-        setFecha(fixture, 1, '2026-10-02');
+        fixture.componentInstance.fechaHasta = '2026-10-02';
 
-        expect(filas(fixture).length).toBe(1);
-        expect(fixture.nativeElement.textContent).toContain('PAGO E0');
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
       });
 
       it('limpiarFiltros() también limpia fechaDesde/fechaHasta', () => {
         const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
-        setFecha(fixture, 0, '2026-10-03');
+        setRangoFechas(fixture, '2026-10-03', '2026-10-03');
         expect(fixture.componentInstance.hayFiltrosActivos).toBe(true);
         expect(fixture.componentInstance.lineasFiltradas.length).toBe(1);
 
@@ -697,13 +706,27 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
         fixture.detectChanges();
       }
 
-      it('"Con póliza": deja pasar solo líneas con faseB().estado === "contabilizada"', () => {
+      it('"Con póliza": deja pasar solo líneas con tienePolizaEncontrada()', () => {
         const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
         fixture.componentInstance.filtroPoliza = true;
 
         const resultado = fixture.componentInstance.lineasFiltradas;
         expect(resultado.length).toBe(1);
         expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
+      });
+
+      // Bug real reportado (2026-12-30): una línea 'diferencia' con póliza encontrada
+      // ("Contabilizada en póliza N° 300") no aparecía con "Con póliza" porque el
+      // filtro reusaba faseB().estado, que SIEMPRE es 'diferencia' para resultado
+      // === 'diferencia' sin importar si ya hay póliza.
+      it('"Con póliza": también deja pasar una línea resultado==="diferencia" con póliza encontrada', () => {
+        const lineaDiferenciaConPoliza: LineaConCruce = { ...LINEA_CON_POLIZA, idx: 77, resultado: 'diferencia', diferencia: 0.3 };
+        const fixture = crear([lineaDiferenciaConPoliza, LINEA_SIN_POLIZA]);
+        fixture.componentInstance.filtroPoliza = true;
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(77);
       });
 
       it('"Con CxC": deja pasar líneas con al menos un movimiento con cxcs no vacío (sin importar póliza)', () => {
@@ -766,6 +789,58 @@ describe('ConciliacionManualTablaComponent (TestBed, Chrome real vía Karma)', (
 
         expect(fixture.componentInstance.filtroPoliza).toBe(false);
         expect(fixture.componentInstance.filtroCxc).toBe(false);
+        expect(fixture.componentInstance.hayFiltrosActivos).toBe(false);
+      });
+    });
+
+    // Filtro "Fase B" por estado exacto (pedido explícito del usuario, 2026-12-30) --
+    // más preciso que "Con póliza"/"Con CxC": distingue 'en_espera' de 'sin_poliza' y
+    // 'no_aplica'. LINEA_DIFERENCIA (resultado:'diferencia', cxcs:[]) ejercita a propósito
+    // el mismo caso que ya rompió "Con póliza": el filtro debe usar el estado REAL, sin
+    // que la pestaña Diferencia lo tape.
+    describe('filtro "Fase B" por estado exacto', () => {
+      it('"contabilizada": deja pasar solo líneas con todas las CxC con póliza', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        fixture.componentInstance.filtroFaseB = 'contabilizada';
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_CON_POLIZA.idx);
+      });
+
+      it('"sin_poliza": deja pasar líneas con CxC pero ninguna con póliza', () => {
+        const fixture = crear([LINEA_CON_POLIZA, LINEA_SIN_POLIZA]);
+        fixture.componentInstance.filtroFaseB = 'sin_poliza';
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_SIN_POLIZA.idx);
+      });
+
+      it('"no_aplica": cubre tanto "sin movimientos" como "con ficha y sin CxC"', () => {
+        const fixture = crear([LINEA_FALTA_SIN_MOVIMIENTOS, LINEA_CON_FICHA, LINEA_CON_POLIZA]);
+        fixture.componentInstance.filtroFaseB = 'no_aplica';
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.map(l => l.idx).sort()).toEqual([LINEA_FALTA_SIN_MOVIMIENTOS.idx, LINEA_CON_FICHA.idx].sort());
+      });
+
+      it('"en_espera": también aplica a una línea resultado==="diferencia" (mismo bug que "Con póliza", ya corregido en la base)', () => {
+        const fixture = crear([LINEA_DIFERENCIA, LINEA_CON_POLIZA]);
+        fixture.componentInstance.filtroFaseB = 'en_espera';
+
+        const resultado = fixture.componentInstance.lineasFiltradas;
+        expect(resultado.length).toBe(1);
+        expect(resultado[0].idx).toBe(LINEA_DIFERENCIA.idx);
+      });
+
+      it('limpiarFiltros() también limpia filtroFaseB', () => {
+        const fixture = crear([LINEA_CON_POLIZA]);
+        fixture.componentInstance.filtroFaseB = 'contabilizada';
+
+        fixture.componentInstance.limpiarFiltros();
+
+        expect(fixture.componentInstance.filtroFaseB).toBe('todos');
         expect(fixture.componentInstance.hayFiltrosActivos).toBe(false);
       });
     });

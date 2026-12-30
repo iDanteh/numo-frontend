@@ -74,6 +74,13 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
    *  modo normal). */
   modoSinEstadoCuenta = false;
 
+  /** Aviso "sin estado de cuenta cargado" (pedido explícito del usuario, 2026-12-30):
+   *  por defecto expandido (el usuario debe verlo al menos una vez), colapsable a una
+   *  píldora discreta de una sola línea para no robarle espacio vertical a la tabla --
+   *  no se resetea al cambiar de banco/mes/corrida, es una preferencia de sesión, no
+   *  del contexto que se esté viendo. */
+  sinEstadoCuentaBannerColapsado = false;
+
   /** Error puntual de guardar/eliminar una justificación manual -- separado de `cruceError`
    *  (ese es de CARGA de la corrida completa, este es de una escritura puntual sobre un
    *  movimiento). */

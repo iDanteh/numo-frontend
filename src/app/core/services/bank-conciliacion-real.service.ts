@@ -4,7 +4,9 @@ import { ApiService } from './api.service';
 import {
   ConciliacionRealRun, ConciliacionRealRunListItem, ConciliacionRealCorrerResponse,
 } from '../models/conciliacion-real.model';
-import { CruceConPolizasResponse, ConciliacionBorradorSnapshot } from '../models/conciliacion-manual.model';
+import {
+  CruceConPolizasResponse, ConciliacionBorradorSnapshot, PolizaConMovimientosDetalle,
+} from '../models/conciliacion-manual.model';
 
 /**
  * Conciliación Bancaria contra Estado de Cuenta Real — Fase 6 (frontend), topic Engram
@@ -115,6 +117,21 @@ export class BankConciliacionRealService {
     return this.api.post<ConciliacionBorradorSnapshot>(
       '/banks/conciliacion-real/snapshot-borrador',
       { banco, year, month },
+    );
+  }
+
+  /** GET /banks/conciliacion-real/polizas/:polizaId/movimientos?serie=&folioExterno=
+   *  (banks:read, misma gating que cruce-polizas) — pedido explícito del usuario
+   *  (2026-12-30): "ver los movimientos que tiene registrados dicha póliza" desde
+   *  Conciliación Manual, solo lectura. `serie`/`folioExterno` son los de la CxC que
+   *  el usuario estaba viendo — el backend los usa para marcar `esLaLineaBuscada`,
+   *  nunca se calcula acá. */
+  obtenerMovimientosPoliza(
+    polizaId: number, serie: string | null, folioExterno: string | null,
+  ): Observable<PolizaConMovimientosDetalle> {
+    return this.api.get<PolizaConMovimientosDetalle>(
+      `/banks/conciliacion-real/polizas/${encodeURIComponent(polizaId)}/movimientos`,
+      { serie, folioExterno },
     );
   }
 }

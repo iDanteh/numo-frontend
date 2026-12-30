@@ -1,6 +1,14 @@
-import { Component, Input, OnDestroy } from '@angular/core';
-import { CxcConPolizas } from '../../../../core/models/conciliacion-manual.model';
+import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
+import { CxcConPolizas, CxcPoliza } from '../../../../core/models/conciliacion-manual.model';
 import { copiarAlPortapapeles, formatearSerieFolio } from './conciliacion-manual-ui.util';
+
+/** Datos que `conciliacion-manual-tabla.component.ts` necesita para pedir los
+ *  movimientos de la póliza clickeada (BankConciliacionRealService#obtenerMovimientosPoliza). */
+export interface VerMovimientosPolizaEvent {
+  polizaId: number;
+  serie: string | null;
+  folioExterno: string | null;
+}
 
 /**
  * Conciliación Manual — Fase C (change conciliacion-manual-fase-c, 2026-12-16).
@@ -17,6 +25,10 @@ import { copiarAlPortapapeles, formatearSerieFolio } from './conciliacion-manual
 })
 export class ConciliacionManualCruceDetalleComponent implements OnDestroy {
   @Input() cxc!: CxcConPolizas;
+  /** "Ver movimientos de la póliza" (pedido explícito del usuario, 2026-12-30) --
+   *  este componente sigue siendo presentational puro, sin HTTP propio: solo emite
+   *  qué póliza se clickeó, el container decide cómo pedirla y mostrarla. */
+  @Output() verMovimientos = new EventEmitter<VerMovimientosPolizaEvent>();
 
   /** Feedback transitorio tras copiar el UUID CFDI — null cuando no hay aviso activo. */
   copiado = false;
@@ -54,5 +66,13 @@ export class ConciliacionManualCruceDetalleComponent implements OnDestroy {
    *  folio pelado es ambiguo, CONTPAQ los lleva en columnas separadas. */
   etiquetaFolioContpaq(tipo: 'contado' | 'credito'): string {
     return tipo === 'contado' ? 'folio de contado' : 'folio de crédito';
+  }
+
+  clickVerMovimientos(poliza: CxcPoliza): void {
+    this.verMovimientos.emit({
+      polizaId: poliza.polizaId,
+      serie: this.cxc?.serie ?? null,
+      folioExterno: this.cxc?.folioExterno ?? null,
+    });
   }
 }
