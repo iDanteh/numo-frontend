@@ -1,8 +1,18 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { EMPTY, Subject, interval } from 'rxjs';
 import { catchError, startWith, switchMap, takeUntil } from 'rxjs/operators';
+import { Chart } from 'chart.js';
+import zoomPlugin from 'chartjs-plugin-zoom';
 import { SystemMonitorService } from '../../core/services/system-monitor.service';
-import { ErrorHistorialPunto, EstadoSistema, HistorialPunto, SystemMonitorSnapshot } from '../../core/models/system-monitor.model';
+import { ErrorHistorialPunto, EstadoSistema, HistorialPunto, RutaTop, SystemMonitorSnapshot, TipoDiagnosticoReinicio } from '../../core/models/system-monitor.model';
+
+// Registrado acá (no solo en bank-corte-panel.component.ts) para que este módulo
+// quede autocontenido sin depender de que Banks haya cargado antes — Chart.register
+// es un singleton global y tolera llamarse más de una vez, pero el plugin exige
+// habilitación explícita POR chart vía `plugins.zoom` (ver historialChartOptions
+// más abajo) — sin eso queda registrado pero inerte, igual que datalabels en el
+// componente de referencia.
+Chart.register(zoomPlugin);
 
 // Polling en vez de push (SSE/WebSocket) — ver la nota de arquitectura en
 // numo-backend/src/system-monitor/system-monitor.routes.js: el JWT de Auth0 solo se
@@ -36,6 +46,16 @@ export class SystemMonitorComponent implements OnInit, OnDestroy {
     plugins: { legend: { display: true, position: 'bottom' as const, labels: { boxWidth: 10, font: { size: 11 } } } },
   };
 
+  // Igual que chartOptions, más el plugin de zoom (rueda/pinch + pan en X) — SOLO
+  // para los 2 charts de histórico (Histórico / Histórico de errores). El chart en
+  // vivo de arriba refresca cada 5s; zoom ahí sería mala UX sobre datos que se
+  // corren solos todo el tiempo, por eso queda deliberadamente afuera de este objeto
+  // y chartOptions no se toca.
+  readonly historialChartOptions = {
+    ...this.chartOptions,
+    plugins: { ...this.chartOptions.plugins, zoom: this.buildZoomPluginOptions() },
+  };
+
   chartData: any = { labels: [], datasets: [] };
 
   // ── Histórico persistente (mejora #3) — mismo patrón de bloque colapsable con
@@ -62,6 +82,10 @@ export class SystemMonitorComponent implements OnInit, OnDestroy {
   erroresHistorialError = false;
   fechaInicioErroresHistorial = '';
   fechaFinErroresHistorial = '';
+  // Agregado por hora a partir de erroresHistorialData (detalle fila-a-fila, ver
+  // tabla) — la tabla sigue siendo la fuente de detalle, este chart es solo un
+  // vistazo rápido de cuándo se concentraron los errores.
+  errorHistorialChartData: any = { labels: [], datasets: [] };
 
   constructor(private service: SystemMonitorService) {}
 
@@ -203,6 +227,7 @@ export class SystemMonitorComponent implements OnInit, OnDestroy {
         next: (errores) => {
           this.erroresHistorialLoading = false;
           this.erroresHistorialData = errores;
+          this.buildErroresHistorialChart(errores);
         },
         error: () => {
           this.erroresHistorialLoading = false;
@@ -218,6 +243,39 @@ export class SystemMonitorComponent implements OnInit, OnDestroy {
     } catch {
       return true;
     }
+  }
+
+  // Agrupa por HORA calendario (trunca cada `ts` a la hora) — el detalle fila-a-fila
+  // sigue disponible en la tabla de abajo, esto es solo el vistazo rápido de cuándo
+  // se concentraron los errores.
+  private buildErroresHistorialChart(errores: ErrorHistorialPunto[]): void {
+    if (errores.length === 0) {
+      this.errorHistorialChartData = { labels: [], datasets: [] };
+      return;
+    }
+
+    const MS_POR_HORA = 3_600_000;
+    const porHora = new Map<number, number>();
+    for (const e of errores) {
+      const horaMs = Math.floor(new Date(e.ts).getTime() / MS_POR_HORA) * MS_POR_HORA;
+      porHora.set(horaMs, (porHora.get(horaMs) ?? 0) + 1);
+    }
+    const horasOrdenadas = Array.from(porHora.keys()).sort((a, b) => a - b);
+
+    this.errorHistorialChartData = {
+      labels: horasOrdenadas.map((h) => this.formatFechaHistorial(new Date(h).toISOString())),
+      datasets: [
+        {
+          label: 'Errores',
+          data: horasOrdenadas.map((h) => porHora.get(h)),
+          borderColor: '#c22525',
+          backgroundColor: 'rgba(194,37,37,.12)',
+          fill: true,
+          tension: .25,
+          pointRadius: 0,
+        },
+      ],
+    };
   }
 
   private buildChart(snap: SystemMonitorSnapshot): void {
@@ -314,5 +372,43 @@ export class SystemMonitorComponent implements OnInit, OnDestroy {
     if (usadoPct > 90) return 'critical';
     if (usadoPct > 75) return 'warn';
     return 'good';
+  }
+
+  // ── Zoom (Histórico / Histórico de errores) — mismo patrón que
+  // bank-corte-panel.component.ts: zoom/pan solo en X, resetZoom() vía
+  // Chart.getChart(canvas) (no depende de la API interna de ng2-charts).
+  private buildZoomPluginOptions(): any {
+    return {
+      pan: { enabled: true, mode: 'x' as const },
+      zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: 'x' as const },
+    };
+  }
+
+  resetZoom(...canvases: (HTMLCanvasElement | undefined)[]): void {
+    for (const canvas of canvases) {
+      if (canvas) (Chart.getChart(canvas) as any)?.resetZoom?.();
+    }
+  }
+
+  // ── IPs recientes ──────────────────────────────────────────────────────────
+  formatRutasTop(rutas: RutaTop[]): string {
+    return rutas.map((r) => `${r.path} (${r.count})`).join(', ');
+  }
+
+  // ── Diagnóstico de reinicio (SIGKILL/OOM silencioso vs. despliegue vs. crash) ──
+  toneReinicio(tipo: TipoDiagnosticoReinicio): 'good' | 'warn' | 'critical' {
+    if (tipo === 'caida_silenciosa') return 'critical';
+    if (tipo === 'crash_detectado') return 'warn';
+    return 'good'; // 'despliegue' / 'arranque_normal' / 'desconocido'
+  }
+
+  reinicioTexto(tipo: TipoDiagnosticoReinicio): string {
+    switch (tipo) {
+      case 'despliegue':        return 'Reinicio por despliegue';
+      case 'crash_detectado':   return 'El proceso se cayó solo (excepción no manejada)';
+      case 'caida_silenciosa':  return 'Caída sin aviso — posible OOM o kill forzado';
+      case 'arranque_normal':   return 'Arranque normal';
+      default:                  return 'No se pudo diagnosticar el último reinicio';
+    }
   }
 }

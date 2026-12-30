@@ -43,6 +43,37 @@ export interface ErrorReciente {
   status: number;
 }
 
+// Diagnóstico de CÓMO arrancó este proceso (ver construirDiagnosticoReinicio() en
+// numo-backend/system-monitor.service.js):
+//  - 'despliegue': SIGTERM/SIGINT reciente — un reinicio deliberado (deploy).
+//  - 'crash_detectado': uncaughtException reciente — se cayó solo, pero logueó la causa.
+//  - 'caida_silenciosa': sin shutdown ordenado reciente pero con tráfico reciente
+//    persistido — el proceso murió de golpe (SIGKILL/OOM), antes invisible.
+//  - 'arranque_normal': primer arranque real, o el host estuvo apagado un buen rato.
+//  - 'desconocido': no se pudo diagnosticar (ej. Mongo no respondió a tiempo).
+export type TipoDiagnosticoReinicio = 'despliegue' | 'crash_detectado' | 'caida_silenciosa' | 'arranque_normal' | 'desconocido';
+
+export interface DiagnosticoReinicio {
+  tipo:        TipoDiagnosticoReinicio;
+  razonCruda:  string | null;
+  detectadoEn: string;
+}
+
+export interface RutaTop {
+  path:  string;
+  count: number;
+}
+
+// Top de IPs por volumen de requests — SOLO visibilidad (de cara a evaluar más
+// adelante un rate-limiting por IP, tarea separada y futura). NUNCA alimenta ni
+// modifica el rate-limiter real.
+export interface IpReciente {
+  ip:             string;
+  totalRequests:  number;
+  rutasTop:       RutaTop[];
+  ultimaVez:      number;
+}
+
 export interface SystemMonitorSnapshot {
   generadoEn:                string;
   estadoGeneral:              EstadoSistema;
@@ -58,6 +89,8 @@ export interface SystemMonitorSnapshot {
   salud:                      SaludConexiones;
   serieUltimaHora:            PuntoSerieTrafico[];
   erroresRecientes:           ErrorReciente[];
+  ultimoReinicio:             DiagnosticoReinicio;
+  ipsRecientes:               IpReciente[];
 }
 
 // Un punto del histórico persistente (GET /system-monitor/historial) — resumen
