@@ -239,6 +239,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     this.puedeMoverFicha = auth.hasPermission('reportes:fichas-efectivo:mover-ficha');
     this.puedeFueraPlazo = auth.hasPermission('reportes:fichas-efectivo:fuera-plazo');
     this.puedeDepositos = auth.hasPermission('reportes:fichas-efectivo:depositos');
+    this.puedeConciliar = auth.hasPermission('reportes:fichas-efectivo:conciliar');
   }
 
   ngOnInit(): void {
@@ -346,12 +347,12 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   depCentro: number | null = null;
   depEstado: 'vigente' | 'cancelada' | null = 'vigente';
   depRelacion: 'con' | 'sin' | 'todas' = 'con';
-  depCuadre: 'cuadra' | 'falta' | 'sobra' | null = null;
+  depCuadre: 'cuadra' | 'falta' | 'sobra' | 'manual' | null = null;
   depQ = '';
   depPagina = 1;
   depPorPagina = 20;
   depTotal = 0;
-  depConteo = { con: 0, sin: 0, cuadra: 0, falta: 0, sobra: 0 };
+  depConteo: { con: number; sin: number; cuadra: number; falta: number; sobra: number; manual?: number } = { con: 0, sin: 0, cuadra: 0, falta: 0, sobra: 0, manual: 0 };
   depTolerancia = 1;
   cargandoDep = false;
 
@@ -402,6 +403,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   depVer: FichaConDepositos | null = null;
 
   verDesgloseDep(f: FichaConDepositos): void {
+    this.cerrarConciliar();
     this.depVer = f;
   }
 
@@ -414,7 +416,52 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   }
 
   cuadreTexto(f: FichaConDepositos): string {
-    return { cuadra: 'Cuadra', falta: 'Falta', sobra: 'Sobra', sin: 'Sin depósitos' }[f.cuadre];
+    return { cuadra: 'Cuadra', falta: 'Falta', sobra: 'Sobra', sin: 'Sin depósitos', manual: 'Conciliada manualmente' }[f.cuadre];
+  }
+
+  // ── Faltantes: conciliar a mano (2026-12-30, pedido del usuario) ───────────
+  /** Permiso reportes:fichas-efectivo:conciliar. */
+  readonly puedeConciliar: boolean;
+  /** Ficha con el formulario abierto (del apartado Faltantes). */
+  concAbierta: string | null = null;
+  concMotivo = '';
+  guardandoConc = false;
+
+  /** El apartado sale si falta o sobra depósito, o si ya se concilió a mano alguna vez. */
+  tieneFaltantes(f: FichaConDepositos): boolean {
+    return f.cuadre === 'falta' || f.cuadre === 'sobra' || f.cuadre === 'manual' || !!f.conciliacionHistorial?.length;
+  }
+
+  abrirConciliar(f: FichaConDepositos): void {
+    this.concAbierta = f.id;
+    this.concMotivo = '';
+  }
+
+  cerrarConciliar(): void {
+    if (this.guardandoConc) return;
+    this.concAbierta = null;
+    this.concMotivo = '';
+  }
+
+  /** Concilia la ficha o, si ya lo está, quita la conciliación. */
+  guardarConciliacion(f: FichaConDepositos): void {
+    const rfc = this.rfc;
+    const motivo = this.concMotivo.trim();
+    if (!rfc || this.guardandoConc) return;
+    if (motivo.length < 5) { this.toast.error('Escribe el motivo (mínimo 5 caracteres)'); return; }
+    const deshacer = f.cuadre === 'manual';
+    this.guardandoConc = true;
+    (deshacer ? this.svc.deshacerConciliacionFicha(rfc, f.id, motivo) : this.svc.conciliarFicha(rfc, f.id, motivo, f.diferencia)).subscribe({
+      next: r => {
+        this.guardandoConc = false;
+        this.cerrarConciliar();
+        if (this.depVer?.id === r.id) this.depVer = r;
+        if (this.depFicha?.id === r.id) this.depFicha = r;
+        this.toast.success(`Ficha ${this.folioTexto(r.folio)}: ${deshacer ? 'se quitó la conciliación manual' : 'conciliada manualmente'}`);
+        if (this.dep) this.buscarDepositos(this.depPagina); // contadores y filtro de la pestaña Depósitos
+      },
+      error: err => { this.guardandoConc = false; this.toast.error(err?.error?.message || err?.error?.error || 'No se pudo guardar la conciliación'); },
+    });
   }
 
   verFueraPlazo(): void {
@@ -882,6 +929,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   bancosConDepositos: { banco: BancoFichaImporte; suma: number | null; movs: DepositoDeFicha[] }[] = [];
 
   private cargarDepositosFicha(id: string): void {
+    this.cerrarConciliar();
     this.depFicha = null;
     this.bancosConDepositos = [];
     const rfc = this.rfc;

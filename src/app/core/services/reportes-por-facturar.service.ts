@@ -313,7 +313,7 @@ export class ReportesPorFacturarService {
 
   /** Historial; q = folio de ficha, remisión o factura / global. */
   /** Pestaña Depósitos (2026-12-18): fichas con sus movimientos de Bancos. Permiso reportes:fichas-efectivo:depositos. */
-  fichasDepositos(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null; relacion: 'con' | 'sin' | 'todas'; cuadre?: 'cuadra' | 'falta' | 'sobra' | null; pagina: number; porPagina: number }): Observable<PaginaFichasDepositos> {
+  fichasDepositos(params: { rfc: string; centroCostoId?: number | null; q?: string; estado?: 'vigente' | 'cancelada' | null; relacion: 'con' | 'sin' | 'todas'; cuadre?: 'cuadra' | 'falta' | 'sobra' | 'manual' | null; pagina: number; porPagina: number }): Observable<PaginaFichasDepositos> {
     const { rfc, centroCostoId, q, estado, relacion, cuadre, pagina, porPagina } = params;
     return this.api.get<PaginaFichasDepositos>(`${this.path}/fichas/depositos`, { rfc, relacion, pagina, porPagina, ...(centroCostoId != null ? { centroCostoId } : {}), ...(q ? { q } : {}), ...(estado ? { estado } : {}), ...(cuadre ? { cuadre } : {}) });
   }
@@ -330,6 +330,14 @@ export class ReportesPorFacturarService {
   /** Movimientos de Bancos de una ficha guardada, para su tabla de bancos (2026-12-29). Permiso reportes:fichas-efectivo:depositos. */
   depositosDeFicha(rfc: string, id: string): Observable<FichaConDepositos> {
     return this.api.get<FichaConDepositos>(`${this.path}/fichas/guardadas/${id}/depositos`, { rfc });
+  }
+
+  /** Conciliar a mano el faltante de una ficha (2026-12-30). Permiso reportes:fichas-efectivo:conciliar. */
+  conciliarFicha(rfc: string, id: string, motivo: string, diferencia: number): Observable<FichaConDepositos> {
+    return this.api.post<FichaConDepositos>(`${this.path}/fichas/guardadas/${id}/conciliar`, { rfc, motivo, diferencia });
+  }
+  deshacerConciliacionFicha(rfc: string, id: string, motivo: string): Observable<FichaConDepositos> {
+    return this.api.post<FichaConDepositos>(`${this.path}/fichas/guardadas/${id}/conciliar/deshacer`, { rfc, motivo });
   }
 
   /** Anexo › Actualizar de una ficha generada sin guardar: ¿las ventas sin factura ya se facturaron? */
@@ -610,6 +618,9 @@ export interface DepositoDeFicha {
   capturadoEn: string | null;
 }
 
+/** Faltante (o sobrante) aceptado a mano, con su motivo (2026-12-30). */
+export interface ConciliacionManualFicha { diferencia: number; total: number; cubierto: number; motivo: string; por: UsuarioFicha | null; en: string }
+
 export interface FichaConDepositos {
   id: string;
   folio: number;
@@ -629,7 +640,12 @@ export interface FichaConDepositos {
   cubierto: number;
   /** total − cubierto (positivo = falta) */
   diferencia: number;
-  cuadre: 'cuadra' | 'falta' | 'sobra' | 'sin';
+  /** manual = la diferencia se aceptó a mano (2026-12-30) y sigue siendo la misma. */
+  cuadre: CuadreFicha;
+  conciliacionManual?: ConciliacionManualFicha | null;
+  /** Se concilió a mano, pero la ficha o sus depósitos cambiaron: hay que volver a revisarla. */
+  conciliacionVencida?: boolean;
+  conciliacionHistorial?: (ConciliacionManualFicha & { accion: 'conciliar' | 'deshacer' })[];
   numDepositos: number;
   numCargos: number;
   depositos: DepositoDeFicha[];
@@ -640,7 +656,7 @@ export interface PaginaFichasDepositos {
   total: number;
   pagina: number;
   porPagina: number;
-  conteo: { con: number; sin: number; cuadra: number; falta: number; sobra: number };
+  conteo: { con: number; sin: number; cuadra: number; falta: number; sobra: number; manual?: number };
   tolerancia: number;
 }
 
@@ -748,7 +764,7 @@ export interface OpcionesMoverFicha {
   ventas: VentaMovible[];
   destinos: { id: string; folio: string; fechaInicio: string; fechaFin: string; total: number }[];
 }
-export type CuadreFicha = 'sin' | 'cuadra' | 'falta' | 'sobra';
+export type CuadreFicha = 'sin' | 'cuadra' | 'falta' | 'sobra' | 'manual';
 export interface LadoMoverFicha {
   id: string; folio: string; fechaInicio: string; fechaFin: string; totalAntes: number; totalDespues: number;
   numDepositos: number; depositado: number; diferenciaAntes: number; diferenciaDespues: number;

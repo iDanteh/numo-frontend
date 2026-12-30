@@ -64,6 +64,7 @@
       <button type="button" class="fe-dep__chip fe-dep__chip--cuadra" [class.fe-dep__chip--on]="depCuadre === 'cuadra'" (click)="filtrarDep('cuadre', 'cuadra')">✅ Cuadran · {{ depConteo.cuadra }}</button>
       <button type="button" class="fe-dep__chip fe-dep__chip--falta" [class.fe-dep__chip--on]="depCuadre === 'falta'" (click)="filtrarDep('cuadre', 'falta')">⚠ Falta depositar · {{ depConteo.falta }}</button>
       <button type="button" class="fe-dep__chip fe-dep__chip--sobra" [class.fe-dep__chip--on]="depCuadre === 'sobra'" (click)="filtrarDep('cuadre', 'sobra')">↑ Sobra · {{ depConteo.sobra }}</button>
+      <button type="button" class="fe-dep__chip fe-dep__chip--manual" [class.fe-dep__chip--on]="depCuadre === 'manual'" (click)="filtrarDep('cuadre', 'manual')">✍ Conciliadas a mano · {{ depConteo.manual || 0 }}</button>
       <span class="fe-dep__sin">Sin depósitos: {{ depConteo.sin }}</span>
     </div>
     <div *ngIf="cargandoDep && !dep" class="text-xs text-muted">Cargando…</div>
@@ -108,6 +109,38 @@
     </div>
   </div>
 
+  <!-- Apartado Faltantes de una ficha (2026-12-30): en la ficha guardada y en la ventana de Depósitos. -->
+  <ng-template #faltantesTpl let-d>
+    <section class="fe-falt fe-no-imprimir" *ngIf="tieneFaltantes(d)" [class.fe-falt--ok]="d.cuadre === 'manual' || d.cuadre === 'cuadra'">
+      <div class="fe-falt__cab">
+        <b>Faltantes</b>
+        <span class="fe-dep__res" [ngClass]="'fe-dep__res--' + d.cuadre">{{ cuadreTexto(d) }}</span>
+        <span class="fe-falt__acc" *ngIf="puedeConciliar && d.estado === 'vigente' && concAbierta !== d.id">
+          <button *ngIf="d.cuadre === 'falta' || d.cuadre === 'sobra'" type="button" class="btn btn-primary btn-sm" (click)="abrirConciliar(d)">✍ Conciliar manual</button>
+          <button *ngIf="d.cuadre === 'manual'" type="button" class="btn btn-ghost btn-sm" (click)="abrirConciliar(d)">Quitar conciliación</button>
+        </span>
+      </div>
+      <div class="fe-falt__nums">
+        <div><span>Total a depositar</span><b>{{ d.total | currency:'MXN':'symbol-narrow' }}</b></div>
+        <div><span>Depositado{{ d.numCargos ? ' + cargos' : '' }}</span><b>{{ d.cubierto | currency:'MXN':'symbol-narrow' }}</b></div>
+        <div><span>{{ d.diferencia < 0 ? 'Sobrante' : 'Faltante' }}</span><b [class.fe-mal]="d.cuadre === 'falta' || d.cuadre === 'sobra'">{{ (d.diferencia < 0 ? -d.diferencia : d.diferencia) | currency:'MXN':'symbol-narrow' }}</b></div>
+      </div>
+      <div *ngIf="d.conciliacionVencida && d.conciliacionManual as cm" class="fe-falt__aviso">⚠ Se había conciliado a mano con una diferencia de {{ cm.diferencia | currency:'MXN':'symbol-narrow' }}, pero la ficha o sus depósitos cambiaron: vuelve a revisarla.</div>
+      <form *ngIf="concAbierta === d.id" class="fe-falt__form" (ngSubmit)="guardarConciliacion(d)">
+        <label [attr.for]="'fe-conc-' + d.id">{{ d.cuadre === 'manual' ? 'Motivo para quitar la conciliación' : 'Motivo de la conciliación manual' }}</label>
+        <textarea [id]="'fe-conc-' + d.id" name="concMotivo" class="form-control-sm fe-motivo" rows="2" maxlength="500" [(ngModel)]="concMotivo" placeholder="Escribe el motivo (mínimo 5 caracteres)"></textarea>
+        <div class="fe-falt__nota">{{ d.cuadre === 'manual' ? 'La ficha volverá a mostrar lo que le falta o le sobra.' : 'La ficha quedará conciliada con esta diferencia. No cambia su total ni los depósitos de Bancos.' }}</div>
+        <div class="fe-falt__acc">
+          <button type="button" class="btn btn-ghost btn-sm" [disabled]="guardandoConc" (click)="cerrarConciliar()">Cancelar</button>
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="guardandoConc || concMotivo.trim().length < 5">{{ guardandoConc ? 'Guardando…' : d.cuadre === 'manual' ? 'Quitar conciliación' : 'Conciliar ficha' }}</button>
+        </div>
+      </form>
+      <ul class="fe-falt__hist" *ngIf="d.conciliacionHistorial?.length">
+        <li *ngFor="let h of d.conciliacionHistorial">{{ h.en | date:'dd/MM/yy HH:mm' }} · <b>{{ h.por?.nombre || '—' }}</b> {{ h.accion === 'conciliar' ? 'concilió' : 'quitó la conciliación de' }} {{ h.diferencia | currency:'MXN':'symbol-narrow' }}: {{ h.motivo }}</li>
+      </ul>
+    </section>
+  </ng-template>
+
   <!-- Desglose de una ficha (pestaña Depósitos, 2026-12-18) -->
   <app-modal *ngIf="depVer as f" [title]="'Ficha ' + folioTexto(f.folio) + ' · ' + (f.sucursal || '')" size="xl" (close)="depVer = null">
     <div class="fe-depm">
@@ -120,6 +153,7 @@
         <div><span>Estado</span><b><span class="fe-dep__res" [ngClass]="'fe-dep__res--' + f.cuadre">{{ cuadreTexto(f) }}</span></b></div>
         <div *ngIf="f.facturaCancelada" title="No está en el total: falta aclarar el efectivo o volver a facturar"><span>Factura cancelada (no suma)</span><b class="fe-mal">{{ f.facturaCancelada | currency:'MXN':'symbol-narrow' }}</b></div>
       </div>
+      <ng-container *ngTemplateOutlet="faltantesTpl; context: { $implicit: f }"></ng-container>
       <p *ngIf="f.numCargos" class="fe-depm__nota">Los cargos (p. ej. cheques pagados) cuentan como parte del efectivo de la ficha: se usó para pagarlos en lugar de depositarse.</p>
       <div *ngIf="!f.depositos.length" class="fe-hist__vacio">Esta ficha no tiene movimientos de Bancos relacionados.</div>
       <div class="fe-depm__tabla" *ngIf="f.depositos.length">
@@ -689,7 +723,7 @@
             </ng-container>
             <tr><td colspan="2"><b>Total depositado</b></td><td class="num"><b>{{ d.sumaDepositos | currency:'MXN':'symbol-narrow' }}</b></td></tr>
             <tr *ngIf="d.numCargos"><td colspan="2">Cargos pagados con el efectivo</td><td class="num">{{ d.sumaCargos | currency:'MXN':'symbol-narrow' }}</td></tr>
-            <tr class="fe-no-imprimir" [class.fe-ok]="d.cuadre === 'cuadra'" [class.fe-mal]="d.cuadre !== 'cuadra'">
+            <tr class="fe-no-imprimir" [class.fe-ok]="d.cuadre === 'cuadra' || d.cuadre === 'manual'" [class.fe-mal]="d.cuadre !== 'cuadra' && d.cuadre !== 'manual'">
               <td colspan="2"><b>{{ cuadreTexto(d) }}</b> contra el total a depositar</td><td class="num"><b>{{ (d.diferencia < 0 ? -d.diferencia : d.diferencia) | currency:'MXN':'symbol-narrow' }}</b></td>
             </tr>
           </tbody>
@@ -706,6 +740,8 @@
             <tr *ngIf="depFicha" class="fe-no-imprimir fe-ficha__dep"><td colspan="3"><b *ngIf="contadoCuadra" class="fe-ok">Cuadra: lo contado es igual al total a depositar. </b>Sin depósitos relacionados en Bancos.</td></tr>
           </tbody>
         </table>
+        <!-- 2026-12-30 (pedido del usuario): apartado de faltantes con la opción de conciliar a mano. No se imprime. -->
+        <ng-container *ngIf="depFicha as d"><ng-container *ngTemplateOutlet="faltantesTpl; context: { $implicit: d }"></ng-container></ng-container>
         <div class="fe-ficha__dia">EFECTIVO {{ periodoTexto(f) }}</div>
       </div>
 
@@ -1007,6 +1043,19 @@
   .fe-dep__res--cuadra { background: #dcfce7; color: #166534 !important; }
   .fe-dep__res--falta { background: #fef3c7; color: #92400e !important; }
   .fe-dep__res--sobra { background: #e0e7ff; color: #3730a3 !important; }
+  .fe-dep__res--manual { background: #ccfbf1; color: #115e59 !important; }
+  .fe-falt { margin: .6rem 0; padding: .65rem .8rem; border: 1px solid #fcd34d; border-radius: 8px; background: #fffbeb; color: #1f2937; }
+  .fe-falt--ok { border-color: #99f6e4; background: #f0fdfa; }
+  .fe-falt__cab { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .fe-falt__acc { margin-left: auto; display: flex; gap: .5rem; justify-content: flex-end; }
+  .fe-falt__nums { display: flex; flex-wrap: wrap; gap: .4rem 1.8rem; margin-top: .45rem; }
+  .fe-falt__nums span { display: block; font-size: .75rem; color: #475569; }
+  .fe-falt__nums b { font-variant-numeric: tabular-nums; }
+  .fe-falt__aviso { margin-top: .45rem; font-size: .8rem; color: #92400e; }
+  .fe-falt__form { margin-top: .6rem; }
+  .fe-falt__form label { display: block; font-size: .8rem; font-weight: 600; margin-bottom: .2rem; }
+  .fe-falt__nota { font-size: .75rem; color: #475569; margin: .25rem 0 .4rem; }
+  .fe-falt__hist { margin: .5rem 0 0; padding-left: 1.1rem; font-size: .78rem; color: #475569; }
   .fe-dep__res--sin { background: #f1f5f9; color: #475569 !important; }
   .fe-hist.fe-dep__lista { table-layout: auto; min-width: 860px; }
   .fe-dep__fila { cursor: pointer; }

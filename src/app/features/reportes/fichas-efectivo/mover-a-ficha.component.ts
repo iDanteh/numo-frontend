@@ -175,6 +175,7 @@ export class MoverAFichaComponent implements OnInit {
     const c = despues ? l.cuadreDespues : l.cuadreAntes;
     if (c === 'sin') return 'Sin depósitos';
     if (c === 'cuadra') return 'Cuadra';
+    if (c === 'manual') return 'Conciliada manualmente';
     const n = Math.abs(despues ? l.diferenciaDespues : l.diferenciaAntes).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
     return c === 'falta' ? `Falta ${n}` : `Sobra ${n}`;
   }
