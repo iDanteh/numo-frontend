@@ -817,7 +817,11 @@
 /* Input+botón en una sola fila (2do ajuste, 2026-09-15) — el input ya no necesita un ancho
    fijo generoso pensado para vivir solo en su propio renglón: se estira con flex dentro de
    .erp-ficha-folio-input-row, compartiendo la fila con el botón "Guardar". */
-.erp-ficha-folio-input-row { display: flex; align-items: center; gap: .4rem; }
+/* min-width:0: mismo bug que .erp-ficha-folio-row (ver más abajo) — sin esto, esta
+   fila (como flex item de .erp-ficha-folio-zone) no se achica por debajo de su
+   ancho de contenido y desborda sobre .erp-ficha-efectivo-side, aunque el input de
+   adentro ya tenga su propio min-width:0. */
+.erp-ficha-folio-input-row { display: flex; align-items: center; gap: .4rem; min-width: 0; }
 .erp-ficha-folio-input-row .erp-ficha-folio-btn { flex-shrink: 0; }
 .erp-ficha-folio-input { flex: 1 1 auto; min-width: 0; max-width: 150px; padding: .3rem .55rem; font-size: .78rem; }
 .erp-ficha-card--solo-ficha .erp-ficha-folio-input { max-width: 180px; padding: .4rem .6rem; font-size: .8rem; }
