@@ -1274,6 +1274,13 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return Math.round((total - this.separado(f, clave as string, corte)) * 100) / 100;
   }
 
+  /** Lo de días anteriores por tipo (2026-12-30, pedido del usuario): de qué renglón salió cada parte. */
+  separadoPorConcepto(f: FichaVista): { clave: string; etiqueta: string; importe: number }[] {
+    return this.renglonesDe(f).filter(r => !r.resta)
+      .map(r => ({ clave: r.clave as string, etiqueta: r.etiqueta, importe: this.separado(f, r.clave as string) }))
+      .filter(r => r.importe);
+  }
+
   /** Primer y último día en que se cobró lo de días anteriores. */
   diasSeparados(f: FichaVista): { desde: string; hasta: string } | null {
     const dias = (f.detalle ? f.detalle.filter(d => this.esDiaAnterior(d)) : f.diasAnteriores ?? []).map(d => d.cobradoEl as string).sort();
@@ -1380,8 +1387,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     const detalle = f.detalle ?? [];
     const orden: { clave: string; etiqueta: string; filtro?: (d: DetalleFicha) => boolean }[] =
       this.renglonesDe(f).filter(r => !r.resta).map(r => ({ clave: r.clave, etiqueta: r.etiqueta, filtro: d => !this.esDiaAnterior(d) }));
-    // 2026-12-30 (pedido del usuario): en su propia tabla, igual que en la primera hoja.
-    orden.push({ clave: 'diasAnteriores', etiqueta: 'Cobrado en días anteriores, facturado hoy — sí suma al total a depositar', filtro: d => this.esDiaAnterior(d) });
+    // 2026-12-30 (pedido del usuario): aparte y por tipo, igual que en la primera hoja.
+    orden.push(...this.renglonesDe(f).filter(r => !r.resta).map(r => ({
+      clave: r.clave as string, etiqueta: `Cobrado en días anteriores, facturado hoy: ${r.etiqueta} — sí suma al total a depositar`, filtro: (d: DetalleFicha) => this.esDiaAnterior(d),
+    })));
     orden.push(...this.renglonesDe(f).filter(r => r.resta).map(r => ({ clave: r.clave as string, etiqueta: r.etiqueta })));
     // 2026-12-28 (pedido del usuario): cobros cuya factura está cancelada y no tienen otra vigente.
     orden.push({ clave: 'facturaCancelada', etiqueta: 'FACTURA CANCELADA — no suma al total a depositar; falta aclarar el efectivo o volver a facturar' });
@@ -1414,7 +1423,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     orden.push({ clave: 'ventaQuitada', etiqueta: 'Ventas retiradas de la ficha — no suman (motivo en cada renglón)' });
     const grupos: GrupoAnexo[] = [];
     for (const r of orden) {
-      const filas = detalle.filter(d => (r.clave === 'diasAnteriores' || d.concepto === r.clave) && (!r.filtro || r.filtro(d)));
+      const filas = detalle.filter(d => d.concepto === r.clave && (!r.filtro || r.filtro(d)));
       if (filas.length) grupos.push({ clave: r.clave, etiqueta: r.etiqueta, corta: this.etiquetaCorta(r.etiqueta), filas, total: this.sumaImportes(filas), totalFacturado: this.sumaFacturado(filas) });
     }
     const conocidas = new Set(orden.map(r => r.clave));

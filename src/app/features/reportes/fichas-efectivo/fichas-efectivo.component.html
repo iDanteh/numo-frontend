@@ -767,6 +767,10 @@
             <td>Cobrado en días anteriores, facturado hoy <span class="fe-subtotal__nota">({{ ds.desde === ds.hasta ? 'cobrado el ' : 'cobrado del ' }}{{ ds.desde | date:'dd/MM/yy':'UTC' }}{{ ds.desde === ds.hasta ? '' : ' al ' + (ds.hasta | date:'dd/MM/yy':'UTC') }}; sí suma)</span></td>
             <td class="num">{{ separado(f) | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
+          <tr *ngFor="let s of separadoPorConcepto(f)" class="fe-recibi__det">
+            <td>De ese importe: {{ s.etiqueta }}</td>
+            <td class="num">{{ s.importe | currency:'MXN':'symbol-narrow' }}</td>
+          </tr>
           <tr class="fe-ficha__total">
             <td>TOTAL DE EFECTIVO A DEPOSITAR</td>
             <td class="num">{{ f.totales.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>

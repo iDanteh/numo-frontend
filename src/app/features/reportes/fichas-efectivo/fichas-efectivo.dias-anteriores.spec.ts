@@ -29,4 +29,17 @@ describe('FichasEfectivoComponent: cobrado en días anteriores, separado', () =>
     expect(c.diasSeparados(f)).toBeNull();
     expect(c.importeRenglon(f, 'consignacionFacturada')).toBe(158246.24);
   });
+
+  // Ficha 12023 (29-dic): lo cobrado el 28 venía de tres renglones.
+  it('se desglosa por tipo y el desglose suma lo separado', () => {
+    const r = [{ clave: 'efectivoFacturado', etiqueta: 'Efectivo facturado' }, { clave: 'consignacionFacturada', etiqueta: 'Consignación facturada' },
+      { clave: 'cobranzaEfectivo', etiqueta: 'Cobranza facturado' }, { clave: 'cobroOtraSucursal', etiqueta: 'Cobros de otras sucursales' }, { clave: 'devoluciones', etiqueta: 'Menos', resta: true }];
+    const x: any = Object.create(FichasEfectivoComponent.prototype);
+    x.renglonesDe = () => r;
+    const f = { totales, detalle: [d('efectivoFacturado', 9016.09, '2026-12-28'), d('efectivoFacturado', 1973.68), d('consignacionFacturada', 60046.15, '2026-12-28'), d('cobroOtraSucursal', 1908.71, '2026-12-28'), d('cobranzaEfectivo', 27373.63)] };
+    const partes = x.separadoPorConcepto(f);
+    expect(partes.map((p: any) => [p.etiqueta, p.importe])).toEqual([['Efectivo facturado', 9016.09], ['Consignación facturada', 60046.15], ['Cobros de otras sucursales', 1908.71]]);
+    expect(partes.reduce((s: number, p: any) => s + p.importe, 0)).toBeCloseTo(70970.95, 2);
+    expect(x.separado(f)).toBe(70970.95);
+  });
 });
