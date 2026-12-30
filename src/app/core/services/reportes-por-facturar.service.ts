@@ -540,6 +540,9 @@ export interface AlertasEfectivoConfig {
   actualizadoEn?: string | null;
 }
 
+/** Cobrado un día anterior y facturado el día de la ficha (2026-12-30): suma, en su propio renglón. */
+export interface DiaAnteriorFicha { serie: string; dia: string; concepto: string; cobradoEl: string; importe: number }
+
 export interface FichaEfectivo {
   /** 2026-12-17: id del cálculo guardado 10 min en el servidor (solo ficha generada). */
   calculoId?:    string | null;
@@ -555,6 +558,8 @@ export interface FichaEfectivo {
   totales:       MontosFicha;
   /** Solo para administrador o permiso reportes:fichas-efectivo:anexo. */
   detalle?:      DetalleFicha[];
+  /** Ya sumado, para quien no recibe `detalle`. */
+  diasAnteriores?: DiaAnteriorFicha[];
   /** Cajas (SERIE|DIA) que ya están en una ficha guardada vigente. */
   yaEnFicha:     { caja: string; folio: number; id: string }[];
   incompleta:    boolean;
@@ -724,6 +729,7 @@ export interface FichaGuardada extends Omit<FichaGuardadaResumen, 'totales' | 'c
   totales:        MontosFicha;
   cortes:         CorteFicha[];
   detalle?:       DetalleFicha[];
+  diasAnteriores?: DiaAnteriorFicha[];
   anexoActualizadoEn?: string | null;
   canceladaPor?:  UsuarioFicha | null;
   retiroEfectivoInformativo?: boolean;
