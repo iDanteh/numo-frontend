@@ -23,6 +23,8 @@ function snapshotFixture(overrides: Partial<SystemMonitorSnapshot> = {}): System
     salud: { mongo: 'conectado', postgres: 'conectado' },
     serieUltimaHora: Array.from({ length: 60 }, (_, i) => ({ ts: i * 60000, total: i, errores: 0 })),
     erroresRecientes: [],
+    ultimoReinicio: { tipo: 'arranque_normal', razonCruda: null, detectadoEn: '2026-09-24T12:00:00.000Z' },
+    ipsRecientes: [],
     ...overrides,
   };
 }
@@ -368,6 +370,123 @@ describe('SystemMonitorComponent (TestBed, Chrome real vía Karma)', () => {
     expect(component.erroresHistorialData?.map(e => e.status)).toEqual([500, 503]);
     expect(component.erroresHistorialLoading).toBe(false);
     expect(component.erroresHistorialError).toBe(false);
+
+    component.ngOnDestroy();
+  }));
+
+  // ── Zoom (Histórico / Histórico de errores) ─────────────────────────────────
+  it('historialChartOptions tiene el plugin de zoom habilitado; chartOptions (chart en vivo) NO', fakeAsync(() => {
+    crear(of(snapshotFixture()));
+    fixture.detectChanges();
+    tick(0);
+
+    expect((component.chartOptions.plugins as any).zoom).toBeUndefined();
+    expect((component.historialChartOptions.plugins as any).zoom).toBeDefined();
+    expect((component.historialChartOptions.plugins as any).zoom.zoom.wheel.enabled).toBe(true);
+
+    component.ngOnDestroy();
+  }));
+
+  it('resetZoom no revienta sin una instancia real de Chart.js detrás del canvas (ej. canvas aún no renderizado)', fakeAsync(() => {
+    crear(of(snapshotFixture()));
+    fixture.detectChanges();
+    tick(0);
+
+    expect(() => component.resetZoom(undefined, document.createElement('canvas'))).not.toThrow();
+
+    component.ngOnDestroy();
+  }));
+
+  // ── Histórico de errores: conversión a gráfico (manteniendo la tabla) ───────
+  it('buildErroresHistorialChart agrupa por HORA calendario, no por fila individual', fakeAsync(() => {
+    serviceSpy.erroresHistorial.and.returnValue(of([
+      errorHistorialFixture({ ts: '2026-10-08T12:05:00.000Z' }),
+      errorHistorialFixture({ ts: '2026-10-08T12:40:00.000Z' }), // misma hora que la anterior
+      errorHistorialFixture({ ts: '2026-10-08T13:10:00.000Z' }), // hora siguiente
+    ]));
+    crear(of(snapshotFixture()));
+    fixture.detectChanges();
+    tick(0);
+
+    component.cargarErroresHistorial();
+    tick(0);
+
+    expect(component.errorHistorialChartData.labels.length).toBe(2); // 2 horas distintas, no 3 filas
+    expect(component.errorHistorialChartData.datasets[0].data).toEqual([2, 1]);
+    expect(component.errorHistorialChartData.datasets[0].label).toBe('Errores');
+
+    component.ngOnDestroy();
+  }));
+
+  it('sin errores en el rango: errorHistorialChartData queda vacío, no revienta', fakeAsync(() => {
+    serviceSpy.erroresHistorial.and.returnValue(of([]));
+    crear(of(snapshotFixture()));
+    fixture.detectChanges();
+    tick(0);
+
+    component.cargarErroresHistorial();
+    tick(0);
+
+    expect(component.errorHistorialChartData).toEqual({ labels: [], datasets: [] });
+
+    component.ngOnDestroy();
+  }));
+
+  // ── IPs recientes ─────────────────────────────────────────────────────────
+  it('formatRutasTop arma "path (count)" separado por comas', fakeAsync(() => {
+    crear(of(snapshotFixture()));
+    fixture.detectChanges();
+    tick(0);
+
+    expect(component.formatRutasTop([{ path: '/a', count: 3 }, { path: '/b', count: 1 }])).toBe('/a (3), /b (1)');
+    expect(component.formatRutasTop([])).toBe('');
+
+    component.ngOnDestroy();
+  }));
+
+  it('renderiza la tabla de IPs recientes cuando el snapshot trae datos', fakeAsync(() => {
+    crear(of(snapshotFixture({
+      ipsRecientes: [{ ip: '10.0.0.1', totalRequests: 5, rutasTop: [{ path: '/a', count: 5 }], ultimaVez: 0 }],
+    })));
+    fixture.detectChanges();
+    tick(0);
+
+    const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(texto).toContain('IPs recientes');
+    expect(texto).toContain('10.0.0.1');
+
+    component.ngOnDestroy();
+  }));
+
+  // ── Diagnóstico de reinicio ──────────────────────────────────────────────────
+  it('reinicioTexto/toneReinicio cubren los 5 tipos de diagnóstico', fakeAsync(() => {
+    crear(of(snapshotFixture()));
+    fixture.detectChanges();
+    tick(0);
+
+    expect(component.toneReinicio('despliegue')).toBe('good');
+    expect(component.toneReinicio('arranque_normal')).toBe('good');
+    expect(component.toneReinicio('crash_detectado')).toBe('warn');
+    expect(component.toneReinicio('caida_silenciosa')).toBe('critical');
+    expect(component.toneReinicio('desconocido')).toBe('good');
+
+    expect(component.reinicioTexto('despliegue')).toContain('despliegue');
+    expect(component.reinicioTexto('caida_silenciosa')).toContain('OOM');
+    expect(component.reinicioTexto('desconocido')).not.toBe('');
+
+    component.ngOnDestroy();
+  }));
+
+  it('el KPI "Último reinicio" se renderiza con el texto correcto según el snapshot', fakeAsync(() => {
+    crear(of(snapshotFixture({
+      ultimoReinicio: { tipo: 'caida_silenciosa', razonCruda: null, detectadoEn: '2026-09-24T12:00:00.000Z' },
+    })));
+    fixture.detectChanges();
+    tick(0);
+
+    const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(texto).toContain('Último reinicio');
+    expect(texto).toContain('Caída sin aviso');
 
     component.ngOnDestroy();
   }));

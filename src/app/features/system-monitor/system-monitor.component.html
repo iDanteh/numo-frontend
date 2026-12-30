@@ -50,6 +50,11 @@
         <span class="sm-kpi-label">Uptime</span>
         <span class="sm-kpi-value">{{ formatUptime(s.uptimeSegundos) }}</span>
       </div>
+      <div class="sm-vdivider"></div>
+      <div class="sm-kpi" [ngClass]="'tone-' + toneReinicio(s.ultimoReinicio.tipo)" [title]="s.ultimoReinicio.razonCruda || ''">
+        <span class="sm-kpi-label">Último reinicio</span>
+        <span class="sm-kpi-value sm-kpi-value-text">{{ reinicioTexto(s.ultimoReinicio.tipo) }}</span>
+      </div>
     </div>
 
     <!-- Gráfico de la última hora -->
@@ -117,6 +122,32 @@
       </table>
     </div>
 
+    <!-- IPs recientes — SOLO visibilidad (preparación para evaluar más adelante un
+         rate-limiting por IP, tarea separada y futura). Top 10 por volumen, con sus
+         rutas más frecuentes — nunca alimenta ni modifica el rate-limiter real. -->
+    <div class="sm-errors-card">
+      <p class="sm-chart-title">IPs recientes</p>
+      <div class="sm-empty" *ngIf="s.ipsRecientes.length === 0">Sin tráfico reciente.</div>
+      <table class="sm-errors-table" *ngIf="s.ipsRecientes.length > 0">
+        <thead>
+          <tr>
+            <th>IP</th>
+            <th>Requests</th>
+            <th>Rutas más frecuentes</th>
+            <th>Última vez</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let ipInfo of s.ipsRecientes">
+            <td>{{ ipInfo.ip }}</td>
+            <td>{{ ipInfo.totalRequests | number }}</td>
+            <td class="sm-errors-path">{{ formatRutasTop(ipInfo.rutasTop) }}</td>
+            <td>{{ formatHora(ipInfo.ultimaVez) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <!-- Histórico persistente (mejora #3) — mismo patrón de bloque colapsable con
          localStorage que "Distribución por franja de tiempo" en bank-indicadores-panel. -->
     <div class="sm-chart-card">
@@ -144,9 +175,12 @@
         <div *ngIf="!historialLoading && !historialError && historialData?.length === 0" class="sm-empty">
           Sin datos guardados todavía para este rango.
         </div>
-        <div class="sm-chart-holder" *ngIf="!historialLoading && !historialError && historialData && historialData.length > 0">
-          <canvas baseChart [data]="historialChartData" [options]="chartOptions" type="line"></canvas>
-        </div>
+        <ng-container *ngIf="!historialLoading && !historialError && historialData && historialData.length > 0">
+          <button type="button" class="sm-zoom-reset" (click)="resetZoom(histCanvas)">Restablecer zoom</button>
+          <div class="sm-chart-holder">
+            <canvas #histCanvas baseChart [data]="historialChartData" [options]="historialChartOptions" type="line"></canvas>
+          </div>
+        </ng-container>
       </div>
     </div>
 
@@ -178,6 +212,12 @@
         <div *ngIf="!erroresHistorialLoading && !erroresHistorialError && erroresHistorialData?.length === 0" class="sm-empty">
           Sin errores guardados para este rango.
         </div>
+        <ng-container *ngIf="!erroresHistorialLoading && !erroresHistorialError && erroresHistorialData && erroresHistorialData.length > 0">
+          <button type="button" class="sm-zoom-reset" (click)="resetZoom(errHistCanvas)">Restablecer zoom</button>
+          <div class="sm-chart-holder">
+            <canvas #errHistCanvas baseChart [data]="errorHistorialChartData" [options]="historialChartOptions" type="line"></canvas>
+          </div>
+        </ng-container>
         <table class="sm-errors-table" *ngIf="!erroresHistorialLoading && !erroresHistorialError && erroresHistorialData && erroresHistorialData.length > 0">
           <thead>
             <tr>
