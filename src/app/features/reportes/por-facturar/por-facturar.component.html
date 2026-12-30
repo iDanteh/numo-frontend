@@ -175,14 +175,14 @@
               <!-- Historial de abonos de sus remisiones hasta que quedó saldada (2026-11-10) -->
               <ng-container *ngFor="let h of r.historialAbonos ?? []">
                 <!-- FECHA | CLIENTE | movimiento… (2026-11-10) -->
-                <tr *ngFor="let a of h.abonos" class="pf-abono">
+                <tr *ngFor="let a of abonosDe(r, h)" class="pf-abono">
                   <td>{{ a.fecha | date:'d/M/yy':'-0600' }}</td>
                   <td>{{ r.cliente || 'CLIENTE NO IDENTIFICADO' }}</td>
-                  <td [attr.colspan]="columnas - 2">↳ {{ a.movimiento }}<span *ngIf="a.forma"> · {{ a.forma }}</span><span *ngIf="r.historialAbonos!.length > 1"> · REM {{ h.remision }}</span><span *ngIf="a.idNumo"> · ID NUMO {{ a.idNumo }}</span>
+                  <td [attr.colspan]="columnas - 2">↳ {{ a.movimiento }}<span *ngIf="a.forma"> · {{ a.forma }}</span><span *ngIf="r.historialAbonos!.length > 1 || r.efectivoDeVenta"> · REM {{ h.remision }}</span><span *ngIf="a.idNumo"> · ID NUMO {{ a.idNumo }}</span>
                     — {{ a.importe < 0 ? 'CARGO ' : '' }}{{ (a.importe < 0 ? -a.importe : a.importe) | currency:'MXN':'symbol-narrow' }}
                     · saldo pendiente a esa fecha {{ a.saldo | currency:'MXN':'symbol-narrow' }}</td>
                 </tr>
-                <tr class="pf-abono-cierre" [class.pf-abono-cierre--saldada]="h.saldadaEl">
+                <tr *ngIf="!r.efectivoDeVenta" class="pf-abono-cierre" [class.pf-abono-cierre--saldada]="h.saldadaEl">
                   <td></td>
                   <td>{{ r.cliente || 'CLIENTE NO IDENTIFICADO' }}</td>
                   <td [attr.colspan]="columnas - 2">

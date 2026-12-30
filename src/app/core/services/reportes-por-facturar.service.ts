@@ -36,6 +36,8 @@ export interface DepositoMostrador {
   deKore?: boolean;
   /** 2026-11-10: abonos de cada remisión (Kore) hasta que quedó saldada. */
   historialAbonos?: HistorialAbonos[];
+  /** 2026-12-30: renglón del efectivo de caja de un pago mixto — los movimientos que son suyos. */
+  efectivoDeVenta?: string[];
 }
 
 export interface AbonoRemision {
