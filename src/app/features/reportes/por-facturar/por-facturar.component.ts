@@ -339,7 +339,8 @@ export class PorFacturarComponent implements OnInit, OnDestroy {
   }
 
   /** Efectivo de caja de un pago mixto: solo su cobro; el historial completo va en el depósito de su venta (2026-12-30). */
-  abonosDe(r: { efectivoDeVenta?: string[] }, h: HistorialAbonos): AbonoRemision[] {
+  abonosDe(r: { efectivoDeVenta?: string[]; detalleEnDeposito?: boolean }, h: HistorialAbonos): AbonoRemision[] {
+    if (r.detalleEnDeposito) return [];
     const suyo = r.efectivoDeVenta;
     return suyo ? h.abonos.filter(a => a.importe > 0 && suyo.includes(a.movimiento)) : h.abonos;
   }
