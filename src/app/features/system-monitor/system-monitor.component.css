@@ -72,6 +72,9 @@
 .sm-kpi-value { font-family: 'DM Mono', monospace; font-size: 1.35rem; font-weight: 700; color: var(--sm-gray-700); font-variant-numeric: tabular-nums; }
 .sm-kpi.tone-warn     .sm-kpi-value { color: var(--sm-tone-warn); }
 .sm-kpi.tone-critical .sm-kpi-value { color: var(--sm-tone-critical); }
+/* "Último reinicio" es texto (una frase), no un número — tamaño más chico que el
+   resto de los KPI numéricos para que no se desborde la tarjeta. */
+.sm-kpi-value-text { font-family: inherit; font-size: .88rem; font-weight: 600; font-variant-numeric: normal; line-height: 1.25; }
 .sm-vdivider { width: 1px; align-self: stretch; background: rgba(18, 32, 52, .08); flex-shrink: 0; }
 
 /* ── Gráfico ──────────────────────────────────────────────────────────────── */
@@ -84,6 +87,16 @@
 }
 .sm-chart-title { font-size: .85rem; font-weight: 600; color: var(--sm-gray-700); margin: 0 0 .7rem; }
 .sm-chart-holder { height: 260px; }
+
+/* Botón "Restablecer zoom" (Histórico / Histórico de errores) — mismo rol que su
+   equivalente en bank-corte-panel.component.css, redeclarado acá porque este módulo
+   no comparte clases con Banks (ver nota de :host arriba). */
+.sm-zoom-reset {
+  font-size: .78rem; font-weight: 600; color: var(--sm-gray-700);
+  background: #fff; border: 1px solid var(--sm-gray-200); border-radius: 8px;
+  padding: .35rem .7rem; cursor: pointer; margin-bottom: .6rem;
+}
+.sm-zoom-reset:hover { background: var(--sm-gray-50); }
 
 /* ── Tarjetas de salud ────────────────────────────────────────────────────── */
 .sm-health-row { display: flex; gap: .9rem; flex-wrap: wrap; }
