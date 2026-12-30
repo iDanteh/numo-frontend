@@ -6,7 +6,7 @@ import { CentrosCostoService, CentroCosto } from '../../../core/services/centros
 import { EntidadActivaService } from '../../../core/services/entidad-activa.service';
 import { ToastService } from '../../../core/services/toast.service';
 import {
-  ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, DetalleFicha, GlobalMostradorFicha,
+  ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, CorteFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
   FichaConDepositos, DepositoDeFicha, VentaPorMover, ResultadoMoverFicha,
 } from '../../../core/services/reportes-por-facturar.service';
@@ -867,7 +867,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
   private mostrarGuardada(g: FichaGuardada): void {
     this.ficha = {
       generadoEn: g.createdAt, centroCostoId: g.centroCostoId, sucursal: g.sucursal, series: g.series,
-      fechaInicio: g.fechaInicio, fechaFin: g.fechaFin, cortes: g.cortes, totales: g.totales, detalle: g.detalle,
+      fechaInicio: g.fechaInicio, fechaFin: g.fechaFin, cortes: g.cortes, totales: g.totales, detalle: g.detalle, diasAnteriores: g.diasAnteriores,
       yaEnFicha: [], incompleta: false, advertencias: null, anexoActualizadoEn: g.anexoActualizadoEn ?? null,
       folio: g.folio, estado: g.estado, guardada: g, retiroEfectivoInformativo: !!g.retiroEfectivoInformativo,
       salidasInformativas: !!g.salidasInformativas,
@@ -1205,6 +1205,33 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return f.totales.mostradorKoreEfectivo == null ? 0 : (f.totales.pendienteFacturarEfectivo ?? 0);
   }
 
+  /** Renglón que se separa: cobrado un día anterior y facturado el día de la ficha. Las ventas agregadas ya van aparte. */
+  private esDiaAnterior(d: { cobradoEl?: string | null; saldoFavorDe?: unknown; concepto: string }): boolean {
+    return !!d.cobradoEl && !d.saldoFavorDe && CONCEPTOS_QUITABLES.has(d.concepto);
+  }
+
+  /**
+   * Lo cobrado en días anteriores y facturado hoy (2026-12-30, pedido del usuario: "que sume pero sepáralo"):
+   * se saca de Consignación, Efectivo facturado… y va en su propio renglón; el total no cambia.
+   */
+  separado(f: FichaVista, concepto?: string, corte?: CorteFicha): number {
+    const xs = (f.detalle ? f.detalle.filter(d => this.esDiaAnterior(d)) : f.diasAnteriores ?? [])
+      .filter(d => (!concepto || d.concepto === concepto) && (!corte || (d.dia === corte.dia && d.serie === corte.serie)));
+    return Math.round(xs.reduce((s, d) => s + (d.importe || 0), 0) * 100) / 100;
+  }
+
+  /** Importe de un renglón de la primera hoja, sin lo de días anteriores. */
+  importeRenglon(f: FichaVista, clave: keyof MontosFicha, corte?: CorteFicha): number {
+    const total = Number((corte ?? f.totales)?.[clave] ?? 0);
+    return Math.round((total - this.separado(f, clave as string, corte)) * 100) / 100;
+  }
+
+  /** Primer y último día en que se cobró lo de días anteriores. */
+  diasSeparados(f: FichaVista): { desde: string; hasta: string } | null {
+    const dias = (f.detalle ? f.detalle.filter(d => this.esDiaAnterior(d)) : f.diasAnteriores ?? []).map(d => d.cobradoEl as string).sort();
+    return dias.length ? { desde: dias[0], hasta: dias[dias.length - 1] } : null;
+  }
+
   /** "Cobrado en días anteriores, facturado hoy" por día de cobro (2026-11-27), del anexo. */
   /**
    * Desglose de "Recibí efectivo" (2026-12-01, pedido del usuario: "dame el desglose… y ponle si está
@@ -1304,7 +1331,10 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     if (cache && cache.detalle === f.detalle) return cache.grupos;
     const detalle = f.detalle ?? [];
     const orden: { clave: string; etiqueta: string; filtro?: (d: DetalleFicha) => boolean }[] =
-      this.renglonesDe(f).map(r => ({ clave: r.clave, etiqueta: r.etiqueta }));
+      this.renglonesDe(f).filter(r => !r.resta).map(r => ({ clave: r.clave, etiqueta: r.etiqueta, filtro: d => !this.esDiaAnterior(d) }));
+    // 2026-12-30 (pedido del usuario): en su propia tabla, igual que en la primera hoja.
+    orden.push({ clave: 'diasAnteriores', etiqueta: 'Cobrado en días anteriores, facturado hoy — sí suma al total a depositar', filtro: d => this.esDiaAnterior(d) });
+    orden.push(...this.renglonesDe(f).filter(r => r.resta).map(r => ({ clave: r.clave as string, etiqueta: r.etiqueta })));
     // 2026-12-28 (pedido del usuario): cobros cuya factura está cancelada y no tienen otra vigente.
     orden.push({ clave: 'facturaCancelada', etiqueta: 'FACTURA CANCELADA — no suma al total a depositar; falta aclarar el efectivo o volver a facturar' });
     if (this.esFichaNueva(f)) {
@@ -1336,7 +1366,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     orden.push({ clave: 'ventaQuitada', etiqueta: 'Ventas retiradas de la ficha — no suman (motivo en cada renglón)' });
     const grupos: GrupoAnexo[] = [];
     for (const r of orden) {
-      const filas = detalle.filter(d => d.concepto === r.clave && (!r.filtro || r.filtro(d)));
+      const filas = detalle.filter(d => (r.clave === 'diasAnteriores' || d.concepto === r.clave) && (!r.filtro || r.filtro(d)));
       if (filas.length) grupos.push({ clave: r.clave, etiqueta: r.etiqueta, corta: this.etiquetaCorta(r.etiqueta), filas, total: this.sumaImportes(filas), totalFacturado: this.sumaFacturado(filas) });
     }
     const conocidas = new Set(orden.map(r => r.clave));

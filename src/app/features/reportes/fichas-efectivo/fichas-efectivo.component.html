@@ -724,7 +724,12 @@
                el total a entregar los sigue restando igual (viene calculado del backend). -->
           <tr *ngFor="let r of renglonesFicha(f)">
             <td>{{ r.etiqueta }}</td>
-            <td class="num">{{ (f.totales[r.clave] ?? 0) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ importeRenglon(f, r.clave) | currency:'MXN':'symbol-narrow' }}</td>
+          </tr>
+          <!-- 2026-12-30 (pedido del usuario): "que sume pero sepáralo"; antes venía dentro de Consignación facturada, etc. -->
+          <tr *ngIf="diasSeparados(f) as ds" class="fe-dias-anteriores">
+            <td>Cobrado en días anteriores, facturado hoy <span class="fe-subtotal__nota">({{ ds.desde === ds.hasta ? 'cobrado el ' : 'cobrado del ' }}{{ ds.desde | date:'dd/MM/yy':'UTC' }}{{ ds.desde === ds.hasta ? '' : ' al ' + (ds.hasta | date:'dd/MM/yy':'UTC') }}; sí suma)</span></td>
+            <td class="num">{{ separado(f) | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
           <tr class="fe-ficha__total">
             <td>TOTAL DE EFECTIVO A DEPOSITAR</td>
@@ -866,19 +871,20 @@
         <thead>
           <tr>
             <th>Día</th>
-            <th class="num">Facturado</th><th class="num">{{ esFichaNueva(f) ? 'Consig. facturada' : 'Consignación' }}</th><th class="num">Cobranza</th><th class="num">Abonos</th><th class="num">Miscelánea</th><th class="num">Otras suc.</th>
+            <th class="num">Facturado</th><th class="num">{{ esFichaNueva(f) ? 'Consig. facturada' : 'Consignación' }}</th><th class="num">Cobranza</th><th class="num">Abonos</th><th class="num">Miscelánea</th><th class="num">Otras suc.</th><th class="num" *ngIf="diasSeparados(f)" title="Cobrado en días anteriores y facturado ese día">Días ant.</th>
             <th class="num">Total a entregar</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let x of f.cortes">
             <td class="font-mono">{{ x.dia | date:'dd/MM/yy':'UTC' }}{{ f.series.length > 1 ? ' (' + x.serie + ')' : '' }}</td>
-            <td class="num">{{ x.efectivoFacturado | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ (esFichaNueva(f) ? (x.consignacionFacturada ?? 0) : x.efectivoPorFacturar) | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ x.cobranzaEfectivo | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ x.abonosEfectivo | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ x.miscelaneaEfectivo | currency:'MXN':'symbol-narrow' }}</td>
-            <td class="num">{{ (x.cobroOtraSucursal ?? 0) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ importeRenglon(f, 'efectivoFacturado', x) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ (esFichaNueva(f) ? importeRenglon(f, 'consignacionFacturada', x) : x.efectivoPorFacturar) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ importeRenglon(f, 'cobranzaEfectivo', x) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ importeRenglon(f, 'abonosEfectivo', x) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ importeRenglon(f, 'miscelaneaEfectivo', x) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num">{{ importeRenglon(f, 'cobroOtraSucursal', x) | currency:'MXN':'symbol-narrow' }}</td>
+            <td class="num" *ngIf="diasSeparados(f)">{{ separado(f, undefined, x) | currency:'MXN':'symbol-narrow' }}</td>
             <td class="num font-semibold">{{ x.totalEntregar | currency:'MXN':'symbol-narrow' }}</td>
           </tr>
         </tbody>
