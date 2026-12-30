@@ -4,7 +4,12 @@ import {
 } from '@angular/core';
 import { ConciliacionRealResultadoLinea } from '../../../../core/models/conciliacion-real.model';
 import { LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
-import { FASE_B_LABELS_UI, FaseBResumenUi, calcularFaseB, copiarAlPortapapeles } from './conciliacion-manual-ui.util';
+import { VerMovimientosPolizaEvent } from './conciliacion-manual-cruce-detalle.component';
+import {
+  FASE_B_LABELS_UI, FASE_B_REAL_KEYS, FaseBEstadoRealUi, FaseBResumenUi, calcularFaseB, calcularFaseBReal,
+  copiarAlPortapapeles, clasificarPorUmbral, UMBRAL_LOS_DEMAS, tienePolizaEncontrada,
+} from './conciliacion-manual-ui.util';
+import { DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 
 /** Etiqueta legible por `resultado` — mismas 6 categorías de línea que
  *  conciliacion-real-panel.component.ts#TABS (Fase A, sin 'sobra': esta vista solo
@@ -55,6 +60,11 @@ export type ModoInspeccion = 'fila' | 'panel';
 export class ConciliacionManualTablaComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() lineas: LineaConCruce[] = [];
 
+  /** Umbrales configurables de la pestaña Diferencia (Central de configuración ›
+   *  Bancos, Tarea 4) -- globales, el container los carga una sola vez (no dependen
+   *  de banco/mes) y los pasa acá tal cual. */
+  @Input() umbrales: DiferenciaUmbral[] = [];
+
   /** Justificación manual (pedido explícito del usuario, 2026-12-22): ÚNICA excepción de
    *  escritura de esta vista, ver conciliacion-manual.model.ts. Presentational puro sigue
    *  valiendo -- este componente solo EMITE la intención, el container (ConciliacionManualComponent)
@@ -94,6 +104,30 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
    *  filtroResultado, sin ida al backend (dataset chico: una corrida a la vez). */
   busqueda = '';
 
+  /** Filtro por rango de fechas sobre `linea.fecha` (ISO string) -- mismo criterio
+   *  en memoria que filtroResultado/busqueda, ambos límites opcionales e inclusivos.
+   *  `<input type="date">` entrega/espera 'yyyy-MM-dd', mismo formato que el prefijo
+   *  de un ISO string -- comparación lexicográfica de strings basta, sin parsear Date. */
+  fechaDesde: string | null = null;
+  fechaHasta: string | null = null;
+
+  /** Sub-filtro por umbral, SOLO relevante cuando `filtroResultado === 'diferencia'`
+   *  (ver seleccionarResultado): `null` = sin sub-filtro (todas las líneas de
+   *  Diferencia), o el `nombre` de un umbral / UMBRAL_LOS_DEMAS. */
+  filtroUmbral: string | null = null;
+
+  /** Filtros booleanos GLOBALES (a diferencia de filtroUmbral, no dependen de
+   *  `filtroResultado === 'diferencia'`): se combinan con TODOS los demás filtros. */
+  filtroPoliza = false;
+  filtroCxc = false;
+
+  /** Filtro por estado EXACTO de Fase B (pedido explícito del usuario, 2026-12-30) --
+   *  más preciso que "Con póliza"/"Con CxC" (que no distinguen "en espera" de "sin
+   *  póliza", ni dejan aislar "no aplica"). Usa `calcularFaseBReal`, NO `faseB(linea)`:
+   *  mismo motivo que `tienePolizaEncontrada` (el badge visual siempre es 'diferencia'
+   *  en la pestaña Diferencia, sin importar el estado real). */
+  filtroFaseB: 'todos' | FaseBEstadoRealUi = 'todos';
+
   /** "En fila" (acordeón inline, comportamiento histórico) vs "Panel lateral"
    *  (inspector fijo al costado, sin reflow de las filas de abajo) — mismo detalle
    *  de 3 etapas en ambos modos (`<ng-template #etapasTpl>`). */
@@ -117,6 +151,11 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   /** Modal de vinculación simplificado -- null cuando está cerrado, igual que
    *  `diferenciaAbierta`. Solo necesita el movimiento (no la línea completa). */
   vincularAbierto: MovimientoConCxcs | null = null;
+
+  /** "Ver movimientos de la póliza" (pedido explícito del usuario, 2026-12-30) -- igual
+   *  que `vincularAbierto`, el modal hace su propia llamada HTTP; acá solo se guarda qué
+   *  póliza/CxC se clickeó. */
+  polizaMovimientosAbierto: VerMovimientosPolizaEvent | null = null;
 
   private _expandedIdx = new Set<number>();
 
@@ -153,6 +192,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     this.panelAbierto = null;
     this.diferenciaAbierta = null;
     this.vincularAbierto = null;
+    this.polizaMovimientosAbierto = null;
     this._expandedIdx.clear();
     // Cualquier edición de justificación en curso apunta a un objeto `MovimientoConCxcs`
     // de la corrida anterior -- igual que el resto del estado de inspección de arriba, se
@@ -179,6 +219,11 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     return Object.keys(RESULTADO_LABELS) as ConciliacionRealResultadoLinea[];
   }
 
+  /** Claves para poblar el dropdown del filtro "Fase B" -- mismo criterio que
+   *  `resultadoKeys` para Fase A. Las labels ya están expuestas más abajo como
+   *  `FASE_B_LABELS_UI` (usadas por el badge de la columna). */
+  readonly faseBRealKeys = FASE_B_REAL_KEYS;
+
   /** Líneas sin movimientos (falta/fuera_mes) quedan fuera en cuanto se filtra por
    *  Facturado/No facturado: no tienen ningún CxC con el que coincidir.
    *
@@ -187,15 +232,53 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
    *  veces por ciclo (el `*ngIf` de "sin resultados" y el `*ngFor`), así que sin cache
    *  se filtraba 2 veces lo mismo en cada tecla del buscador. */
   get lineasFiltradas(): LineaConCruce[] {
-    const clave = `${this.filtroResultado}|${this.busqueda}`;
+    const clave = `${this.filtroResultado}|${this.busqueda}|${this.fechaDesde}|${this.fechaHasta}|${this.filtroUmbral}`
+      + `|${this.filtroPoliza}|${this.filtroCxc}|${this.filtroFaseB}`;
     if (this.lineas !== this._filtradasCacheLineas || clave !== this._filtradasCacheClave) {
       this._filtradasCacheLineas = this.lineas;
       this._filtradasCacheClave = clave;
       this._filtradasCache = this.lineas.filter(
-        (linea) => this._coincideResultado(linea) && this._coincideBusqueda(linea),
+        (linea) => this._coincideResultado(linea) && this._coincideBusqueda(linea)
+          && this._coincideFecha(linea) && this._coincideUmbral(linea)
+          && this._coincidePoliza(linea) && this._coincideCxc(linea) && this._coincideFaseB(linea),
       );
     }
     return this._filtradasCache;
+  }
+
+  /** Umbral de una línea 'diferencia' (ver clasificarPorUmbral) -- `null` para
+   *  cualquier otro `resultado`, donde el sub-filtro por umbral no aplica. */
+  umbralDe(linea: LineaConCruce): string | null {
+    return linea.resultado === 'diferencia' ? clasificarPorUmbral(linea.diferencia ?? 0, this.umbrales) : null;
+  }
+
+  /** Sub-tabs de umbral (solo visibles con filtroResultado==='diferencia', ver el
+   *  template): un pill por umbral configurado + "Los demás" al final, con el conteo
+   *  en vivo SOLO sobre las líneas 'diferencia' de `lineas[]` (sin el resto de filtros
+   *  -- mismo criterio que conteoPorResultado). */
+  get conteoPorUmbral(): { nombre: string; total: number }[] {
+    const totales = new Map<string, number>();
+    for (const u of this.umbrales) totales.set(u.nombre, 0);
+    totales.set(UMBRAL_LOS_DEMAS, 0);
+
+    for (const linea of this.lineas) {
+      if (linea.resultado !== 'diferencia') continue;
+      const nombre = clasificarPorUmbral(linea.diferencia ?? 0, this.umbrales);
+      totales.set(nombre, (totales.get(nombre) ?? 0) + 1);
+    }
+
+    const ordenados = [...this.umbrales].sort((a, b) => a.limiteSuperior - b.limiteSuperior);
+    return [...ordenados.map(u => ({ nombre: u.nombre, total: totales.get(u.nombre) ?? 0 })),
+      { nombre: UMBRAL_LOS_DEMAS, total: totales.get(UMBRAL_LOS_DEMAS) ?? 0 }];
+  }
+
+  /** Cambia `filtroResultado` desde el template (reemplaza la asignación directa
+   *  `filtroResultado = r` que tenían las pestañas de Fase A): al salir de
+   *  'diferencia' el sub-filtro por umbral deja de tener sentido -- sin este reset
+   *  quedaría un `filtroUmbral` fantasma filtrando en silencio otra pestaña. */
+  seleccionarResultado(r: FiltroResultado): void {
+    this.filtroResultado = r;
+    if (r !== 'diferencia') this.filtroUmbral = null;
   }
 
   /** Conteos en vivo por `resultado` (Fase A) sobre `lineas[]` SIN aplicar el resto
@@ -216,12 +299,20 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
   }
 
   get hayFiltrosActivos(): boolean {
-    return this.filtroResultado !== 'todos' || this.busqueda.trim() !== '';
+    return this.filtroResultado !== 'todos' || this.busqueda.trim() !== ''
+      || !!this.fechaDesde || !!this.fechaHasta || !!this.filtroUmbral
+      || this.filtroPoliza || this.filtroCxc || this.filtroFaseB !== 'todos';
   }
 
   limpiarFiltros(): void {
     this.filtroResultado = 'todos';
     this.busqueda = '';
+    this.fechaDesde = null;
+    this.fechaHasta = null;
+    this.filtroUmbral = null;
+    this.filtroPoliza = false;
+    this.filtroCxc = false;
+    this.filtroFaseB = 'todos';
   }
 
   private _coincideResultado(linea: LineaConCruce): boolean {
@@ -229,11 +320,59 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
     return linea.resultado === this.filtroResultado;
   }
 
+  /** Solo restringe cuando ya se está viendo la pestaña Diferencia -- en cualquier
+   *  otro `filtroResultado` el sub-filtro de umbral no aplica (ver seleccionarResultado,
+   *  que lo resetea a `null` al cambiar de pestaña). */
+  private _coincideUmbral(linea: LineaConCruce): boolean {
+    if (this.filtroResultado !== 'diferencia' || !this.filtroUmbral) return true;
+    return this.umbralDe(linea) === this.filtroUmbral;
+  }
+
+  /** Rango de fechas (ambos límites opcionales e inclusivos) -- compara solo la
+   *  porción 'yyyy-MM-dd' de `linea.fecha` (ISO, puede traer hora/offset): así un
+   *  `fechaHasta` de "el día X" incluye cualquier hora de ese mismo día, en vez de
+   *  compararse como string completo contra un `<input type="date">`, que solo
+   *  entrega la fecha pelada. */
+  private _coincideFecha(linea: LineaConCruce): boolean {
+    if (!this.fechaDesde && !this.fechaHasta) return true;
+    if (!linea.fecha) return false;
+
+    const fecha = linea.fecha.slice(0, 10);
+    if (this.fechaDesde && fecha < this.fechaDesde) return false;
+    if (this.fechaHasta && fecha > this.fechaHasta) return false;
+    return true;
+  }
+
+  /** "Con póliza" -- usa `tienePolizaEncontrada` (conciliacion-manual-ui.util.ts), NO
+   *  `faseB(linea).estado==='contabilizada'`: ese estado prioriza 'diferencia' para el
+   *  badge visual y por diseño nunca es 'contabilizada' en la pestaña Diferencia, aunque
+   *  la línea sí tenga póliza (bug real reportado 2026-12-30). */
+  private _coincidePoliza(linea: LineaConCruce): boolean {
+    if (!this.filtroPoliza) return true;
+    return tienePolizaEncontrada(linea);
+  }
+
+  /** "Con CxC vinculada" -- alguno de los movimientos de la línea trae al menos una CxC. */
+  private _coincideCxc(linea: LineaConCruce): boolean {
+    if (!this.filtroCxc) return true;
+    return linea.movimientos.some(m => m.cxcs.length > 0);
+  }
+
+  /** Filtro "Fase B" por estado exacto (pedido explícito del usuario, 2026-12-30) --
+   *  `calcularFaseBReal`, no `faseB(linea)`: mismo motivo que `_coincidePoliza`. */
+  private _coincideFaseB(linea: LineaConCruce): boolean {
+    if (this.filtroFaseB === 'todos') return true;
+    return calcularFaseBReal(linea).estado === this.filtroFaseB;
+  }
+
   /** Coincide por importe (depósito o retiro, el que no sea cero/null, comparado sin
    *  signo contra su representación en texto -- "5045" matchea "5045.73") o por folio
    *  NUMO de cualquiera de sus movimientos (substring, sin importar mayúsculas). */
   private _coincideBusqueda(linea: LineaConCruce): boolean {
-    const termino = this.busqueda.trim().toLowerCase();
+    // Tolera "$130,233.41" -- Math.abs(importe).toString() nunca trae "$" ni comas,
+    // así que sin esto el usuario tenía que pelar el monto a mano para que matcheara
+    // (bug real reportado: pegar el importe tal como aparece en el estado de cuenta).
+    const termino = this.busqueda.trim().toLowerCase().replace(/[$,]/g, '');
     if (!termino) return true;
 
     const importe = linea.deposito || linea.retiro;
@@ -260,6 +399,14 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   cerrarVincular(): void {
     this.vincularAbierto = null;
+  }
+
+  abrirMovimientosPoliza(ev: VerMovimientosPolizaEvent): void {
+    this.polizaMovimientosAbierto = ev;
+  }
+
+  cerrarMovimientosPoliza(): void {
+    this.polizaMovimientosAbierto = null;
   }
 
   /** El modal de vinculación ya persistió -- se cierra y se avisa al container para que
@@ -406,6 +553,7 @@ export class ConciliacionManualTablaComponent implements OnChanges, AfterViewIni
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.polizaMovimientosAbierto) { this.cerrarMovimientosPoliza(); return; }
     if (this.vincularAbierto) { this.cerrarVincular(); return; }
     if (this.diferenciaAbierta) { this.cerrarDiferencia(); return; }
     if (this.panelAbierto) { this.cerrarPanel(); }

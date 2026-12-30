@@ -10,13 +10,13 @@
           <button type="button" class="cmt-tab" role="tab"
                   [class.cmt-tab--activo]="filtroResultado === 'todos'"
                   [attr.aria-selected]="filtroResultado === 'todos'"
-                  (click)="filtroResultado = 'todos'">
+                  (click)="seleccionarResultado('todos')">
             Todos <span class="cmt-tab-count">{{ lineas.length }}</span>
           </button>
           <button type="button" class="cmt-tab" role="tab" *ngFor="let r of resultadoKeys"
                   [class.cmt-tab--activo]="filtroResultado === r"
                   [attr.aria-selected]="filtroResultado === r"
-                  (click)="filtroResultado = r">
+                  (click)="seleccionarResultado(r)">
             {{ RESULTADO_LABELS[r] }} <span class="cmt-tab-count">{{ conteoPorResultado[r] }}</span>
           </button>
         </div>
@@ -33,6 +33,31 @@
                   (click)="busqueda = ''">✕</button>
         </div>
 
+        <app-date-range-popover
+          [fechaInicio]="fechaDesde || ''" [fechaFin]="fechaHasta || ''"
+          variant="compact" placeholder="Rango de fechas"
+          (rangeChange)="fechaDesde = $event.fechaInicio || null; fechaHasta = $event.fechaFin || null">
+        </app-date-range-popover>
+
+        <label class="cmt-campo-faseb">
+          <span>Fase B</span>
+          <select [(ngModel)]="filtroFaseB" [ngModelOptions]="{standalone:true}" aria-label="Filtrar por estado de Fase B">
+            <option value="todos">Todos</option>
+            <option *ngFor="let k of faseBRealKeys" [value]="k">{{ FASE_B_LABELS_UI[k] }}</option>
+          </select>
+        </label>
+
+        <div class="cmt-check-grupo" role="group" aria-label="Filtros adicionales">
+          <label class="cmt-check">
+            <input type="checkbox" [(ngModel)]="filtroPoliza" [ngModelOptions]="{standalone:true}">
+            Con póliza
+          </label>
+          <label class="cmt-check">
+            <input type="checkbox" [(ngModel)]="filtroCxc" [ngModelOptions]="{standalone:true}">
+            Con CxC
+          </label>
+        </div>
+
         <div class="cmt-modo" role="group" aria-label="Modo de inspección">
           <button type="button" class="cmt-modo-btn" [class.cmt-modo-btn--activo]="modoInspeccion === 'fila'"
                   [attr.aria-pressed]="modoInspeccion === 'fila'" (click)="setModoInspeccion('fila')">
@@ -43,6 +68,22 @@
             Panel lateral
           </button>
         </div>
+      </div>
+
+      <!-- Fila 2: sub-tabs de umbral (solo con la pestaña "Diferencia" activa, Tarea 4
+           de Central de configuración › Bancos) -- "Los demás" siempre aparece último,
+           aunque su conteo sea 0, porque es la cubeta implícita, nunca se crea. -->
+      <div class="cmt-toolbar-fila cmt-umbrales" role="tablist" aria-label="Filtrar por umbral de diferencia"
+           *ngIf="filtroResultado === 'diferencia' && conteoPorUmbral.length">
+        <button type="button" class="cmt-umbral-pill" [class.cmt-umbral-pill--activo]="filtroUmbral === null"
+                [attr.aria-selected]="filtroUmbral === null" (click)="filtroUmbral = null">
+          Todos <span class="cmt-tab-count">{{ conteoPorResultado.diferencia }}</span>
+        </button>
+        <button type="button" class="cmt-umbral-pill" *ngFor="let u of conteoPorUmbral"
+                [class.cmt-umbral-pill--activo]="filtroUmbral === u.nombre"
+                [attr.aria-selected]="filtroUmbral === u.nombre" (click)="filtroUmbral = u.nombre">
+          {{ u.nombre }} <span class="cmt-tab-count">{{ u.total }}</span>
+        </button>
       </div>
     </div>
 
@@ -241,7 +282,8 @@
 
       <app-conciliacion-manual-cruce-detalle
         *ngFor="let cxc of mov.cxcs"
-        [cxc]="cxc">
+        [cxc]="cxc"
+        (verMovimientos)="abrirMovimientosPoliza($event)">
       </app-conciliacion-manual-cruce-detalle>
     </div>
   </div>
@@ -260,3 +302,11 @@
   (cerrado)="cerrarVincular()"
   (guardado)="onVincularGuardado()">
 </app-conciliacion-manual-vincular-modal>
+
+<app-conciliacion-manual-poliza-movimientos-modal
+  *ngIf="polizaMovimientosAbierto"
+  [polizaId]="polizaMovimientosAbierto.polizaId"
+  [serie]="polizaMovimientosAbierto.serie"
+  [folioExterno]="polizaMovimientosAbierto.folioExterno"
+  (cerrado)="cerrarMovimientosPoliza()">
+</app-conciliacion-manual-poliza-movimientos-modal>

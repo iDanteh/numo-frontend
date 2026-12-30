@@ -161,6 +161,12 @@
       <div class="cfg-box-grid-empty" *ngIf="configsFor(section.id).length === 0">
         Sin valores todavía en esta sección.
       </div>
+
+      <!-- Umbrales de diferencia (2026-12-29): solo en la sección "Bancos", solo para
+           quien administra Bancos -- no es un valor más de GlobalConfig, es su propio
+           catálogo CRUD (DiferenciaUmbral), ver umbrales-diferencia-config.component.ts. -->
+      <app-umbrales-diferencia-config *ngIf="section.clave === 'bancos' && auth.hasPermission('banks:admin')">
+      </app-umbrales-diferencia-config>
     </section>
 
     <!-- ══ Detalle: Lealtad — reusa LealtadConfigComponent tal cual (su lógica de

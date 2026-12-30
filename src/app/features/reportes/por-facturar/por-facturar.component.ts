@@ -12,7 +12,7 @@ import { EntidadActivaService } from '../../../core/services/entidad-activa.serv
 import { ToastService } from '../../../core/services/toast.service';
 import {
   ReportesPorFacturarService, ReportePorFacturarRow, ReportePorFacturarDetalle, FacturaMostrador,
-  AlmacenPorFacturar, BloquePorFacturar, SeccionPorFacturar,
+  AlmacenPorFacturar, BloquePorFacturar, SeccionPorFacturar, HistorialAbonos, AbonoRemision,
 } from '../../../core/services/reportes-por-facturar.service';
 
 /** Pestañas con el formato del Excel "MOSTRADOR 2026" del usuario (2026-10-29), cada una con su Excel. */
@@ -336,6 +336,12 @@ export class PorFacturarComponent implements OnInit, OnDestroy {
 
   depositosDe(bloques: BloquePorFacturar[]): number {
     return bloques.reduce((n, b) => n + b.grupos.reduce((m, g) => m + g.depositos.length, 0), 0);
+  }
+
+  /** Efectivo de caja de un pago mixto: solo su cobro; el historial completo va en el depósito de su venta (2026-12-30). */
+  abonosDe(r: { efectivoDeVenta?: string[] }, h: HistorialAbonos): AbonoRemision[] {
+    const suyo = r.efectivoDeVenta;
+    return suyo ? h.abonos.filter(a => a.importe > 0 && suyo.includes(a.movimiento)) : h.abonos;
   }
 
   /** Renglones de cada pestaña, para el contador. */

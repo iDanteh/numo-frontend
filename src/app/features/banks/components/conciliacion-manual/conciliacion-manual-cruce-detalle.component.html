@@ -13,11 +13,6 @@
   <div *ngIf="sinPoliza" class="cmcd-sin-poliza">Sin póliza encontrada</div>
 
   <ul *ngIf="!sinPoliza" class="cmcd-polizas">
-    <li *ngFor="let poliza of cxc.polizas">
-      Contabilizada en póliza N° {{ poliza.polizaNumero }}
-      <ng-container *ngIf="poliza.folioContpaq !== null">
-        ({{ etiquetaFolioContpaq(poliza.folioContpaq.tipo) }} {{ poliza.folioContpaq.folio }})
-      </ng-container>
-    </li>
+    <li *ngFor="let poliza of cxc.polizas">Contabilizada en <button type="button" class="cmcd-poliza-link" (click)="clickVerMovimientos(poliza)">póliza N° {{ poliza.polizaNumero }}</button><ng-container *ngIf="poliza.folioContpaq !== null"> ({{ etiquetaFolioContpaq(poliza.folioContpaq.tipo) }} {{ poliza.folioContpaq.folio }})</ng-container></li>
   </ul>
 </div>

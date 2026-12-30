@@ -19,7 +19,7 @@
  * setFichaEfectivoIds/removeFichaEfectivoId, setFicha/deleteFicha) -- ninguno nuevo.
  */
 
-import { ConciliacionRealResultadoLinea } from './conciliacion-real.model';
+import { ConciliacionRealResultadoLinea, ConciliacionRealUsuarioSnapshot } from './conciliacion-real.model';
 
 /** CONTPAQ lleva folio de contado y de crédito en columnas separadas -- un folio
  *  pelado es ambiguo, por eso elegirFolioContpaq ahora dice también de cuál tipo es. */
@@ -82,6 +82,16 @@ export interface MovimientoConCxcs {
   justificacionManual: string | null;
   justificacionManualNombre: string | null;
   justificacionManualAt: string | null;
+  /** Identificado por una fuente especial (traspaso interno / compensación-interés
+   *  bancario / Netpay) que NUNCA tiene una CxC real que facturar -- para estos 3
+   *  casos, `cxcs` vacío (o sin póliza) es el estado FINAL y correcto, no "sin
+   *  resolver" (bug real, BBVA folio 067766, conciliacion-real.service.js backend). */
+  identificadoPorFuenteEspecial: boolean;
+  /** Estatus CRUDO de Numo (BankMovement.model.js#status) -- NO confundir con
+   *  `resultado` de la línea (Fase A, calculado cruzando contra el estado de cuenta)
+   *  ni con Fase B (pólizas CONTPAQ, ver conciliacion-manual-ui.util.ts#calcularFaseB):
+   *  son 3 conceptos distintos. `null` cuando el BankMovement no trae el dato. */
+  status: 'no_identificado' | 'identificado' | 'otros' | 'reclasificado' | null;
   cxcs: CxcConPolizas[];
 }
 
@@ -98,6 +108,36 @@ export interface LineaConCruce {
   movimientos: MovimientoConCxcs[];
 }
 
+/** Una línea real de poliza_movimientos (CONTPAQ) — GET
+ *  /conciliacion-real/polizas/:polizaId/movimientos (2026-12-30, pedido explícito del
+ *  usuario: "consultar los movimientos que tiene registrados dicha póliza", solo
+ *  lectura). `esLaLineaBuscada` ya viene calculado por el backend (mismo criterio de
+ *  match que poliza-busqueda-por-cxc.repository.js: serieVentaTicket-folioVentaTicket,
+ *  nunca por `.serie`) -- el frontend no duplica esa lógica. */
+export interface PolizaMovimientoDetalle {
+  id: number;
+  orden: number;
+  cuenta: { codigo: string; nombre: string } | null;
+  concepto: string;
+  debe: number;
+  haber: number;
+  centroCosto: { clave: string; sucursal: string } | string | null;
+  serieVentaTicket: string | null;
+  folioVentaTicket: string | null;
+  facturaUuid: string | null;
+  esLaLineaBuscada: boolean;
+}
+
+/** Respuesta completa de GET /conciliacion-real/polizas/:polizaId/movimientos. */
+export interface PolizaConMovimientosDetalle {
+  polizaId: number;
+  polizaNumero: number;
+  tipo: string;
+  fecha: string;
+  estado: 'borrador' | 'contabilizada' | 'cancelada';
+  movimientos: PolizaMovimientoDetalle[];
+}
+
 /** Respuesta de GET /conciliacion-real/corridas/:runId/cruce-polizas, o de
  *  GET /conciliacion-real/cruce-sin-estado-cuenta (decisión de sesión 2026-12-24,
  *  "Conciliación Manual sin estado de cuenta") -- mismo shape, `runId: null` en
@@ -110,4 +150,29 @@ export interface CruceConPolizasResponse {
   year: number;
   month: number;
   lineas: LineaConCruce[];
+}
+
+/** ConciliacionBorrador.origen (numo-backend) -- 'cron' (snapshot diario automático,
+ *  8PM México) o 'manual' (botón "Guardar progreso" de esta misma pantalla). */
+export type ConciliacionBorradorOrigen = 'cron' | 'manual';
+
+/** Mismos 3 conteos que ConciliacionBorrador.resumen (backend) -- solo
+ *  'registrado'/'diferencia'/'total': a diferencia de ConciliacionRealResumen, en el
+ *  modo "sin estado de cuenta" ninguna línea puede ser 'conciliado' todavía (cap
+ *  incondicional de obtenerCruceSinEstadoCuenta), así que esas otras categorías no
+ *  aplican acá. */
+export interface ConciliacionBorradorResumen {
+  registrado: number;
+  diferencia: number;
+  total: number;
+}
+
+/** Un snapshot ya tomado para un banco+mes -- GET /conciliacion-real/snapshot-borrador.
+ *  Decisión de sesión 2026-12-29: lista simple (fecha/origen/resumen), sin detalle por
+ *  línea (`lineas[]` del documento no viaja acá, deliberadamente fuera de alcance). */
+export interface ConciliacionBorradorSnapshot {
+  dia: string;
+  origen: ConciliacionBorradorOrigen;
+  usuario: ConciliacionRealUsuarioSnapshot;
+  resumen: ConciliacionBorradorResumen;
 }

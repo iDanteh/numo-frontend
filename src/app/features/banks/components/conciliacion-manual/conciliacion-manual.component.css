@@ -141,6 +141,31 @@
   border-radius: 8px; padding: .55rem .8rem; margin-bottom: .6rem;
 }
 
+/* Aviso "sin estado de cuenta" (pedido explícito del usuario, 2026-12-30): más discreto
+   que .cm-banner-reemplazada (borde izquierdo en vez de relleno completo, sin negrita
+   de fondo) y colapsable a .cm-sinec-pill -- deliberadamente NO comparte clase con los
+   banners de arriba, esos sí deben seguir siendo prominentes (reemplazo de corrida,
+   error al exportar). */
+.cm-sinec-banner {
+  display: flex; align-items: flex-start; gap: .5rem; font-size: 11.5px; line-height: 1.4;
+  color: var(--cm-ink-muted); background: var(--cm-surface);
+  border: 1px solid var(--cm-line); border-left: 3px solid var(--cm-amber-dot);
+  border-radius: 6px; padding: .45rem .6rem; margin-bottom: .6rem;
+}
+.cm-sinec-banner strong { color: var(--cm-ink); }
+.cm-sinec-cerrar {
+  flex-shrink: 0; margin-left: auto; border: none; background: none; color: var(--cm-ink-subtle);
+  font-size: 11px; cursor: pointer; padding: 0 .15rem; line-height: 1.4;
+}
+.cm-sinec-cerrar:hover { color: var(--cm-ink); }
+
+.cm-sinec-pill {
+  display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; font-family: inherit;
+  color: var(--cm-ink-subtle); background: none; border: none; cursor: pointer;
+  padding: 0 0 .5rem; text-align: left;
+}
+.cm-sinec-pill:hover { color: var(--cm-amber); }
+
 .cm-body { min-width: 0; }
 
 .cm-state { font-size: 12px; color: var(--cm-ink-subtle); padding: .6rem 0; }
@@ -165,6 +190,47 @@
   color: var(--cm-accent); text-decoration: underline; text-underline-offset: 3px;
 }
 .cm-empty-btn-secundario:hover { background: var(--cm-accent-soft); text-decoration-color: transparent; }
+
+/* ── "Guardar progreso" + lista de snapshots (decisión de sesión 2026-12-29,
+     persistencia sin estado de cuenta) — reusa los tokens --cm-* ya declarados en
+     .cm-wrap, mismo lenguaje visual que el resto de la pantalla. ──────────────── */
+.cm-borrador-barra { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.cm-borrador-btn {
+  border: 1px solid var(--cm-line); border-radius: 7px; padding: .4rem .8rem;
+  background: var(--cm-surface); color: var(--cm-accent); font-size: 12.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer; transition: border-color .12s, background .12s;
+}
+.cm-borrador-btn:hover:not(:disabled) { border-color: var(--cm-accent); background: var(--cm-accent-soft); color: var(--cm-accent-hover); }
+.cm-borrador-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Toggle del panel "Progreso guardado" -- ghost/secundario, sin borde de tarjeta,
+   misma altura que .cm-borrador-btn (mismo padding/font-size) para que ambos
+   queden alineados en la misma fila. */
+.cm-borrador-toggle {
+  display: inline-flex; align-items: center; gap: .4rem;
+  border: 1px solid transparent; border-radius: 7px; padding: .4rem .6rem;
+  background: none; color: var(--cm-ink-subtle); font-size: 12.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer; transition: background .12s, color .12s;
+}
+.cm-borrador-toggle:hover { background: var(--cm-line-subtle); color: var(--cm-ink); }
+.cm-borrador-badge {
+  background: var(--cm-accent); color: #fff; font-size: 10px; font-weight: 700;
+  border-radius: 999px; padding: .05rem .4rem; font-family: var(--cm-font-mono);
+}
+
+.cm-borrador-panel {
+  background: var(--cm-surface); border: 1px solid var(--cm-line); border-radius: 10px;
+  padding: .8rem 1rem; margin-bottom: .75rem;
+}
+.cm-borrador-titulo { font-family: var(--cm-font-display); font-size: .9rem; font-weight: 700; color: var(--cm-ink); margin: 0 0 .5rem; }
+.cm-borrador-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cm-borrador-fila {
+  display: flex; align-items: center; gap: 1rem; font-size: 12px; color: var(--cm-ink-muted);
+  padding: .4rem 0; border-bottom: 1px solid var(--cm-line-subtle);
+}
+.cm-borrador-fila:last-child { border-bottom: none; }
+.cm-borrador-fecha { font-family: var(--cm-font-mono); font-variant-numeric: tabular-nums; color: var(--cm-ink-subtle); }
+.cm-borrador-resumen { margin-left: auto; color: var(--cm-ink-subtle); }
 
 /* ── Skeleton rows (solo mientras cruceLoading, manteniendo ancho/alto de las
      primeras filas de la tabla real) ───────────────────────────────────────── */

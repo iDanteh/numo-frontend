@@ -41,6 +41,51 @@
   opacity: .85;
 }
 
+/* Filtro por rango de fechas: migrado a <app-date-range-popover> (2026-12-30, pedido
+   explícito del usuario) -- mismo componente reutilizable que banks.component/
+   report-panel/transferencias-caja-panel/netpay-panel, variant="compact" (pill de
+   toolbar, no de formulario) porque .cmt-toolbar-fila es un flex-row de controles
+   cortos, igual que el toolbar de banks.component. */
+
+/* Filtro "Fase B" por estado exacto (pedido explícito del usuario, 2026-12-30) --
+   mismo lenguaje visual de tarjeta con borde que el resto de controles de esta barra. */
+.cmt-campo-faseb {
+  display: flex; align-items: center; gap: .35rem; flex-shrink: 0; font-size: 11px;
+  font-weight: 600; color: var(--cm-ink-subtle, #64748B);
+  background: var(--cm-surface, #fff); border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px;
+  padding: .3rem .5rem;
+}
+.cmt-campo-faseb select {
+  border: none; outline: none; font-size: 11.5px; font-family: inherit; font-weight: 600;
+  color: var(--cm-ink, #0F172A); background: transparent; cursor: pointer;
+}
+
+/* Filtros booleanos ("Con póliza"/"Con CxC") -- misma tarjeta con borde que
+   .cmt-campo-faseb, para no desentonar con el resto de controles de esta barra. */
+.cmt-check-grupo {
+  display: flex; align-items: center; gap: .7rem; flex-shrink: 0;
+  background: var(--cm-surface, #fff); border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; padding: .4rem .65rem;
+}
+.cmt-check {
+  display: inline-flex; align-items: center; gap: .3rem; font-size: 11.5px; font-weight: 600;
+  color: var(--cm-ink-muted, #475569); cursor: pointer; user-select: none;
+}
+.cmt-check input { accent-color: var(--cm-accent, #1D4ED8); cursor: pointer; }
+
+/* Sub-tabs de umbral (Tarea 4, dentro de la pestaña Diferencia) -- mismo lenguaje
+   visual que .cmt-tab pero más chico y sutil, para marcar que es un sub-nivel. */
+.cmt-umbrales { gap: .3rem; padding-top: 0; }
+.cmt-umbral-pill {
+  display: inline-flex; align-items: center; gap: .3rem; border: 1px solid var(--cm-line, #E2E8F0);
+  background: var(--cm-surface-muted, #F8FAFC); border-radius: 999px; padding: .2rem .6rem; font-size: 11px;
+  font-weight: 600; color: var(--cm-ink-muted, #475569); font-family: inherit; cursor: pointer;
+  transition: border-color .12s, background .12s, color .12s;
+}
+.cmt-umbral-pill:hover { border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8); }
+.cmt-umbral-pill--activo {
+  background: var(--cm-accent-soft, #EFF6FF); border-color: var(--cm-accent, #1D4ED8); color: var(--cm-accent, #1D4ED8);
+}
+
 .cmt-modo { display: flex; border: 1px solid var(--cm-line, #E2E8F0); border-radius: 7px; overflow: hidden; flex-shrink: 0; }
 .cmt-modo-btn {
   border: none; background: var(--cm-surface, #fff); color: var(--cm-ink-muted, #475569); font-size: 11.5px;

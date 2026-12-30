@@ -824,7 +824,8 @@
                   <tr><th>Día</th><th>Remisión</th><th>Cliente</th><th>Factura</th><th>Cobro</th><th class="num">Importe</th><th>Facturado</th></tr>
                 </thead>
                 <tbody>
-                  <tr *ngFor="let d of s.filas">
+                  <ng-container *ngFor="let d of s.filas">
+                  <tr>
                     <td class="font-mono">{{ d.dia | date:'dd/MM/yy':'UTC' }}</td>
                     <td class="font-mono">{{ d.remision || '—' }}</td>
                     <td>{{ d.cliente || '—' }}</td>
@@ -833,6 +834,10 @@
                     <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                     <td class="fe-fact" [class.fe-fact--si]="estaFacturado(d)" [class.fe-fact--no]="!estaFacturado(d)">{{ estaFacturado(d) ? 'Sí' : 'No' }}</td>
                   </tr>
+                  <tr *ngIf="d.pagoMixto" class="fe-mixto">
+                    <td colspan="7"><ng-container *ngTemplateOutlet="pagoMixtoTpl; context: { $implicit: d.pagoMixto }"></ng-container></td>
+                  </tr>
+                  </ng-container>
                   <tr *ngIf="!s.filas.length"><td colspan="7" class="fe-informativo">Sin cobros.</td></tr>
                   <tr class="fe-ficha__total">
                     <td colspan="5">Total {{ s.etiqueta }}<span *ngIf="s.sinFactura" class="fe-subtotal__nota"> · sin factura {{ s.sinFactura | currency:'MXN':'symbol-narrow' }}</span></td>
@@ -887,6 +892,14 @@
         <div class="fe-firma"><div class="fe-firma__linea"></div>Firma quien recibe</div>
       </div>
 
+      <!-- Pago mixto (2026-12-30): los demás pagos de la venta con su fecha. Solo informa, no suma. -->
+      <ng-template #pagoMixtoTpl let-m>
+        ↳ Pago mixto:
+        <ng-container *ngFor="let p of m.pagos; let primero = first">{{ primero ? '' : ' + ' }}<b>{{ p.forma }}</b> {{ p.importe | currency:'MXN':'symbol-narrow' }}<span *ngIf="p.fecha"> el {{ p.fecha | date:'dd/MM/yy':'UTC' }}</span><span *ngIf="p.idNumo"> (depósito {{ p.idNumo }}{{ p.totalDeposito ? ' de ' + (p.totalDeposito | currency:'MXN':'symbol-narrow') : '' }})</span></ng-container>
+        <span *ngFor="let a of m.ajustes"> · {{ a.tipo }} {{ a.importe | currency:'MXN':'symbol-narrow' }}<span *ngIf="a.fecha"> el {{ a.fecha | date:'dd/MM/yy':'UTC' }}</span></span>
+        <span *ngIf="m.saldadaEl"> · Saldada el {{ m.saldadaEl | date:'dd/MM/yy':'UTC' }}</span>
+      </ng-template>
+
       <!-- Anexo: rastro venta → factura / global -->
       <div class="fe-anexo" *ngIf="puedeAnexo && f.detalle">
         <div class="fe-ficha__sub fe-anexo__titulo">
@@ -912,7 +925,8 @@
                 <tr><th>Día</th><th>Tipo de venta</th><th>Remisión</th><th>Cliente</th><th>Factura / global</th><th>Cobro</th><th class="num">Cobrado</th><th class="num" title="Cobrado menos la BN de la global: es lo que suma y se deposita">Facturado</th></tr>
               </thead>
               <tbody>
-                <tr *ngFor="let d of g.filas">
+                <ng-container *ngFor="let d of g.filas">
+                <tr>
                   <td class="font-mono">{{ d.dia | date:'dd/MM/yy':'UTC' }}<div *ngIf="d.cobradoEl" class="fe-anexo__tipo" title="Se cobró sin factura ese día; suma hoy porque hoy se timbró la global que lo ampara">cobrado {{ d.cobradoEl | date:'dd/MM/yy':'UTC' }}</div></td>
                   <td>{{ d.tipoVenta || '—' }}<div *ngIf="d.saldoDespues" class="fe-anexo__tipo">saldo {{ d.saldoDespues | currency:'MXN':'symbol-narrow' }}</div></td>
                   <td class="font-mono">{{ d.remision || '—' }}</td>
@@ -922,6 +936,10 @@
                   <td class="num">{{ d.importe | currency:'MXN':'symbol-narrow' }}</td>
                   <td class="num">{{ d.facturado != null ? (d.facturado | currency:'MXN':'symbol-narrow') : '—' }}</td>
                 </tr>
+                <tr *ngIf="d.pagoMixto" class="fe-mixto">
+                  <td colspan="8"><ng-container *ngTemplateOutlet="pagoMixtoTpl; context: { $implicit: d.pagoMixto }"></ng-container></td>
+                </tr>
+                </ng-container>
                 <tr class="fe-ficha__total">
                   <td colspan="6">Total {{ g.corta }}</td>
                   <td class="num">{{ g.total | currency:'MXN':'symbol-narrow' }}</td>
@@ -1110,6 +1128,7 @@
   .fe-recibi__det td:first-child { padding-left: 1.75rem; }
   .fe-subtotal td { font-weight: 600; border-top: 1px dashed #94a3b8; }
   .fe-subtotal__nota { font-weight: 400; color: #64748b; font-size: .85em; }
+  .fe-ficha__tabla tr.fe-mixto td { font-size: .68rem; font-style: italic; color: #64748b; padding-top: 0; border-top: 0; white-space: normal; }
   .fe-subtotal__global { padding-left: 1.5em !important; }
   .fe-ficha__recibido { display: flex; gap: 2rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
   .fe-ficha__sub { font-weight: 600; margin-bottom: .35rem; }

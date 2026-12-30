@@ -14,6 +14,8 @@ export interface ClienteDeCuenta {
   deFolio?:   string;
   /** Encontrado por el nombre del emisor en el catálogo de clientes (nunca ha pagado desde esa cuenta) */
   deCatalogo?: boolean;
+  /** Nombre escrito por quien paga en el concepto del SPEI (2026-12-29). */
+  deConcepto?: boolean;
   /** 2026-12-14: cliente de la factura ya ligada a este depósito (al que aún le sobra). */
   deLigado?: string;
   /** 2026-12-14: otro cliente tiene ≥ 80 % de los pagos de esa cuenta; este se oculta tras "+N más". */
@@ -129,8 +131,9 @@ export interface DepositoSugerido {
 
 export interface VentaSugerida {
   /** saldo = saldo exacto · total = total exacto · suma = varias facturas · descuento = saldo con pronto pago ·
+   *  importe_unico = sin cliente probable: la única venta pendiente de Kore con ese saldo (solo pista) ·
    *  plataforma = Shopify / Stripe: venta(s) en línea menos la comisión · null = ninguna cuadra */
-  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'descuento_vencido' | 'plataforma' | null;
+  tipo:         'saldo' | 'total' | 'suma' | 'descuento' | 'descuento_vencido' | 'plataforma' | 'importe_unico' | null;
   rfc:          string | null;
   nombre:       string | null;
   cuentas:      { id: string; remision: string | null; factura: string | null; fecha: string | null; total: number; saldo: number; almacen: string | null; conDescuento?: ConDescuento | null }[];

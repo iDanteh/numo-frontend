@@ -4,7 +4,9 @@ import { ApiService } from './api.service';
 import {
   ConciliacionRealRun, ConciliacionRealRunListItem, ConciliacionRealCorrerResponse,
 } from '../models/conciliacion-real.model';
-import { CruceConPolizasResponse } from '../models/conciliacion-manual.model';
+import {
+  CruceConPolizasResponse, ConciliacionBorradorSnapshot, PolizaConMovimientosDetalle,
+} from '../models/conciliacion-manual.model';
 
 /**
  * Conciliación Bancaria contra Estado de Cuenta Real — Fase 6 (frontend), topic Engram
@@ -94,6 +96,42 @@ export class BankConciliacionRealService {
     return this.api.downloadBlob(
       `/banks/conciliacion-real/corridas/${encodeURIComponent(runId)}/export-poliza-ni`,
       { folio },
+    );
+  }
+
+  /** GET /banks/conciliacion-real/snapshot-borrador?banco=&year=&month= (banks:read,
+   *  misma gating que el resto de "Conciliación contra el estado de cuenta real") --
+   *  decisión de sesión 2026-12-29 ("Conciliación Bancaria: persistencia sin estado de
+   *  cuenta"): lista los snapshots ya tomados (cron o manuales) de un banco+mes. */
+  listarSnapshotsBorrador(banco: string, year: number, month: number): Observable<ConciliacionBorradorSnapshot[]> {
+    return this.api.get<ConciliacionBorradorSnapshot[]>(
+      '/banks/conciliacion-real/snapshot-borrador',
+      { banco, year, month },
+    );
+  }
+
+  /** POST /banks/conciliacion-real/snapshot-borrador (banks:read, misma gating) --
+   *  decisión de sesión 2026-12-29: botón "Guardar progreso" de Conciliación Manual
+   *  sin estado de cuenta. Toma un snapshot manual del cruce en vivo vigente. */
+  guardarSnapshotBorrador(banco: string, year: number, month: number): Observable<ConciliacionBorradorSnapshot> {
+    return this.api.post<ConciliacionBorradorSnapshot>(
+      '/banks/conciliacion-real/snapshot-borrador',
+      { banco, year, month },
+    );
+  }
+
+  /** GET /banks/conciliacion-real/polizas/:polizaId/movimientos?serie=&folioExterno=
+   *  (banks:read, misma gating que cruce-polizas) — pedido explícito del usuario
+   *  (2026-12-30): "ver los movimientos que tiene registrados dicha póliza" desde
+   *  Conciliación Manual, solo lectura. `serie`/`folioExterno` son los de la CxC que
+   *  el usuario estaba viendo — el backend los usa para marcar `esLaLineaBuscada`,
+   *  nunca se calcula acá. */
+  obtenerMovimientosPoliza(
+    polizaId: number, serie: string | null, folioExterno: string | null,
+  ): Observable<PolizaConMovimientosDetalle> {
+    return this.api.get<PolizaConMovimientosDetalle>(
+      `/banks/conciliacion-real/polizas/${encodeURIComponent(polizaId)}/movimientos`,
+      { serie, folioExterno },
     );
   }
 }

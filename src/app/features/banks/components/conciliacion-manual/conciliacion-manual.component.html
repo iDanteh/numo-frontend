@@ -17,10 +17,7 @@
           </a>
           <p class="cm-title">Conciliación Manual</p>
         </div>
-        <p class="cm-sub">
-          Cruza, por cada movimiento, la clasificación de Conciliación Real (Fase A) contra la
-          póliza CONTPAQ real encontrada (Fase B) — vista de solo lectura.
-        </p>
+        <p class="cm-sub">Fase A (Conciliación Real) vs. Fase B (póliza CONTPAQ) — solo lectura.</p>
       </div>
 
       <div class="cm-barra-controles">
@@ -112,12 +109,55 @@
     <div *ngIf="historialError" class="cm-state cm-state-error">{{ historialError }}</div>
 
     <ng-container *ngIf="runIdSeleccionado || modoSinEstadoCuenta">
-      <!-- Mismo criterio que el banner de "corrida reemplazada" de arriba: informativo,
-           puramente de lectura -- este modo nunca persiste nada en ConciliacionRealRun. -->
-      <div *ngIf="modoSinEstadoCuenta && cruce" class="cm-banner-reemplazada" role="status">
-        Estás viendo los movimientos de Numo <strong>sin estado de cuenta cargado</strong> — ningún
-        movimiento puede marcarse como "conciliado" todavía. Cuando se cargue el estado de cuenta
-        real de este banco y mes, los que empaten pasarán a "conciliado".
+      <!-- Colapsable (pedido explícito del usuario, 2026-12-30): el mensaje completo
+           molestaba a la vista -- colapsado por defecto queda una píldora de una sola
+           línea, clickeable para reabrirlo. -->
+      <button
+        type="button"
+        *ngIf="modoSinEstadoCuenta && cruce && sinEstadoCuentaBannerColapsado"
+        class="cm-sinec-pill"
+        (click)="sinEstadoCuentaBannerColapsado = false"
+      >ⓘ Sin estado de cuenta cargado — nada puede marcarse "conciliado" todavía</button>
+
+      <div *ngIf="modoSinEstadoCuenta && cruce && !sinEstadoCuentaBannerColapsado" class="cm-sinec-banner" role="status">
+        <span>
+          Estás viendo los movimientos de Numo <strong>sin estado de cuenta cargado</strong> — ningún
+          movimiento puede marcarse como "conciliado" todavía. Cuando se cargue el estado de cuenta
+          real de este banco y mes, los que empaten pasarán a "conciliado".
+        </span>
+        <button type="button" class="cm-sinec-cerrar" (click)="sinEstadoCuentaBannerColapsado = true" aria-label="Minimizar aviso">✕</button>
+      </div>
+
+      <!-- "Guardar progreso" (decisión de sesión 2026-12-29): snapshot manual del cruce
+           en vivo vigente, para no perder el trabajo hecho antes de que llegue el estado
+           de cuenta real del mes. Solo tiene sentido en este modo. -->
+      <div *ngIf="modoSinEstadoCuenta && cruce" class="cm-borrador-barra">
+        <button type="button" class="cm-borrador-toggle" (click)="mostrarProgresoBorrador = !mostrarProgresoBorrador">
+          {{ mostrarProgresoBorrador ? 'Ocultar progreso guardado' : 'Ver progreso guardado' }}
+          <span *ngIf="snapshotsBorrador.length" class="cm-borrador-badge">{{ snapshotsBorrador.length }}</span>
+        </button>
+        <button type="button" class="cm-borrador-btn" (click)="guardarProgresoBorrador()" [disabled]="guardandoSnapshotBorrador">
+          {{ guardandoSnapshotBorrador ? 'Guardando…' : 'Guardar progreso' }}
+        </button>
+      </div>
+      <div *ngIf="guardarSnapshotBorradorError" class="cm-banner-reemplazada" role="alert">
+        {{ guardarSnapshotBorradorError }}
+      </div>
+
+      <div *ngIf="modoSinEstadoCuenta && mostrarProgresoBorrador" class="cm-borrador-panel">
+        <p class="cm-borrador-titulo">Progreso guardado</p>
+        <div *ngIf="snapshotsBorradorLoading" class="cm-state">Cargando snapshots…</div>
+        <div *ngIf="snapshotsBorradorError" class="cm-state cm-state-error">{{ snapshotsBorradorError }}</div>
+        <div *ngIf="!snapshotsBorradorLoading && !snapshotsBorradorError && snapshotsBorrador.length === 0" class="cm-state">
+          Todavía no hay progreso guardado para este banco y mes.
+        </div>
+        <ul *ngIf="!snapshotsBorradorLoading && !snapshotsBorradorError && snapshotsBorrador.length > 0" class="cm-borrador-lista">
+          <li *ngFor="let s of snapshotsBorrador" class="cm-borrador-fila">
+            <span class="cm-borrador-fecha">{{ s.dia | date:'dd/MM/yyyy' }}</span>
+            <span class="cm-borrador-origen">{{ s.origen === 'manual' ? 'Manual · ' + s.usuario.nombre : 'Automático' }}</span>
+            <span class="cm-borrador-resumen">{{ s.resumen.registrado }} registrados · {{ s.resumen.diferencia }} con diferencia</span>
+          </li>
+        </ul>
       </div>
 
       <div *ngIf="cruceLoading" class="cm-skeleton" aria-hidden="true">
@@ -138,6 +178,7 @@
       <app-conciliacion-manual-tabla
         *ngIf="cruce"
         [lineas]="cruce.lineas"
+        [umbrales]="umbrales"
         (guardarJustificacion)="guardarJustificacionManual($event)"
         (eliminarJustificacion)="eliminarJustificacionManual($event)"
         (vincularGuardado)="onVincularGuardado()">

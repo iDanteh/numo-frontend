@@ -6,8 +6,11 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { BankConciliacionRealService } from '../../../../core/services/bank-conciliacion-real.service';
 import { BankService } from '../../../../core/services/bank.service';
+import { DiferenciaUmbralService, DiferenciaUmbral } from '../../../../core/services/diferencia-umbral.service';
 import { ConciliacionRealRunListItem } from '../../../../core/models/conciliacion-real.model';
-import { CruceConPolizasResponse, LineaConCruce, MovimientoConCxcs } from '../../../../core/models/conciliacion-manual.model';
+import {
+  CruceConPolizasResponse, LineaConCruce, MovimientoConCxcs, ConciliacionBorradorSnapshot,
+} from '../../../../core/models/conciliacion-manual.model';
 
 /**
  * Conciliación Manual — Fase C (vista de solo lectura), change
@@ -56,6 +59,13 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   cruceLoading = false;
   cruceError: string | null = null;
 
+  /** Umbrales configurables de la pestaña Diferencia (Central de configuración ›
+   *  Bancos, Tarea 4) -- globales (no dependen de banco/mes), se cargan UNA sola vez
+   *  acá y se pasan tal cual a app-conciliacion-manual-tabla. Un error al cargarlos
+   *  no bloquea el resto de la pantalla: sin umbrales, esa tabla simplemente no
+   *  muestra sub-tabs (clasificarPorUmbral con lista vacía -> todo "Los demás"). */
+  umbrales: DiferenciaUmbral[] = [];
+
   /** true mientras se muestra el cruce "sin estado de cuenta" (verSinEstadoCuenta()
    *  de abajo) -- a diferencia del modo normal, acá `runIdSeleccionado` se mantiene
    *  en null a propósito (no hay una corrida real detrás), así que este flag es la
@@ -64,10 +74,35 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
    *  modo normal). */
   modoSinEstadoCuenta = false;
 
+  /** Aviso "sin estado de cuenta cargado" (pedido explícito del usuario, 2026-12-30):
+   *  por defecto expandido (el usuario debe verlo al menos una vez), colapsable a una
+   *  píldora discreta de una sola línea para no robarle espacio vertical a la tabla --
+   *  no se resetea al cambiar de banco/mes/corrida, es una preferencia de sesión, no
+   *  del contexto que se esté viendo. */
+  sinEstadoCuentaBannerColapsado = false;
+
   /** Error puntual de guardar/eliminar una justificación manual -- separado de `cruceError`
    *  (ese es de CARGA de la corrida completa, este es de una escritura puntual sobre un
    *  movimiento). */
   justificacionError: string | null = null;
+
+  /** Lista de snapshots ya tomados (cron/manual) del banco+mes vigente -- solo se
+   *  carga en modoSinEstadoCuenta (ver verSinEstadoCuenta()/_cargarSnapshotsBorrador()
+   *  abajo). Decisión de sesión 2026-12-29 ("Conciliación Bancaria: persistencia sin
+   *  estado de cuenta"). */
+  snapshotsBorrador: ConciliacionBorradorSnapshot[] = [];
+  snapshotsBorradorLoading = false;
+  snapshotsBorradorError: string | null = null;
+
+  /** Botón "Guardar progreso" -- separado de snapshotsBorradorError (ese es de CARGA
+   *  de la lista, este es de la escritura puntual del snapshot manual). */
+  guardandoSnapshotBorrador = false;
+  guardarSnapshotBorradorError: string | null = null;
+
+  /** Panel "Progreso guardado" COLAPSADO por default (pedido explícito del
+   *  coordinador): el bloque estorbaba a los usuarios que solo quieren consultar
+   *  movimientos -- ahora requiere un click explícito en el toggle de la barra. */
+  mostrarProgresoBorrador = false;
 
   /** Drawer lateral de historial (reemplaza la columna fija lateral del diseño
    *  anterior) — mismo patrón que rules-panel.component.ts (drawerVisible aparte de
@@ -104,6 +139,7 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
   constructor(
     private service: BankConciliacionRealService,
     private bankService: BankService,
+    private umbralService: DiferenciaUmbralService,
     private _host: ElementRef<HTMLElement>,
     private _route: ActivatedRoute,
   ) {}
@@ -127,6 +163,16 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
       this._runIdDesdeQueryParams = runId;
     }
     this._cargarHistorial();
+    this._cargarUmbrales();
+  }
+
+  private _cargarUmbrales(): void {
+    this.umbralService.listar().subscribe({
+      next: lista => { this.umbrales = lista; },
+      // Silencioso a propósito (ver docstring de `umbrales`): no es un dato crítico
+      // para ver/trabajar movimientos, solo para sub-filtrar Diferencia.
+      error: () => { this.umbrales = []; },
+    });
   }
 
   ngAfterViewInit(): void {
@@ -196,6 +242,11 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
     this.modoSinEstadoCuenta = false;
     this.cruce = null;
     this.cruceError = null;
+    this.snapshotsBorrador = [];
+    this.snapshotsBorradorError = null;
+    this.guardarSnapshotBorradorError = null;
+    this.guardandoSnapshotBorrador = false;
+    this.mostrarProgresoBorrador = false;
     // Limpia también el historial ya mostrado (no solo el cruce): mientras la
     // corrida nueva carga, el drawer no debe seguir ofreciendo ítems del
     // banco/mes anterior -- clickearlos ahí seleccionaría una corrida que ya
@@ -271,6 +322,55 @@ export class ConciliacionManualComponent implements OnInit, AfterViewInit, OnDes
           this.cruceLoading = false;
           if (!this._sigueVigente(filtroSolicitado)) return;
           this.cruceError = err?.error?.error || 'Error al cargar los movimientos sin estado de cuenta';
+        },
+      });
+
+    this._cargarSnapshotsBorrador();
+  }
+
+  /** Lista de snapshots ya tomados (cron/manual) del banco+mes vigente -- petición
+   *  independiente de la del cruce en vivo de arriba (misma pantalla, 2 fuentes de
+   *  datos separadas), mismo patrón de cancelación-en-vuelo/`_sigueVigente`. */
+  private _cargarSnapshotsBorrador(): void {
+    const filtroSolicitado = this._filtroActual();
+
+    this.snapshotsBorradorLoading = true;
+    this.snapshotsBorradorError   = null;
+    this.service.listarSnapshotsBorrador(this.banco, this.year, this.month)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: (snapshots) => {
+          this.snapshotsBorradorLoading = false;
+          if (!this._sigueVigente(filtroSolicitado)) return;
+          this.snapshotsBorrador = snapshots;
+        },
+        error: (err) => {
+          this.snapshotsBorradorLoading = false;
+          if (!this._sigueVigente(filtroSolicitado)) return;
+          this.snapshotsBorradorError = err?.error?.error || 'Error al cargar los snapshots guardados';
+        },
+      });
+  }
+
+  /** Botón "Guardar progreso" -- toma un snapshot manual del cruce en vivo vigente y
+   *  recarga la lista de snapshots (no actualización optimista: mismo criterio que
+   *  guardarJustificacionManual -- esta vista no espera escrituras frecuentes, una
+   *  recarga simple pesa más que una actualización optimista). */
+  guardarProgresoBorrador(): void {
+    if (this.guardandoSnapshotBorrador) return;
+
+    this.guardandoSnapshotBorrador = true;
+    this.guardarSnapshotBorradorError = null;
+    this.service.guardarSnapshotBorrador(this.banco, this.year, this.month)
+      .pipe(takeUntil(this._cancelarEnVuelo$))
+      .subscribe({
+        next: () => {
+          this.guardandoSnapshotBorrador = false;
+          this._cargarSnapshotsBorrador();
+        },
+        error: (err) => {
+          this.guardandoSnapshotBorrador = false;
+          this.guardarSnapshotBorradorError = err?.error?.error || 'Error al guardar el progreso';
         },
       });
   }
