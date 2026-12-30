@@ -16,6 +16,7 @@ function snapshotFixture(overrides: Partial<SystemMonitorSnapshot> = {}): System
     tasaErrorPct: 0,
     tiempoRespuestaPromedioMs: 85,
     uptimeSegundos: 3725,
+    uptimeServidorSegundos: 864000,
     memoria: { rssMb: 120, heapUsedMb: 60, heapTotalMb: 90 },
     memoriaHost: { totalMb: 16384, freeMb: 4096, usadoPct: 75 },
     cpu: { load1: 1.2, load5: 1.1, load15: 0.9, cores: 4 },
@@ -487,6 +488,20 @@ describe('SystemMonitorComponent (TestBed, Chrome real vía Karma)', () => {
     const texto = (fixture.nativeElement as HTMLElement).textContent || '';
     expect(texto).toContain('Último reinicio');
     expect(texto).toContain('Caída sin aviso');
+
+    component.ngOnDestroy();
+  }));
+
+  it('muestra 2 KPIs de Uptime distintos: proceso (se resetea en despliegue) y servidor (no)', fakeAsync(() => {
+    crear(of(snapshotFixture({ uptimeSegundos: 3725, uptimeServidorSegundos: 864000 })));
+    fixture.detectChanges();
+    tick(0);
+
+    const texto = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(texto).toContain('Uptime (proceso)');
+    expect(texto).toContain('1h 2m');
+    expect(texto).toContain('Uptime (servidor)');
+    expect(texto).toContain('10d 0h');
 
     component.ngOnDestroy();
   }));

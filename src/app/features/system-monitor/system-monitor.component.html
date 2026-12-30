@@ -46,9 +46,14 @@
         <span class="sm-kpi-value">{{ s.tiempoRespuestaPromedioMs !== null ? (s.tiempoRespuestaPromedioMs + ' ms') : '—' }}</span>
       </div>
       <div class="sm-vdivider"></div>
-      <div class="sm-kpi">
-        <span class="sm-kpi-label">Uptime</span>
+      <div class="sm-kpi" title="Tiempo desde que arrancó ESTE proceso — se reinicia con cada despliegue.">
+        <span class="sm-kpi-label">Uptime (proceso)</span>
         <span class="sm-kpi-value">{{ formatUptime(s.uptimeSegundos) }}</span>
+      </div>
+      <div class="sm-vdivider"></div>
+      <div class="sm-kpi" title="Tiempo desde que arrancó el SERVIDOR — no se reinicia con un despliegue, solo si la máquina en sí se reinicia.">
+        <span class="sm-kpi-label">Uptime (servidor)</span>
+        <span class="sm-kpi-value">{{ formatUptime(s.uptimeServidorSegundos) }}</span>
       </div>
       <div class="sm-vdivider"></div>
       <div class="sm-kpi" [ngClass]="'tone-' + toneReinicio(s.ultimoReinicio.tipo)" [title]="s.ultimoReinicio.razonCruda || ''">

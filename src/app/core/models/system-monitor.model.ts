@@ -82,6 +82,10 @@ export interface SystemMonitorSnapshot {
   tasaErrorPct:               number;
   tiempoRespuestaPromedioMs:  number | null;
   uptimeSegundos:             number;
+  // Uptime del HOST/servidor (os.uptime() del backend) — a diferencia de
+  // uptimeSegundos (del proceso Node), NO se resetea con un despliegue, solo
+  // con un reinicio real de la máquina.
+  uptimeServidorSegundos:     number;
   memoria:                    MemoriaProceso;
   memoriaHost:                MemoriaHost;
   cpu:                        CpuHost;
