@@ -38,6 +38,8 @@ export interface DepositoMostrador {
   historialAbonos?: HistorialAbonos[];
   /** 2026-12-30: renglón del efectivo de caja de un pago mixto — los movimientos que son suyos. */
   efectivoDeVenta?: string[];
+  /** Su detalle ya va completo en el depósito de su venta, en el mismo bloque: no se repite. */
+  detalleEnDeposito?: boolean;
 }
 
 export interface AbonoRemision {
