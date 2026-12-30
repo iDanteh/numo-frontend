@@ -6,7 +6,7 @@ import { CentrosCostoService, CentroCosto } from '../../../core/services/centros
 import { EntidadActivaService } from '../../../core/services/entidad-activa.service';
 import { ToastService } from '../../../core/services/toast.service';
 import {
-  ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, CorteFicha, DetalleFicha, GlobalMostradorFicha,
+  ReportesPorFacturarService, BancoFicha, FichaEfectivo, MontosFicha, CorteFicha, DiaAnteriorFicha, DetalleFicha, GlobalMostradorFicha,
   FichaGuardada, FichaGuardadaResumen, BancoFichaImporte, VentaQuitadaFicha, VentaFueraPlazo, FormatoLiberacion,
   FichaConDepositos, DepositoDeFicha, VentaPorMover, ResultadoMoverFicha,
 } from '../../../core/services/reportes-por-facturar.service';
@@ -68,6 +68,9 @@ const LOGOS_BANCO = new Set(['BBVA', 'Banamex', 'Santander', 'Azteca', 'Banorte'
 // cobranza, abonos, venta miscelánea y luego lo demás (2026-11-06, pedido del usuario).
 // 2026-11-25 (pedido del usuario): facturado, consignación facturada, cobranza facturado, abonos;
 // la consignación SIN factura ya no suma y va al final del anexo.
+/** Lo cobrado hasta estos días antes de facturarse no se separa en la ficha (2026-12-30). */
+const DIAS_SIN_SEPARAR = 2;
+
 const ETIQUETA_CONCEPTO: Partial<Record<keyof MontosFicha, string>> = {
   efectivoFacturado:   'Facturado',
   consignacionFacturada: 'Consignación facturada',
@@ -1253,9 +1256,18 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
     return f.totales.mostradorKoreEfectivo == null ? 0 : (f.totales.pendienteFacturarEfectivo ?? 0);
   }
 
-  /** Renglón que se separa: cobrado un día anterior y facturado el día de la ficha. Las ventas agregadas ya van aparte. */
-  private esDiaAnterior(d: { cobradoEl?: string | null; saldoFavorDe?: unknown; concepto: string }): boolean {
-    return !!d.cobradoEl && !d.saldoFavorDe && CONCEPTOS_QUITABLES.has(d.concepto);
+  /**
+   * Renglón que se separa: cobrado días antes y facturado el día de la ficha. Lo cobrado 1 o 2 días antes
+   * se queda en su renglón (2026-12-30, pedido del usuario). Las ventas agregadas ya van aparte.
+   */
+  private esDiaAnterior(d: { dia?: string | null; cobradoEl?: string | null; saldoFavorDe?: unknown; concepto: string }): boolean {
+    if (!d.dia || !d.cobradoEl || d.saldoFavorDe || !CONCEPTOS_QUITABLES.has(d.concepto)) return false;
+    return (Date.parse(d.dia) - Date.parse(d.cobradoEl)) / 86400000 > DIAS_SIN_SEPARAR;
+  }
+
+  /** Lo que se separa: del anexo o, sin permiso para verlo, de lo que manda ya sumado el servidor. */
+  private anterioresDe(f: FichaVista): DiaAnteriorFicha[] {
+    return ((f.detalle ?? f.diasAnteriores ?? []) as DiaAnteriorFicha[]).filter(d => this.esDiaAnterior(d));
   }
 
   /**
@@ -1263,7 +1275,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
    * se saca de Consignación, Efectivo facturado… y va en su propio renglón; el total no cambia.
    */
   separado(f: FichaVista, concepto?: string, corte?: CorteFicha): number {
-    const xs = (f.detalle ? f.detalle.filter(d => this.esDiaAnterior(d)) : f.diasAnteriores ?? [])
+    const xs = this.anterioresDe(f)
       .filter(d => (!concepto || d.concepto === concepto) && (!corte || (d.dia === corte.dia && d.serie === corte.serie)));
     return Math.round(xs.reduce((s, d) => s + (d.importe || 0), 0) * 100) / 100;
   }
@@ -1283,7 +1295,7 @@ export class FichasEfectivoComponent implements OnInit, OnDestroy {
 
   /** Primer y último día en que se cobró lo de días anteriores. */
   diasSeparados(f: FichaVista): { desde: string; hasta: string } | null {
-    const dias = (f.detalle ? f.detalle.filter(d => this.esDiaAnterior(d)) : f.diasAnteriores ?? []).map(d => d.cobradoEl as string).sort();
+    const dias = this.anterioresDe(f).map(d => d.cobradoEl).sort();
     return dias.length ? { desde: dias[0], hasta: dias[dias.length - 1] } : null;
   }
 

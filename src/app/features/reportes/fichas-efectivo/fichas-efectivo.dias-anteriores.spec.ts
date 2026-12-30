@@ -30,16 +30,27 @@ describe('FichasEfectivoComponent: cobrado en días anteriores, separado', () =>
     expect(c.importeRenglon(f, 'consignacionFacturada')).toBe(158246.24);
   });
 
-  // Ficha 12023 (29-dic): lo cobrado el 28 venía de tres renglones.
   it('se desglosa por tipo y el desglose suma lo separado', () => {
     const r = [{ clave: 'efectivoFacturado', etiqueta: 'Efectivo facturado' }, { clave: 'consignacionFacturada', etiqueta: 'Consignación facturada' },
       { clave: 'cobranzaEfectivo', etiqueta: 'Cobranza facturado' }, { clave: 'cobroOtraSucursal', etiqueta: 'Cobros de otras sucursales' }, { clave: 'devoluciones', etiqueta: 'Menos', resta: true }];
     const x: any = Object.create(FichasEfectivoComponent.prototype);
     x.renglonesDe = () => r;
-    const f = { totales, detalle: [d('efectivoFacturado', 9016.09, '2026-12-28'), d('efectivoFacturado', 1973.68), d('consignacionFacturada', 60046.15, '2026-12-28'), d('cobroOtraSucursal', 1908.71, '2026-12-28'), d('cobranzaEfectivo', 27373.63)] };
+    const f = { totales, detalle: [d('efectivoFacturado', 9016.09, '2026-12-24'), d('efectivoFacturado', 1973.68), d('consignacionFacturada', 60046.15, '2026-12-24'), d('cobroOtraSucursal', 1908.71, '2026-12-24'), d('cobranzaEfectivo', 27373.63)] };
     const partes = x.separadoPorConcepto(f);
     expect(partes.map((p: any) => [p.etiqueta, p.importe])).toEqual([['Efectivo facturado', 9016.09], ['Consignación facturada', 60046.15], ['Cobros de otras sucursales', 1908.71]]);
     expect(partes.reduce((s: number, p: any) => s + p.importe, 0)).toBeCloseTo(70970.95, 2);
     expect(x.separado(f)).toBe(70970.95);
+  });
+
+  it('lo cobrado 1 o 2 días antes se queda en su renglón; desde 3 días se separa', () => {
+    const f = { totales: { ...totales, consignacionFacturada: 111 }, detalle: [d('consignacionFacturada', 1), d('consignacionFacturada', 10, '2026-12-27'), d('consignacionFacturada', 100, '2026-12-26')] };
+    expect(c.diasSeparados(f)).toBeNull();
+    expect(c.importeRenglon(f, 'consignacionFacturada')).toBe(111);
+    f.detalle.push(d('consignacionFacturada', 1000, '2026-12-25'));
+    f.totales.consignacionFacturada = 1111;
+    expect(c.separado(f)).toBe(1000);
+    expect(c.importeRenglon(f, 'consignacionFacturada')).toBe(111);
+    const sinAnexo = { totales: f.totales, diasAnteriores: f.detalle.filter(x => x.cobradoEl) };
+    expect(c.separado(sinAnexo)).toBe(1000);
   });
 });
