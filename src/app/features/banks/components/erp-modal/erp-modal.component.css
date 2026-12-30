@@ -784,16 +784,23 @@
   font-size: .63rem; font-weight: 700; color: #64748b;
   text-transform: uppercase; letter-spacing: .08em;
 }
-.erp-ficha-folio-row { display: flex; align-items: center; gap: .4rem; }
+.erp-ficha-folio-row { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+/* min-width:0 + overflow/ellipsis: un concepto de ficha largo (ej. "307986 11/12/26
+   TEHUANTEPEC") no se achica por default en un flex item (min-width:auto), y sin esto
+   desbordaba por encima de .erp-ficha-del-btn y de la columna vecina
+   (.erp-ficha-efectivo-side) — el botón de eliminar quedaba inalcanzable. */
 .erp-chip-ficha {
   display: inline-flex; align-items: center; gap: .28rem;
   padding: .32rem .68rem;
   background: #fff; color: #15803d;
   border: 1px solid #86efac; border-radius: 99px;
   font-size: .76rem; font-weight: 600; white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
+.erp-chip-ficha svg { flex-shrink: 0; }
 .erp-ficha-del-btn {
   display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
   background: none; border: 1px solid #fca5a5; border-radius: 5px;
   color: #ef4444; padding: .18rem .28rem; cursor: pointer;
   transition: background .12s;
