@@ -116,6 +116,28 @@ describe('SpaceSwitcherComponent', () => {
     expect(callOrder).toEqual(['play:to-lealtad', 'nav:/lealtad']);
   });
 
+  it('if navigateByUrl resolves false (navigation cancelled/guard hang resolved shut), shows an error and reopens the menu instead of leaving the user stuck', async () => {
+    auth.hasPermission.and.returnValue(true);
+    router.navigateByUrl.and.returnValue(Promise.resolve(false));
+
+    const lealtadSpace = component.visibleSpaces.find(s => s.id === 'lealtad')!;
+    await component.select(lealtadSpace);
+
+    expect(component.errorEspacio).toContain('Tuberos');
+    expect(component.open).toBe(true);
+  });
+
+  it('if navigateByUrl rejects (e.g. a lazy chunk failing to load), shows an error and reopens the menu instead of leaving the user stuck', async () => {
+    auth.hasPermission.and.returnValue(true);
+    router.navigateByUrl.and.returnValue(Promise.reject(new Error('ChunkLoadError')));
+
+    const lealtadSpace = component.visibleSpaces.find(s => s.id === 'lealtad')!;
+    await component.select(lealtadSpace);
+
+    expect(component.errorEspacio).toContain('Tuberos');
+    expect(component.open).toBe(true);
+  });
+
   it('selecting Numo resolves its route dynamically via AuthService.getLandingPage()', async () => {
     component.currentSpaceId = 'lealtad';
     auth.hasPermission.and.returnValue(true);
