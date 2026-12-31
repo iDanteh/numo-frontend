@@ -167,7 +167,23 @@ export class SpaceSwitcherComponent {
     }
     this.close();
     if (space.transitionVariant) await this.overlay.play(space.transitionVariant);
-    this.router.navigateByUrl(this.resolveRoute(space));
+    // Bug real (2026-12-31): antes no se revisaba el resultado — si la
+    // navegación se cancelaba en silencio (guard que no redirige a ningún
+    // lado, chunk lazy que falla al cargar tras un deploy, etc.) la animación
+    // ya había terminado y el usuario se quedaba en la página de origen sin
+    // ningún aviso. `navigateByUrl` resuelve en `false` cuando se cancela y
+    // puede rechazar la promesa si falla al cargar el módulo — ambos casos se
+    // tratan igual acá.
+    try {
+      const navego = await this.router.navigateByUrl(this.resolveRoute(space));
+      if (!navego) {
+        this.errorEspacio = `No se pudo abrir ${space.nombre ?? space.label}. Intenta de nuevo.`;
+        this.toggle(); // vuelve a abrir el menú para mostrar el aviso
+      }
+    } catch {
+      this.errorEspacio = `No se pudo abrir ${space.nombre ?? space.label}. Intenta de nuevo.`;
+      this.toggle();
+    }
   }
 
   /**
