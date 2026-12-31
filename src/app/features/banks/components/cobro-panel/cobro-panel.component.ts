@@ -1677,6 +1677,23 @@ export class CobroPanelComponent implements OnInit, OnDestroy {
             + 'Vincula esta CxC manualmente desde "Vincular CxC" antes de cerrar esta pantalla.';
           return;
         }
+        // Red de seguridad (bug real folio 068250, 2026-12-30): Kore ya confirmó el cobro
+        // de TODAS las CxC de este snapshot (cobroItems) — si algo externo pisó el erpIds
+        // vivo del modal mientras este panel estaba abierto (ver restaurarCxCCobradas()),
+        // se restauran acá ANTES de guardar. Sin esto, confirmErp() guardaría de menos sin
+        // ningún aviso, aunque Kore sí haya aplicado el cobro completo.
+        const restauradas = this.erpModal.restaurarCxCCobradas(
+          this.cobroItems.map(i => ({ id: i.cxc.id, cxc: i.cxc })),
+        );
+        if (restauradas.length > 0) {
+          const folios = this.cobroItems
+            .filter(i => restauradas.includes(i.cxc.id))
+            .map(i => `${i.cxc.serieExterna ?? i.cxc.serie ?? ''}-${i.cxc.folioExterno ?? i.cxc.folio ?? ''}`)
+            .join(', ');
+          console.error(`[cobro] erpIds vivo perdió ${restauradas.length} CxC ya cobradas en Kore (${folios}) — restauradas desde el snapshot del cobro antes de guardar.`);
+          this.showCobroAlert(`Se detectó y corrigió una pérdida de selección durante el cobro (${folios}). Verifica que haya quedado todo vinculado correctamente.`);
+        }
+
         this.erpModal.setCobroSaldosErp(this._buildCobroSaldosErp());
         this.erpModal.activateCobro();
         this.erpModal.confirmErp();

@@ -542,6 +542,26 @@ export class ErpModalComponent implements OnInit, OnChanges, OnDestroy {
   // Public: parent calls this (via @ViewChild) before confirmErp() in cobro success flow
   activateCobro(): void { this.cobroActivado = true; }
 
+  // Red de seguridad (bug real folio 068250, 2026-12-30): cobro-panel arma su pedido a Kore
+  // a partir de un snapshot congelado (cobroItems) tomado al abrir el panel — mientras ese
+  // panel está abierto, `movement.erpIds` sigue siendo un @Input() mutable, y CUALQUIER
+  // actualización en tiempo real del mismo movimiento (ej. el listener global de socket
+  // `bank:movement:updated` en banks.component.ts, disparado por algo sin relación a este
+  // cobro) puede pisarlo con el valor que había en Mongo ANTES de esta transacción. Kore ya
+  // confirmó el cobro completo del snapshot cuando esto se llama — si alguna CxC del
+  // snapshot ya no está en el erpIds vivo, se restaura acá (nunca se inventa un dato nuevo:
+  // se usa el mismo catálogo que cobro-panel ya tenía cacheado al armar el pedido a Kore).
+  // Devuelve los ids restaurados (vacío = no hubo pérdida) para que el caller pueda avisar.
+  restaurarCxCCobradas(items: { id: string; cxc: ErpCxC }[]): string[] {
+    if (!this.movement) return [];
+    const idsVivos = new Set(this.movement.erpIds ?? []);
+    const faltantes = items.filter(i => i.id && !idsVivos.has(i.id));
+    if (faltantes.length === 0) return [];
+    for (const { id, cxc } of faltantes) this.erpCxcCache.set(id, cxc);
+    this.movement.erpIds = [...idsVivos, ...faltantes.map(f => f.id)];
+    return faltantes.map(f => f.id);
+  }
+
   private _cobroSaldosErp: {
     saldosActual: Record<string, number>;
     saldosPagado: Record<string, number>;
